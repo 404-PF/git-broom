@@ -167,8 +167,8 @@ function parseStaleDays(value: string | undefined): number | undefined {
     return undefined
   }
 
-  const days = parseInt(value, 10)
-  if (Number.isNaN(days) || days < 1) {
+  const days = Number(value)
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(days) || days < 1) {
     logger.error(`Invalid --stale-days value "${value}": expected a positive whole number of days`)
     process.exit(1)
   }
