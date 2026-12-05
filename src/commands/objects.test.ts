@@ -12,7 +12,10 @@ const safetyMocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../core/git.js', () => gitMocks)
-vi.mock('../core/safety.js', () => safetyMocks)
+vi.mock('../core/safety.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../core/safety.js')>()),
+  ...safetyMocks,
+}))
 
 import { objectsCommand } from './objects.js'
 

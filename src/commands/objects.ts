@@ -1,7 +1,7 @@
 import type { BroomConfig, ObjectsReport } from '../types/index.js'
 import { getDanglingObjects, garbageCollect } from '../core/git.js'
 import { logger } from '../utils/logger.js'
-import { confirmAction, dryRunWarning } from '../core/safety.js'
+import { confirmAction, dryRunWarning, requireYesForJsonMutation } from '../core/safety.js'
 
 async function pruneDanglingObjects(
   config: BroomConfig,
@@ -47,11 +47,7 @@ export async function objectsCommand(
 
   if (config.json) {
     if (options.prune && !config.dryRun) {
-      if (!config.skipConfirmation) {
-        logger.error('JSON output for mutating object prune runs requires --yes to keep stdout machine-readable.')
-        process.exitCode = 1
-        return report
-      }
+      if (!requireYesForJsonMutation(config, 'object prune runs')) return report
 
       report.pruned = await pruneDanglingObjects(config, objects.length, cwd)
     }

@@ -11,7 +11,12 @@ import {
   garbageCollect,
   getGitDirSize,
 } from '../core/git.js'
-import { filterSafeToDelete, confirmAction, dryRunWarning } from '../core/safety.js'
+import {
+  filterSafeToDelete,
+  confirmAction,
+  dryRunWarning,
+  requireYesForJsonMutation,
+} from '../core/safety.js'
 import { logger, formatBytes } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
 
@@ -73,9 +78,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
     }
   }
 
-  if (mutatingRun && config.json && !config.skipConfirmation) {
-    logger.error('JSON output for mutating clean runs requires --yes to keep stdout machine-readable.')
-    process.exitCode = 1
+  if (mutatingRun && !requireYesForJsonMutation(config, 'clean runs')) {
     return result
   }
 
