@@ -4,6 +4,7 @@ import {
   getLocalBranches,
   getMergedBranches,
   getStaleBranches,
+  getWorktreeBranches,
   getRemotes,
   deleteBranch,
   pruneRemote,
@@ -19,6 +20,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
   const localBranches = await getLocalBranches(cwd)
   const mergedNames = new Set(await getMergedBranches(cwd))
   const staleBranches = await getStaleBranches(config.staleDays, cwd)
+  const worktreeBranches = await getWorktreeBranches(cwd)
   const remotes = await getRemotes(cwd)
 
   const mergedBranches = localBranches.filter((b) => mergedNames.has(b.name))
@@ -29,7 +31,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
   ]
   const mutatingRun = !config.dryRun
 
-  const { safe, skipped } = filterSafeToDelete(allCandidates, currentBranch, config)
+  const { safe, skipped } = filterSafeToDelete(allCandidates, currentBranch, config, worktreeBranches)
 
   const result: CleanResult = {
     dryRun: config.dryRun,
@@ -42,6 +44,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
     })),
     skippedBranches: skipped,
     deletedBranches: [],
+    failedBranches: [],
     remotes,
     prunedRemotes: [],
     garbageCollectionRun: false,
@@ -95,9 +98,15 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
       if (config.dryRun) {
         if (!config.json) logger.info(`[dry-run] Would delete: ${branch.name}`)
       } else {
-        await deleteBranch(branch.name, cwd)
-        result.deletedBranches.push(branch.name)
-        if (!config.json) logger.success(`Deleted: ${branch.name}`)
+        try {
+          await deleteBranch(branch.name, cwd)
+          result.deletedBranches.push(branch.name)
+          if (!config.json) logger.success(`Deleted: ${branch.name}`)
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          result.failedBranches.push({ name: branch.name, error: message })
+          if (!config.json) logger.error(`Failed to delete ${branch.name}: ${message}`)
+        }
       }
     }
   }
