@@ -53,8 +53,19 @@ describe('getBranchAuthors', () => {
     vi.clearAllMocks()
   })
 
+  it('strips refs/heads/ so a same-named tag does not change the branch name', async () => {
+    const stdout = 'refs/heads/main\0Alice\0<alice@example.com>\0'
+    vi.mocked(execa).mockResolvedValue({ stdout } as any)
+
+    const authors = await getBranchAuthors('/repo')
+    const args = vi.mocked(execa).mock.calls[0]![1] as string[]
+    expect(args).toContain('--format=%(refname)%00%(authorname)%00%(authoremail)%00')
+    expect(authors.get('main')).toEqual({ name: 'Alice', email: 'alice@example.com' })
+    expect(authors.has('heads/main')).toBe(false)
+  })
+
   it('maps every branch to its author, not just the first', async () => {
-    const stdout = 'bot/issue-6\0Bot\0<bot@example.com>\0\nmain\0Alice\0<alice@example.com>\0\ndev\0Bob\0<bob@example.com>\0'
+    const stdout = 'refs/heads/bot/issue-6\0Bot\0<bot@example.com>\0\nrefs/heads/main\0Alice\0<alice@example.com>\0\nrefs/heads/dev\0Bob\0<bob@example.com>\0'
     vi.mocked(execa).mockResolvedValue({ stdout } as any)
 
     const authors = await getBranchAuthors('/repo')
