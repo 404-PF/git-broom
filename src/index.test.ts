@@ -162,6 +162,6 @@ describe('CLI JSON wiring', () => {
 
     await program.parseAsync(['node', 'git-broom', '--repo', repo, 'hooks', 'install'])
 
-    expect(commandMocks.hooksInstallCommand).toHaveBeenCalledWith(repo)
+    expect(commandMocks.hooksInstallCommand).toHaveBeenCalledWith(expect.objectContaining({ dryRun: true }), repo)
   })
 })

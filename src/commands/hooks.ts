@@ -7,15 +7,34 @@ import {
   type HookName,
 } from "../core/hooks.js";
 import { getCurrentBranch } from "../core/git.js";
+import { confirmAction, dryRunWarning } from "../core/safety.js";
 import { logger } from "../utils/logger.js";
 
-export async function hooksInstallCommand(cwd?: string): Promise<void> {
-  const result = await installHooks(cwd);
-
-  logger.success(`Git hooks installed in ${result.hooksDirectory}`);
-  if (result.installed.length > 0) {
-    logger.info(`Installed: ${result.installed.join(", ")}`);
+export async function hooksInstallCommand(
+  config: BroomConfig,
+  cwd?: string,
+): Promise<void> {
+  const plan = await installHooks(cwd, { dryRun: true });
+  if (plan.installed.length === 0) {
+    logger.success(`Git hooks already installed in ${plan.hooksDirectory}`);
+    return;
   }
+
+  const summary = `Will install ${plan.installed.join(", ")} in ${plan.hooksDirectory}`;
+  if (config.dryRun) {
+    logger.info(summary);
+    dryRunWarning();
+    return;
+  }
+
+  if (!(await confirmAction(summary, config.skipConfirmation))) {
+    logger.info("Hook installation cancelled.");
+    return;
+  }
+
+  const result = await installHooks(cwd);
+  logger.success(`Git hooks installed in ${result.hooksDirectory}`);
+  logger.info(`Installed: ${result.installed.join(", ")}`);
   if (result.alreadyInstalled.length > 0) {
     logger.info(`Already installed: ${result.alreadyInstalled.join(", ")}`);
   }
@@ -30,7 +49,9 @@ export async function hooksCheckCommand(
   if (isHookName(options.hook)) {
     hook = options.hook;
   } else {
-    logger.warn(`Unknown hook name "${options.hook}", falling back to "pre-commit"`);
+    if (!config.json) {
+      logger.warn(`Unknown hook name "${options.hook}", falling back to "pre-commit"`);
+    }
     hook = "pre-commit";
   }
   const branch = await getCurrentBranch(cwd);

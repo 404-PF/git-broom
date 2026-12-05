@@ -195,6 +195,20 @@ describe('resolveConfig', () => {
     )
   })
 
+  it('rejects hyphen-including character ranges and oversized bounded quantifiers', () => {
+    for (const ticketPattern of ['[+-/]+-[+-/]+!', 'a{0,1000000000}a{0,1000000000}!']) {
+      const cwd = makeTempDir()
+      writeFileSync(
+        join(cwd, '.gitbroomrc'),
+        JSON.stringify({ branchNaming: { ticketPattern } }),
+      )
+
+      const config = resolveConfig(cwd, {})
+
+      expect(config.branchNaming?.ticketPattern).toBe('[A-Z]+-\\d+')
+    }
+  })
+
   it('ignores invalid schedule configuration and falls back safely', () => {
     const cwd = makeTempDir()
     const configPath = join(cwd, '.gitbroomrc')

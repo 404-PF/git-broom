@@ -12,23 +12,34 @@ export const DEFAULT_BRANCH_NAMING: BranchNamingConfig = {
   ignorePatterns: [],
 }
 
+// Returns true when a character class could match '-' (literal or inside a range).
 function classMayMatchHyphen(value: string, start: number): boolean {
-  let escaped = false
-  for (let index = start + 1; index < value.length; index++) {
+  const tokens: string[] = []
+  for (let index = start + 1; index < value.length; ) {
     const character = value[index]
-    if (escaped) {
-      if (character !== 'd') return true
-      escaped = false
-      continue
-    }
+    if (character === ']') break
     if (character === '\\') {
-      escaped = true
+      const escape = value.slice(index, index + 2)
+      if (escape !== '\\d') return true
+      tokens.push(escape)
+      index += 2
       continue
     }
-    if (character === ']') return false
-    if (character === '-' && (index === start + 1 || value[index + 1] === ']')) {
-      return true
+    tokens.push(character)
+    index++
+  }
+
+  for (let i = 0; i < tokens.length; ) {
+    const atom = tokens[i]
+    if (tokens[i + 1] === '-' && i + 2 < tokens.length) {
+      const high = tokens[i + 2]
+      if (atom.length !== 1 || high.length !== 1) return true
+      if (atom <= '-' && '-' <= high) return true
+      i += 3
+      continue
     }
+    if (atom === '-') return true
+    i++
   }
   return false
 }
@@ -109,6 +120,8 @@ function hasAmbiguousUnboundedQuantifiers(value: string): boolean {
   return false
 }
 
+const MAX_QUANTIFIER_BOUND = 100
+
 // Ticket patterns are intentionally limited to a small, bounded regex subset so
 // malformed repository config cannot stall a Git hook with catastrophic backtracking.
 export function isSafeTicketPattern(value: string): boolean {
@@ -150,7 +163,8 @@ export function isSafeTicketPattern(value: string): boolean {
       quantifierCount++
     } else if (!inCharacterClass && character === '{') {
       const end = value.indexOf('}', index + 1)
-      if (end === -1 || !/^\d+(,\d*)?$/.test(value.slice(index + 1, end))) {
+      const bounds = end === -1 ? null : /^(\d+)(?:,(\d*))?$/.exec(value.slice(index + 1, end))
+      if (!bounds || [bounds[1], bounds[2]].some((bound) => Number(bound) > MAX_QUANTIFIER_BOUND)) {
         return false
       }
       quantifierCount++

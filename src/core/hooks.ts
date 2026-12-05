@@ -1,5 +1,5 @@
 import {
-  existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   renameSync,
@@ -133,36 +133,67 @@ function renderHookScript(hook: HookName): string {
   ].join("\n");
 }
 
-export async function installHooks(cwd?: string): Promise<HookInstallResult> {
+function entryExists(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Uses lstat so dangling symlinks count as existing entries and are backed up, not followed.
+function isManagedHook(hookPath: string): boolean {
+  const stats = lstatSync(hookPath);
+  return stats.isFile() && readFileSync(hookPath, "utf8").includes(HOOK_MARKER);
+}
+
+export async function installHooks(
+  cwd?: string,
+  options: { dryRun?: boolean } = {},
+): Promise<HookInstallResult> {
   const hooksDirectory = await getGitPath("hooks", cwd);
-  mkdirSync(hooksDirectory, { recursive: true });
 
   const installed: HookName[] = [];
   const alreadyInstalled: HookName[] = [];
+  const conflicts: string[] = [];
 
+  // Preflight every hook before touching the filesystem so a conflict cannot leave a partial install.
   for (const hook of HOOK_NAMES) {
     const hookPath = join(hooksDirectory, hook);
-    if (existsSync(hookPath)) {
-      const existing = readFileSync(hookPath, "utf8");
-      if (existing.includes(HOOK_MARKER)) {
-        alreadyInstalled.push(hook);
-        continue;
-      }
-
+    if (!entryExists(hookPath)) {
+      installed.push(hook);
+    } else if (isManagedHook(hookPath)) {
+      alreadyInstalled.push(hook);
+    } else {
       const backupPath = `${hookPath}.git-broom-backup`;
-      if (existsSync(backupPath)) {
-        throw new Error(
-          `Refusing to overwrite ${hookPath}: backup already exists at ${backupPath}`,
-        );
+      if (entryExists(backupPath)) {
+        conflicts.push(`${hookPath} (backup already exists at ${backupPath})`);
       }
-      renameSync(hookPath, backupPath);
+      installed.push(hook);
     }
+  }
 
+  if (conflicts.length > 0) {
+    throw new Error(
+      `Refusing to overwrite existing hooks; no hooks were changed:\n  ${conflicts.join("\n  ")}`,
+    );
+  }
+
+  if (options.dryRun) {
+    return { hooksDirectory, installed, alreadyInstalled };
+  }
+
+  mkdirSync(hooksDirectory, { recursive: true });
+  for (const hook of installed) {
+    const hookPath = join(hooksDirectory, hook);
+    if (entryExists(hookPath)) {
+      renameSync(hookPath, `${hookPath}.git-broom-backup`);
+    }
     writeFileSync(hookPath, renderHookScript(hook), {
       encoding: "utf8",
       mode: 0o755,
     });
-    installed.push(hook);
   }
 
   return { hooksDirectory, installed, alreadyInstalled };

@@ -172,8 +172,15 @@ export function createProgram(): Command {
     .description('Install post-checkout, pre-commit, and pre-push hooks')
     .action(async (_opts, cmd) => {
       const parentOpts = readGlobalOverrides(cmd)
+      const config = resolveConfig(parentOpts.repo, {
+        dryRun: parentOpts.dryRun,
+        skipConfirmation: parentOpts.yes,
+        aggressive: parentOpts.aggressive,
+        verbose: parentOpts.verbose,
+        ...maybeOverrideGlobalFlag(cmd, 'json'),
+      })
       await ensureGitRepo(parentOpts.repo)
-      await hooksInstallCommand(parentOpts.repo)
+      await hooksInstallCommand(config, parentOpts.repo)
     })
 
   hooks

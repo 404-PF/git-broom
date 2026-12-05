@@ -160,6 +160,44 @@ describe("branch naming hooks", () => {
     }
   });
 
+  it("preserves a dangling symlinked hook by backing up the link itself", async () => {
+    const cwd = makeTempDir();
+    const hooksDirectory = join(cwd, "hooks");
+    const danglingTarget = join(cwd, "missing-target");
+    mkdirSync(hooksDirectory);
+    symlinkSync(danglingTarget, join(hooksDirectory, "pre-commit"));
+    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+
+    await installHooks(cwd);
+
+    expect(lstatSync(join(hooksDirectory, "pre-commit.git-broom-backup")).isSymbolicLink()).toBe(true);
+    expect(existsSync(danglingTarget)).toBe(false);
+  });
+
+  it("refuses all installs without writing when any backup path conflicts", async () => {
+    const cwd = makeTempDir();
+    const hooksDirectory = join(cwd, "hooks");
+    mkdirSync(hooksDirectory);
+    writeFileSync(join(hooksDirectory, "pre-push"), "# existing\n");
+    writeFileSync(join(hooksDirectory, "pre-push.git-broom-backup"), "# old\n");
+    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+
+    await expect(installHooks(cwd)).rejects.toThrow("no hooks were changed");
+    expect(existsSync(join(hooksDirectory, "pre-commit"))).toBe(false);
+    expect(readFileSync(join(hooksDirectory, "pre-push"), "utf8")).toBe("# existing\n");
+  });
+
+  it("reports planned installs without writing in dry-run mode", async () => {
+    const cwd = makeTempDir();
+    const hooksDirectory = join(cwd, "hooks");
+    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+
+    await expect(installHooks(cwd, { dryRun: true })).resolves.toMatchObject({
+      installed: ["post-checkout", "pre-commit", "pre-push"],
+    });
+    expect(existsSync(join(hooksDirectory, "pre-commit"))).toBe(false);
+  });
+
   it.skipIf(process.platform === "win32")(
     "preserves symlinked hooks without overwriting their targets",
     async () => {

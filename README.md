@@ -31,7 +31,7 @@ git-broom status          # Show repository hygiene report
 git-broom clean           # Clean stale branches (dry-run by default)
 git-broom branches        # List branches by state
 git-broom objects         # Inspect dangling objects
-git-broom hook install    # Install branch naming hooks
+git-broom hook install --no-dry-run    # Install branch naming hooks
 ```
 
 ### Global Options
@@ -146,10 +146,11 @@ Branch naming warnings are enabled by default for non-protected branches. Custom
 Install `post-checkout`, `pre-commit`, and `pre-push` hooks with:
 
 ```bash
-git-broom hook install
+git-broom hook install                 # preview only (dry-run default)
+git-broom hook install --no-dry-run    # install, after confirmation (or with --yes)
 ```
 
-The hooks warn but do not block Git operations. Use Git's `--no-verify` option, `git-broom hooks check --force`, or set `GIT_BROOM_FORCE=1` to bypass a warning. Existing hooks are backed up as `<hook>.git-broom-backup` before Git Broom installs its wrapper.
+Git Broom's naming checks warn but do not block Git operations; preserved hooks run first and their failures still block the operation. Use Git's `--no-verify` option, `git-broom hooks check --force`, or set `GIT_BROOM_FORCE=1` to bypass a naming warning. Existing hooks are backed up as `<hook>.git-broom-backup` before Git Broom installs its wrapper. Installation refuses to run if any backup path already exists, and changes nothing in that case.
 
 > **Note:** Installed hooks use `#!/bin/sh` shell scripts. On Windows, Git Bash or WSL must be used to execute them. Git for Windows uses Git Bash by default, so hooks will work in standard Git for Windows installations.
 
