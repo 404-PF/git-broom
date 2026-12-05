@@ -48,7 +48,7 @@ export function createProgram(): Command {
   program
     .name('git-broom')
     .description('A safety-first CLI tool to clean up stale branches and keep repositories tidy.')
-    .version('0.1.0')
+    .version('2026.12.6')
     .option('--repo <path>', 'Target repository directory', process.cwd())
     .option('--dry-run', 'Show what would happen without making changes', true)
     .option('--no-dry-run', 'Apply changes without dry run')
