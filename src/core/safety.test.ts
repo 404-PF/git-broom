@@ -12,7 +12,7 @@ describe('confirmAction', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
   })
 
-  it('returns false and reports cancellation on Ctrl+C', async () => {
+  it('returns false on Ctrl+C', async () => {
     const err = new Error('User force closed the prompt')
     err.name = 'ExitPromptError'
     confirmMock.mockRejectedValue(err)

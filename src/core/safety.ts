@@ -46,7 +46,6 @@ export async function confirmAction(message: string, skip: boolean): Promise<boo
     return await confirm({ message: 'Proceed?' })
   } catch (error) {
     if (error instanceof Error && error.name === 'ExitPromptError') {
-      logger.info('Cancelled.')
       return false
     }
     throw error
