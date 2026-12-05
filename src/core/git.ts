@@ -8,6 +8,10 @@ export async function git(args: string[], cwd?: string) {
   return stdout.trim()
 }
 
+function stripRefPrefix(ref: string, namespace: string): string {
+  return ref.startsWith(namespace) ? ref.slice(namespace.length) : ref
+}
+
 export async function isGitRepo(cwd?: string): Promise<boolean> {
   try {
     await git(['rev-parse', '--git-dir'], cwd)
@@ -33,7 +37,7 @@ export async function getCurrentBranch(cwd?: string): Promise<string | null> {
 
 async function parseBranchRefs(refNamespace: string, isRemote: boolean, cwd?: string): Promise<GitBranch[]> {
   const output = await git(
-    ['for-each-ref', '--format=%(refname:short) %(committerdate:iso8601) %(objectname:short) %(subject)', refNamespace],
+    ['for-each-ref', '--format=%(refname) %(committerdate:iso8601) %(objectname:short) %(subject)', refNamespace],
     cwd,
   )
   if (!output) return []
@@ -42,7 +46,7 @@ async function parseBranchRefs(refNamespace: string, isRemote: boolean, cwd?: st
     const match = line.match(/^(\S+)\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+[+-]\d{4})\s+(\S+)\s+(.*)$/)
     if (!match) {
       return {
-        name: line.split(' ')[0] ?? '',
+        name: stripRefPrefix(line.split(' ')[0] ?? '', refNamespace),
         lastCommitDate: new Date(0),
         lastCommitHash: '',
         lastCommitSubject: '',
@@ -51,7 +55,7 @@ async function parseBranchRefs(refNamespace: string, isRemote: boolean, cwd?: st
       }
     }
     return {
-      name: match[1]!,
+      name: stripRefPrefix(match[1]!, refNamespace),
       lastCommitDate: new Date(match[2]!),
       lastCommitHash: match[3]!,
       lastCommitSubject: match[4]!,
@@ -71,15 +75,16 @@ export async function getRemoteBranches(cwd?: string): Promise<GitBranch[]> {
 
 export async function getBranchAuthors(cwd?: string): Promise<Map<string, BranchAuthor>> {
   const output = await git(
-    ['for-each-ref', '--format=%(refname:short)%00%(authorname)%00%(authoremail)%00', 'refs/heads/'],
+    ['for-each-ref', '--format=%(refname)%00%(authorname)%00%(authoremail)%00', 'refs/heads/'],
     cwd,
   )
   const authors = new Map<string, BranchAuthor>()
   if (!output) return authors
 
   for (const record of output.split('\n')) {
-    const [name, authorName = '', authorEmail = ''] = record.split('\0')
-    if (!name) continue
+    const [ref, authorName = '', authorEmail = ''] = record.split('\0')
+    if (!ref) continue
+    const name = stripRefPrefix(ref, 'refs/heads/')
     authors.set(name, {
       name: authorName,
       email: authorEmail.replace(/^<|>$/g, ''),
