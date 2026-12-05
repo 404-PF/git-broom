@@ -99,6 +99,22 @@ describe('CLI JSON wiring', () => {
     )
   })
 
+  it('rejects a non-numeric --stale-days instead of passing NaN', async () => {
+    const repo = makeTempDir()
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('process.exit')
+    }) as never)
+    const program = createProgram()
+
+    await expect(
+      program.parseAsync(['node', 'git-broom', '--repo', repo, 'clean', '--stale-days', 'abc']),
+    ).rejects.toThrow('process.exit')
+
+    expect(exitSpy).toHaveBeenCalledWith(1)
+    expect(commandMocks.cleanCommand).not.toHaveBeenCalled()
+    exitSpy.mockRestore()
+  })
+
   it('passes --histogram through to branchesCommand', async () => {
     const repo = makeTempDir()
     const program = createProgram()
