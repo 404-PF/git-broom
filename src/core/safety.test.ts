@@ -12,12 +12,18 @@ describe('confirmAction', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
   })
 
-  it('returns false on Ctrl+C', async () => {
+  it('returns false and sets exit code 130 on Ctrl+C', async () => {
+    const originalExitCode = process.exitCode
     const err = new Error('User force closed the prompt')
     err.name = 'ExitPromptError'
     confirmMock.mockRejectedValue(err)
 
-    await expect(confirmAction('about to delete', false)).resolves.toBe(false)
+    try {
+      await expect(confirmAction('about to delete', false)).resolves.toBe(false)
+      expect(process.exitCode).toBe(130)
+    } finally {
+      process.exitCode = originalExitCode
+    }
   })
 
   it('rethrows unexpected errors', async () => {
