@@ -29,8 +29,21 @@ function getParentCommand(cmd: Command): Command {
   return parent
 }
 
-function readGlobalOverrides(cmd: Command): GlobalOptions {
-  return getParentCommand(cmd).opts<GlobalOptions>()
+function readGlobalOverrides(
+  cmd: Command,
+): Partial<Omit<GlobalOptions, 'repo'>> & Pick<GlobalOptions, 'repo'> {
+  const parent = getParentCommand(cmd)
+  const opts = parent.opts<GlobalOptions>()
+  const explicit = <K extends 'dryRun' | 'yes' | 'aggressive' | 'verbose'>(name: K) =>
+    parent.getOptionValueSource(name) === 'default' ? undefined : opts[name]
+
+  return {
+    repo: opts.repo,
+    dryRun: explicit('dryRun'),
+    yes: explicit('yes'),
+    aggressive: explicit('aggressive'),
+    verbose: explicit('verbose'),
+  }
 }
 
 function maybeOverrideGlobalFlag(
