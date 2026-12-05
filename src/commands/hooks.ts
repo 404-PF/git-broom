@@ -7,7 +7,11 @@ import {
   type HookName,
 } from "../core/hooks.js";
 import { getCurrentBranch } from "../core/git.js";
-import { confirmAction, dryRunWarning } from "../core/safety.js";
+import {
+  confirmAction,
+  dryRunWarning,
+  requireYesForJsonMutation,
+} from "../core/safety.js";
 import { logger } from "../utils/logger.js";
 
 export async function hooksInstallCommand(
@@ -21,11 +25,7 @@ export async function hooksInstallCommand(
       logger.json({ ...plan, applied: false });
       return;
     }
-    if (!config.skipConfirmation) {
-      logger.error("JSON output for hook installation requires --yes to keep stdout machine-readable.");
-      process.exitCode = 1;
-      return;
-    }
+    if (!requireYesForJsonMutation(config, "hook installation")) return;
     logger.json({ ...(await installHooks(cwd)), applied: true });
     return;
   }
