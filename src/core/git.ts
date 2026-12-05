@@ -31,9 +31,9 @@ export async function getCurrentBranch(cwd?: string): Promise<string | null> {
   }
 }
 
-export async function getLocalBranches(cwd?: string): Promise<GitBranch[]> {
+async function parseBranchRefs(refNamespace: string, isRemote: boolean, cwd?: string): Promise<GitBranch[]> {
   const output = await git(
-    ['for-each-ref', '--format=%(refname:short) %(committerdate:iso8601) %(objectname:short) %(subject)', 'refs/heads/'],
+    ['for-each-ref', '--format=%(refname:short) %(committerdate:iso8601) %(objectname:short) %(subject)', refNamespace],
     cwd,
   )
   if (!output) return []
@@ -47,7 +47,7 @@ export async function getLocalBranches(cwd?: string): Promise<GitBranch[]> {
         lastCommitHash: '',
         lastCommitSubject: '',
         isMerged: false,
-        isRemote: false,
+        isRemote,
       }
     }
     return {
@@ -56,39 +56,13 @@ export async function getLocalBranches(cwd?: string): Promise<GitBranch[]> {
       lastCommitHash: match[3]!,
       lastCommitSubject: match[4]!,
       isMerged: false,
-      isRemote: false,
+      isRemote,
     }
   })
 }
 
-export async function getRemoteBranches(cwd?: string): Promise<GitBranch[]> {
-  const output = await git(
-    ['for-each-ref', '--format=%(refname:short) %(committerdate:iso8601) %(objectname:short) %(subject)', 'refs/remotes/'],
-    cwd,
-  )
-  if (!output) return []
-
-  return output.split('\n').map((line) => {
-    const match = line.match(/^(\S+)\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+[+-]\d{4})\s+(\S+)\s+(.*)$/)
-    if (!match) {
-      return {
-        name: line.split(' ')[0] ?? '',
-        lastCommitDate: new Date(0),
-        lastCommitHash: '',
-        lastCommitSubject: '',
-        isMerged: false,
-        isRemote: true,
-      }
-    }
-    return {
-      name: match[1]!,
-      lastCommitDate: new Date(match[2]!),
-      lastCommitHash: match[3]!,
-      lastCommitSubject: match[4]!,
-      isMerged: false,
-      isRemote: true,
-    }
-  })
+export async function getLocalBranches(cwd?: string): Promise<GitBranch[]> {
+  return parseBranchRefs('refs/heads/', false, cwd)
 }
 
 export async function getBranchAuthors(cwd?: string): Promise<Map<string, BranchAuthor>> {
