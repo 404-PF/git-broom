@@ -103,6 +103,7 @@ describe('CLI JSON wiring', () => {
     ['clean', 'abc'],
     ['clean', '12days'],
     ['clean', '1.5'],
+    ['clean', '0'],
     ['branches', 'abc'],
   ])('rejects invalid --stale-days for %s (%s)', async (command, value) => {
     const repo = makeTempDir()
