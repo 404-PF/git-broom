@@ -13,6 +13,7 @@ import {
 } from '../core/git.js'
 import { filterSafeToDelete, confirmAction, dryRunWarning } from '../core/safety.js'
 import { logger, formatBytes } from '../utils/logger.js'
+import { errorMessage } from '../utils/errors.js'
 
 export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<CleanResult> {
   const beforeSize = await getGitDirSize(cwd)
@@ -103,7 +104,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
           result.deletedBranches.push(branch.name)
           if (!config.json) logger.success(`Deleted: ${branch.name}`)
         } catch (error) {
-          const message = error instanceof Error ? error.message : String(error)
+          const message = errorMessage(error)
           result.failedBranches.push({ name: branch.name, error: message })
           process.exitCode = 1
           if (!config.json) logger.error(`Failed to delete ${branch.name}: ${message}`)
