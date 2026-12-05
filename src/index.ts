@@ -2,6 +2,7 @@ import { Command } from 'commander'
 import { pathToFileURL } from 'url'
 import { resolveConfig } from './core/config.js'
 import { isGitRepo } from './core/git.js'
+import type { BroomConfig } from './types/index.js'
 import { logger } from './utils/logger.js'
 import { statusCommand } from './commands/status.js'
 import { cleanCommand } from './commands/clean.js'
@@ -79,19 +80,11 @@ export function createProgram(): Command {
     .description('Show repository hygiene report')
     .option('--show-authors', 'Show how many branches each author last committed to')
     .action(async (opts, cmd) => {
-      const parentOpts = readGlobalOverrides(cmd)
-      const config = resolveConfig(parentOpts.repo, {
-        dryRun: parentOpts.dryRun,
-        skipConfirmation: parentOpts.yes,
-        aggressive: parentOpts.aggressive,
-        verbose: parentOpts.verbose,
-        ...maybeOverrideGlobalFlag(cmd, 'json'),
-      })
-      await ensureGitRepo(parentOpts.repo)
+      const { config, repo } = await loadCommandContext(cmd)
       if (opts.showAuthors) {
-        await statusCommand(config, parentOpts.repo, { showAuthors: true })
+        await statusCommand(config, repo, { showAuthors: true })
       } else {
-        await statusCommand(config, parentOpts.repo)
+        await statusCommand(config, repo)
       }
     })
 
@@ -100,17 +93,10 @@ export function createProgram(): Command {
     .description('Clean stale branches and prune objects')
     .option('--stale-days <days>', 'Days of inactivity to consider a branch stale')
     .action(async (opts, cmd) => {
-      const parentOpts = readGlobalOverrides(cmd)
-      const config = resolveConfig(parentOpts.repo, {
-        dryRun: parentOpts.dryRun,
-        skipConfirmation: parentOpts.yes,
-        aggressive: parentOpts.aggressive,
-        verbose: parentOpts.verbose,
-        ...maybeOverrideGlobalFlag(cmd, 'json'),
+      const { config, repo } = await loadCommandContext(cmd, {
         staleDays: parseStaleDays(opts.staleDays),
-      } as any)
-      await ensureGitRepo(parentOpts.repo)
-      await cleanCommand(config, parentOpts.repo)
+      })
+      await cleanCommand(config, repo)
     })
 
   program
@@ -126,16 +112,9 @@ export function createProgram(): Command {
     .option('--show-authors', 'Show the author of the latest commit on each branch')
     .option('--author <name|email>', 'Show only branches whose latest commit author matches (case-insensitive)')
     .action(async (opts, cmd) => {
-      const parentOpts = readGlobalOverrides(cmd)
-      const config = resolveConfig(parentOpts.repo, {
-        dryRun: parentOpts.dryRun,
-        skipConfirmation: parentOpts.yes,
-        aggressive: parentOpts.aggressive,
-        verbose: parentOpts.verbose,
-        ...maybeOverrideGlobalFlag(cmd, 'json'),
+      const { config, repo } = await loadCommandContext(cmd, {
         staleDays: parseStaleDays(opts.staleDays),
-      } as any)
-      await ensureGitRepo(parentOpts.repo)
+      })
       await branchesCommand(
         config,
         {
@@ -146,7 +125,7 @@ export function createProgram(): Command {
           showAuthors: opts.showAuthors,
           author: opts.author,
         },
-        parentOpts.repo,
+        repo,
       )
     })
 
@@ -155,16 +134,8 @@ export function createProgram(): Command {
     .description('Inspect and prune dangling objects')
     .option('--prune', 'Remove dangling objects')
     .action(async (opts, cmd) => {
-      const parentOpts = readGlobalOverrides(cmd)
-      const config = resolveConfig(parentOpts.repo, {
-        dryRun: parentOpts.dryRun,
-        skipConfirmation: parentOpts.yes,
-        aggressive: parentOpts.aggressive,
-        verbose: parentOpts.verbose,
-        ...maybeOverrideGlobalFlag(cmd, 'json'),
-      })
-      await ensureGitRepo(parentOpts.repo)
-      await objectsCommand(config, { prune: opts.prune }, parentOpts.repo)
+      const { config, repo } = await loadCommandContext(cmd)
+      await objectsCommand(config, { prune: opts.prune }, repo)
     })
 
   program
@@ -172,16 +143,8 @@ export function createProgram(): Command {
     .description('Run scheduled cleanup cycles from .gitbroomrc')
     .option('--run-once', 'Run a single scheduled cleanup cycle and exit')
     .action(async (opts, cmd) => {
-      const parentOpts = readGlobalOverrides(cmd)
-      const config = resolveConfig(parentOpts.repo, {
-        dryRun: parentOpts.dryRun,
-        skipConfirmation: parentOpts.yes,
-        aggressive: parentOpts.aggressive,
-        verbose: parentOpts.verbose,
-        ...maybeOverrideGlobalFlag(cmd, 'json'),
-      })
-      await ensureGitRepo(parentOpts.repo)
-      await daemonCommand(config, { runOnce: opts.runOnce }, parentOpts.repo)
+      const { config, repo } = await loadCommandContext(cmd)
+      await daemonCommand(config, { runOnce: opts.runOnce }, repo)
     })
 
   const hooks = program
@@ -193,16 +156,8 @@ export function createProgram(): Command {
     .command('install')
     .description('Install post-checkout, pre-commit, and pre-push hooks')
     .action(async (_opts, cmd) => {
-      const parentOpts = readGlobalOverrides(cmd)
-      const config = resolveConfig(parentOpts.repo, {
-        dryRun: parentOpts.dryRun,
-        skipConfirmation: parentOpts.yes,
-        aggressive: parentOpts.aggressive,
-        verbose: parentOpts.verbose,
-        ...maybeOverrideGlobalFlag(cmd, 'json'),
-      })
-      await ensureGitRepo(parentOpts.repo)
-      await hooksInstallCommand(config, parentOpts.repo)
+      const { config, repo } = await loadCommandContext(cmd)
+      await hooksInstallCommand(config, repo)
     })
 
   hooks
@@ -212,20 +167,8 @@ export function createProgram(): Command {
     .option('--hook <hook>', 'Git hook being executed', 'pre-commit')
     .option('--force', 'Bypass branch naming warnings')
     .action(async (hookArgs, opts, cmd) => {
-      const parentOpts = readGlobalOverrides(cmd)
-      const config = resolveConfig(parentOpts.repo, {
-        dryRun: parentOpts.dryRun,
-        skipConfirmation: parentOpts.yes,
-        aggressive: parentOpts.aggressive,
-        verbose: parentOpts.verbose,
-        ...maybeOverrideGlobalFlag(cmd, 'json'),
-      })
-      await ensureGitRepo(parentOpts.repo)
-      await hooksCheckCommand(
-        config,
-        { hook: opts.hook, force: opts.force, hookArgs },
-        parentOpts.repo,
-      )
+      const { config, repo } = await loadCommandContext(cmd)
+      await hooksCheckCommand(config, { hook: opts.hook, force: opts.force, hookArgs }, repo)
     })
 
   return program
@@ -243,6 +186,20 @@ function parseStaleDays(value: string | undefined): number | undefined {
   }
 
   return days
+}
+
+async function loadCommandContext(cmd: Command, extra: Partial<BroomConfig> = {}) {
+  const parentOpts = readGlobalOverrides(cmd)
+  const config = resolveConfig(parentOpts.repo, {
+    dryRun: parentOpts.dryRun,
+    skipConfirmation: parentOpts.yes,
+    aggressive: parentOpts.aggressive,
+    verbose: parentOpts.verbose,
+    ...maybeOverrideGlobalFlag(cmd, 'json'),
+    ...extra,
+  })
+  await ensureGitRepo(parentOpts.repo)
+  return { config, repo: parentOpts.repo }
 }
 
 async function ensureGitRepo(repoPath: string) {
