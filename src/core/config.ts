@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { readFileSync, existsSync } from 'fs'
 import { join, dirname } from 'path'
 import { logger } from '../utils/logger.js'
+import { errorMessage } from '../utils/errors.js'
 import type { BranchNamingConfig, BroomConfig } from '../types/index.js'
 
 export const DEFAULT_BRANCH_NAMING: BranchNamingConfig = {
@@ -258,8 +259,7 @@ function formatConfigError(error: unknown): string {
   if (error instanceof z.ZodError) {
     return error.issues.map((issue) => `${issue.path.join('.') || 'root'}: ${issue.message}`).join('; ')
   }
-  if (error instanceof Error) return error.message
-  return String(error)
+  return errorMessage(error)
 }
 
 function parseConfigFile(path: string): Partial<BroomConfig> {
