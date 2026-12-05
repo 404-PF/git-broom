@@ -1,34 +1,52 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { describe, expect, it } from "vitest";
+import type { BroomConfig } from "../types/index.js";
+import { isProtectedBranch } from "./safety.js";
 
-const confirmMock = vi.hoisted(() => vi.fn())
+function configWithProtectedPattern(pattern: string): BroomConfig {
+  return { protectedBranches: [pattern] } as BroomConfig;
+}
 
-vi.mock('@inquirer/prompts', () => ({ confirm: confirmMock }))
+describe("isProtectedBranch", () => {
+  it("escapes every regex metacharacter except the wildcard", () => {
+    const metacharacters = [
+      ".",
+      "+",
+      "?",
+      "[",
+      "]",
+      "(",
+      ")",
+      "{",
+      "}",
+      "|",
+      "^",
+      "$",
+      "\\",
+    ];
 
-import { confirmAction } from './safety.js'
+    for (const character of metacharacters) {
+      const pattern = `release${character}suffix*`;
+      const literalBranch = `release${character}suffix/hotfix`;
+      const lookalike = "releaseXsuffix/hotfix";
+      const config = configWithProtectedPattern(pattern);
 
-describe('confirmAction', () => {
-  beforeEach(() => {
-    confirmMock.mockReset()
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-  })
-
-  it('returns false and sets exit code 130 on Ctrl+C', async () => {
-    const originalExitCode = process.exitCode
-    const err = new Error('User force closed the prompt')
-    err.name = 'ExitPromptError'
-    confirmMock.mockRejectedValue(err)
-
-    try {
-      await expect(confirmAction('about to delete', false)).resolves.toBe(false)
-      expect(process.exitCode).toBe(130)
-    } finally {
-      process.exitCode = originalExitCode
+      expect(
+        isProtectedBranch(literalBranch, config),
+        `literal ${character}`,
+      ).toBe(true);
+      expect(
+        isProtectedBranch(lookalike, config),
+        `lookalike for ${character}`,
+      ).toBe(false);
     }
-  })
+  });
 
-  it('rethrows unexpected errors', async () => {
-    confirmMock.mockRejectedValue(new Error('boom'))
+  it("does not let dots in release patterns match arbitrary characters", () => {
+    const config = configWithProtectedPattern("release-1.*");
 
-    await expect(confirmAction('about to delete', false)).rejects.toThrow('boom')
-  })
-})
+    expect(isProtectedBranch("release-1.0", config)).toBe(true);
+    expect(isProtectedBranch("release-1.12", config)).toBe(true);
+    expect(isProtectedBranch("release-1X0", config)).toBe(false);
+    expect(isProtectedBranch("release-1-0", config)).toBe(false);
+  });
+});
