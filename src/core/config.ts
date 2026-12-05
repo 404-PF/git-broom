@@ -269,6 +269,12 @@ function parseConfigFile(path: string): Partial<BroomConfig> {
   }
 }
 
+function definedEntries(overrides: Partial<BroomConfig>): Partial<BroomConfig> {
+  return Object.fromEntries(
+    Object.entries(overrides).filter(([, value]) => value !== undefined),
+  ) as Partial<BroomConfig>
+}
+
 export function resolveConfig(cwd: string, cliOverrides: Partial<BroomConfig>): BroomConfig {
   const configFile = findConfigFile(cwd)
   const fileConfig = configFile ? parseConfigFile(configFile) : {}
@@ -276,6 +282,6 @@ export function resolveConfig(cwd: string, cliOverrides: Partial<BroomConfig>): 
   return {
     ...createDefaultConfig(),
     ...fileConfig,
-    ...cliOverrides,
+    ...definedEntries(cliOverrides),
   }
 }
