@@ -6,6 +6,7 @@ import type {
   BroomConfig,
   BranchCategory,
   BranchesReport,
+  BranchReportEntry,
   GitBranch,
 } from '../types/index.js'
 import {
@@ -36,7 +37,7 @@ function formatDate(date: Date): string {
   return `${Math.floor(diffDays / 365)} years ago`
 }
 
-function branchRow(branch: GitBranch, category: string, showAuthors: boolean): string[] {
+function branchRow(branch: BranchReportEntry, category: string, showAuthors: boolean): string[] {
   const row = [
     branch.name,
     category,
@@ -226,15 +227,7 @@ export async function branchesCommand(
 
   for (const branch of report.branches) {
     rows.push(
-      branchRow(
-        {
-          ...branch,
-          isMerged: branch.category === 'merged',
-          isRemote: false,
-        },
-        categoryLabel(branch.category),
-        showAuthors,
-      ),
+      branchRow(branch, categoryLabel(branch.category), showAuthors),
     )
   }
 

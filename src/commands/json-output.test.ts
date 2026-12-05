@@ -53,8 +53,6 @@ function makeBranch(
     lastCommitDate: date,
     lastCommitHash: `${name}-hash`,
     lastCommitSubject: subject,
-    isMerged: false,
-    isRemote: false,
   }
 }
 

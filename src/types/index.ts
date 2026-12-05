@@ -8,8 +8,6 @@ export interface GitBranch {
   lastCommitDate: Date
   lastCommitHash: string
   lastCommitSubject: string
-  isMerged: boolean
-  isRemote: boolean
   author?: BranchAuthor
 }
 

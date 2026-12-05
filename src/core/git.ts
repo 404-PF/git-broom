@@ -35,7 +35,7 @@ export async function getCurrentBranch(cwd?: string): Promise<string | null> {
   }
 }
 
-async function parseBranchRefs(refNamespace: string, isRemote: boolean, cwd?: string): Promise<GitBranch[]> {
+async function parseBranchRefs(refNamespace: string, cwd?: string): Promise<GitBranch[]> {
   const output = await git(
     ['for-each-ref', '--format=%(refname) %(committerdate:iso8601) %(objectname:short) %(subject)', refNamespace],
     cwd,
@@ -50,8 +50,6 @@ async function parseBranchRefs(refNamespace: string, isRemote: boolean, cwd?: st
         lastCommitDate: new Date(0),
         lastCommitHash: '',
         lastCommitSubject: '',
-        isMerged: false,
-        isRemote,
       }
     }
     return {
@@ -59,18 +57,16 @@ async function parseBranchRefs(refNamespace: string, isRemote: boolean, cwd?: st
       lastCommitDate: new Date(match[2]!),
       lastCommitHash: match[3]!,
       lastCommitSubject: match[4]!,
-      isMerged: false,
-      isRemote,
     }
   })
 }
 
 export async function getLocalBranches(cwd?: string): Promise<GitBranch[]> {
-  return parseBranchRefs('refs/heads/', false, cwd)
+  return parseBranchRefs('refs/heads/', cwd)
 }
 
 export async function getRemoteBranches(cwd?: string): Promise<GitBranch[]> {
-  return parseBranchRefs('refs/remotes/', true, cwd)
+  return parseBranchRefs('refs/remotes/', cwd)
 }
 
 export async function getBranchAuthors(cwd?: string): Promise<Map<string, BranchAuthor>> {
