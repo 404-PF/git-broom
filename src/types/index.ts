@@ -1,3 +1,8 @@
+export interface BranchAuthor {
+  name: string
+  email: string
+}
+
 export interface GitBranch {
   name: string
   lastCommitDate: Date
@@ -5,6 +10,7 @@ export interface GitBranch {
   lastCommitSubject: string
   isMerged: boolean
   isRemote: boolean
+  author?: BranchAuthor
 }
 
 export interface DanglingObject {
@@ -21,6 +27,7 @@ export interface RepoStatus {
   gitDirSize: number
   remotes: string[]
   staleDays: number
+  branchAuthors?: Array<BranchAuthor & { branches: number }>
 }
 
 export interface CleanResult {
@@ -77,6 +84,7 @@ export interface BranchReportEntry {
   lastCommitDate: Date
   lastCommitHash: string
   lastCommitSubject: string
+  author?: BranchAuthor
 }
 
 export type BranchAgeBucket = '0-7d' | '7-30d' | '30-90d' | '90d+'

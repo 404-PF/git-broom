@@ -2,12 +2,18 @@ import chalk from 'chalk'
 import type {
   BranchAgeBucket,
   BranchAgeHistogramEntry,
+  BranchAuthor,
   BroomConfig,
   BranchCategory,
   BranchesReport,
   GitBranch,
 } from '../types/index.js'
-import { getLocalBranches, getMergedBranches, getStaleBranches } from '../core/git.js'
+import {
+  getBranchAuthors,
+  getLocalBranches,
+  getMergedBranches,
+  getStaleBranches,
+} from '../core/git.js'
 import { isProtectedBranch } from '../core/safety.js'
 import { logger } from '../utils/logger.js'
 
@@ -30,13 +36,31 @@ function formatDate(date: Date): string {
   return `${Math.floor(diffDays / 365)} years ago`
 }
 
-function branchRow(branch: GitBranch, category: string): [string, string, string, string] {
-  return [
+function branchRow(branch: GitBranch, category: string, showAuthors: boolean): string[] {
+  const row = [
     branch.name,
     category,
     formatDate(branch.lastCommitDate),
     branch.lastCommitSubject.slice(0, 50),
   ]
+  if (showAuthors) {
+    row.push(formatAuthor(branch.author))
+  }
+  return row
+}
+
+function formatAuthor(author: BranchAuthor | undefined): string {
+  if (!author) return '(unknown)'
+  return author.email ? `${author.name} <${author.email}>` : author.name
+}
+
+function matchesAuthor(author: BranchAuthor | undefined, query: string | undefined): boolean {
+  if (!query) return true
+  if (!author) return false
+  const needle = query.toLowerCase()
+  return (
+    author.name.toLowerCase().includes(needle) || author.email.toLowerCase().includes(needle)
+  )
 }
 
 function categoryLabel(category: BranchCategory): string {
@@ -126,14 +150,18 @@ export async function branchesCommand(
     stale?: boolean
     staleDays?: number
     histogram?: boolean
+    showAuthors?: boolean
+    author?: string
   },
   cwd?: string,
 ): Promise<BranchesReport> {
+  const showAuthors = Boolean(options.showAuthors || options.author)
   const localBranches = await getLocalBranches(cwd)
   const mergedNames = new Set(await getMergedBranches(cwd))
   const staleDays = options.staleDays ?? config.staleDays
   const staleBranches = await getStaleBranches(staleDays, cwd)
   const staleNames = new Set(staleBranches.map((b) => b.name))
+  const authors = showAuthors ? await getBranchAuthors(cwd) : new Map<string, BranchAuthor>()
 
   const merged: GitBranch[] = []
   const stale: GitBranch[] = []
@@ -157,7 +185,7 @@ export async function branchesCommand(
     ...stale.map((branch) => ({ ...branch, category: 'stale' as const })),
     ...active.map((branch) => ({ ...branch, category: 'active' as const })),
     ...protected_.map((branch) => ({ ...branch, category: 'protected' as const })),
-  ]
+  ].map((branch) => ({ ...branch, author: authors.get(branch.name) }))
 
   const report: BranchesReport = {
     staleDays,
@@ -170,12 +198,14 @@ export async function branchesCommand(
     },
     branches: allBranches
       .filter((branch) => matchesFilter(branch.category, options))
+      .filter((branch) => matchesAuthor(branch.author, options.author))
       .map((branch) => ({
         name: branch.name,
         category: branch.category,
         lastCommitDate: branch.lastCommitDate,
         lastCommitHash: branch.lastCommitHash,
         lastCommitSubject: branch.lastCommitSubject,
+        ...(showAuthors ? { author: branch.author } : {}),
       })),
   }
 
@@ -190,7 +220,9 @@ export async function branchesCommand(
 
   logger.header('Branches')
 
-  const rows: [string, string, string, string][] = [['NAME', 'STATUS', 'LAST COMMIT', 'SUBJECT']]
+  const header = ['NAME', 'STATUS', 'LAST COMMIT', 'SUBJECT']
+  if (showAuthors) header.push('AUTHOR')
+  const rows: string[][] = [header]
 
   for (const branch of report.branches) {
     rows.push(
@@ -201,6 +233,7 @@ export async function branchesCommand(
           isRemote: false,
         },
         categoryLabel(branch.category),
+        showAuthors,
       ),
     )
   }

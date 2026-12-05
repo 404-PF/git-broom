@@ -90,11 +90,15 @@ git-broom branches --merged        # Only merged
 git-broom branches --stale         # Only stale
 git-broom branches --stale-days 60 # Custom threshold
 git-broom branches --histogram     # Show branch age distribution
+git-broom branches --show-authors  # Show who made each branch's latest commit
+git-broom branches --author alice  # Only branches whose latest commit author matches
 ```
 
 Use `--merged` to filter for branches already merged into HEAD, and `--stale` to filter for branches with no commits within the stale threshold (default: 90 days). With no filters, branches are categorized as **merged**, **stale**, **active**, or **protected**.
 
 Use `--histogram` to show branch counts grouped into `0-7d`, `7-30d`, `30-90d`, and `90d+` age buckets. The ranges are color-coded from green for recent branches through yellow to red for branches older than 90 days.
+
+Use `--show-authors` to add an AUTHOR column with the name and email of the author of each branch's latest commit. `--author` filters by a case-insensitive match on name or email and implies `--show-authors`. `git-broom status --show-authors` adds a breakdown of how many branches each author last committed to. With `--json`, branch entries include an `author` object (`name`, `email`) when authors are requested.
 
 #### `objects`
 

@@ -1,7 +1,7 @@
 import { execa } from 'execa'
 import { statSync, readdirSync } from 'fs'
 import { isAbsolute, join, resolve } from 'path'
-import type { GitBranch, DanglingObject } from '../types/index.js'
+import type { BranchAuthor, GitBranch, DanglingObject } from '../types/index.js'
 
 export async function git(args: string[], cwd?: string) {
   const { stdout } = await execa('git', args, { cwd })
@@ -89,6 +89,25 @@ export async function getRemoteBranches(cwd?: string): Promise<GitBranch[]> {
       isRemote: true,
     }
   })
+}
+
+export async function getBranchAuthors(cwd?: string): Promise<Map<string, BranchAuthor>> {
+  const output = await git(
+    ['for-each-ref', '--format=%(refname:short)\t%(authorname)\t%(authoremail)', 'refs/heads/'],
+    cwd,
+  )
+  const authors = new Map<string, BranchAuthor>()
+  if (!output) return authors
+
+  for (const line of output.split('\n')) {
+    const [name, authorName = '', authorEmail = ''] = line.split('\t')
+    if (!name) continue
+    authors.set(name, {
+      name: authorName,
+      email: authorEmail.replace(/^<|>$/g, ''),
+    })
+  }
+  return authors
 }
 
 export async function getMergedBranches(cwd?: string): Promise<string[]> {
