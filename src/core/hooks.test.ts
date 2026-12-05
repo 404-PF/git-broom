@@ -160,19 +160,22 @@ describe("branch naming hooks", () => {
     }
   });
 
-  it("preserves a dangling symlinked hook by backing up the link itself", async () => {
-    const cwd = makeTempDir();
-    const hooksDirectory = join(cwd, "hooks");
-    const danglingTarget = join(cwd, "missing-target");
-    mkdirSync(hooksDirectory);
-    symlinkSync(danglingTarget, join(hooksDirectory, "pre-commit"));
-    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+  it.skipIf(process.platform === "win32")(
+    "preserves a dangling symlinked hook by backing up the link itself",
+    async () => {
+      const cwd = makeTempDir();
+      const hooksDirectory = join(cwd, "hooks");
+      const danglingTarget = join(cwd, "missing-target");
+      mkdirSync(hooksDirectory);
+      symlinkSync(danglingTarget, join(hooksDirectory, "pre-commit"));
+      vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
 
-    await installHooks(cwd);
+      await installHooks(cwd);
 
-    expect(lstatSync(join(hooksDirectory, "pre-commit.git-broom-backup")).isSymbolicLink()).toBe(true);
-    expect(existsSync(danglingTarget)).toBe(false);
-  });
+      expect(lstatSync(join(hooksDirectory, "pre-commit.git-broom-backup")).isSymbolicLink()).toBe(true);
+      expect(existsSync(danglingTarget)).toBe(false);
+    },
+  );
 
   it("refuses all installs without writing when any backup path conflicts", async () => {
     const cwd = makeTempDir();

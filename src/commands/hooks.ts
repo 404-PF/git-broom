@@ -15,6 +15,21 @@ export async function hooksInstallCommand(
   cwd?: string,
 ): Promise<void> {
   const plan = await installHooks(cwd, { dryRun: true });
+
+  if (config.json) {
+    if (plan.installed.length === 0 || config.dryRun) {
+      logger.json({ ...plan, applied: false });
+      return;
+    }
+    if (!config.skipConfirmation) {
+      logger.error("JSON output for hook installation requires --yes to keep stdout machine-readable.");
+      process.exitCode = 1;
+      return;
+    }
+    logger.json({ ...(await installHooks(cwd)), applied: true });
+    return;
+  }
+
   if (plan.installed.length === 0) {
     logger.success(`Git hooks already installed in ${plan.hooksDirectory}`);
     return;
