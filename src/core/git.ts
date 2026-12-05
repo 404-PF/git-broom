@@ -65,6 +65,10 @@ export async function getLocalBranches(cwd?: string): Promise<GitBranch[]> {
   return parseBranchRefs('refs/heads/', false, cwd)
 }
 
+export async function getRemoteBranches(cwd?: string): Promise<GitBranch[]> {
+  return parseBranchRefs('refs/remotes/', true, cwd)
+}
+
 export async function getBranchAuthors(cwd?: string): Promise<Map<string, BranchAuthor>> {
   const output = await git(
     ['for-each-ref', '--format=%(refname:short)%00%(authorname)%00%(authoremail)%00', 'refs/heads/'],
