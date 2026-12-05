@@ -236,4 +236,13 @@ describe('resolveConfig', () => {
       expect.stringContaining(`Ignoring invalid config file at ${configPath}`),
     )
   })
+
+  it('keeps defaults when CLI overrides contain undefined values', () => {
+    const cwd = makeTempDir()
+
+    const config = resolveConfig(cwd, { staleDays: undefined, dryRun: false })
+
+    expect(config.staleDays).toBe(90)
+    expect(config.dryRun).toBe(false)
+  })
 })
