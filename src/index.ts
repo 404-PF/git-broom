@@ -64,6 +64,7 @@ export function createProgram(): Command {
   program
     .command('status')
     .description('Show repository hygiene report')
+    .option('--show-authors', 'Show how many branches each author last committed to')
     .action(async (opts, cmd) => {
       const parentOpts = readGlobalOverrides(cmd)
       const config = resolveConfig(parentOpts.repo, {
@@ -74,7 +75,11 @@ export function createProgram(): Command {
         ...maybeOverrideGlobalFlag(cmd, 'json'),
       })
       await ensureGitRepo(parentOpts.repo)
-      await statusCommand(config, parentOpts.repo)
+      if (opts.showAuthors) {
+        await statusCommand(config, parentOpts.repo, { showAuthors: true })
+      } else {
+        await statusCommand(config, parentOpts.repo)
+      }
     })
 
   program
@@ -105,6 +110,8 @@ export function createProgram(): Command {
       'Days of inactivity to consider a branch stale',
     )
     .option('--histogram', 'Show branch age distribution histogram')
+    .option('--show-authors', 'Show the author of the latest commit on each branch')
+    .option('--author <name|email>', 'Show only branches whose latest commit author matches (case-insensitive)')
     .action(async (opts, cmd) => {
       const parentOpts = readGlobalOverrides(cmd)
       const config = resolveConfig(parentOpts.repo, {
@@ -123,6 +130,8 @@ export function createProgram(): Command {
           stale: opts.stale,
           staleDays: opts.staleDays ? parseInt(opts.staleDays, 10) : undefined,
           histogram: opts.histogram,
+          showAuthors: opts.showAuthors,
+          author: opts.author,
         },
         parentOpts.repo,
       )

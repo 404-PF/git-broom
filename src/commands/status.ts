@@ -1,5 +1,6 @@
-import type { BroomConfig, RepoStatus } from '../types/index.js'
+import type { BroomConfig, BranchAuthor, RepoStatus } from '../types/index.js'
 import {
+  getBranchAuthors,
   getCurrentBranch,
   getLocalBranches,
   getMergedBranches,
@@ -10,7 +11,11 @@ import {
 } from '../core/git.js'
 import { logger, formatBytes } from '../utils/logger.js'
 
-export async function statusCommand(config: BroomConfig, cwd?: string): Promise<RepoStatus> {
+export async function statusCommand(
+  config: BroomConfig,
+  cwd?: string,
+  options: { showAuthors?: boolean } = {},
+): Promise<RepoStatus> {
   const currentBranch = await getCurrentBranch(cwd)
   const localBranches = await getLocalBranches(cwd)
   const mergedBranches = await getMergedBranches(cwd)
@@ -28,6 +33,18 @@ export async function statusCommand(config: BroomConfig, cwd?: string): Promise<
     gitDirSize,
     remotes,
     staleDays: config.staleDays,
+  }
+
+  if (options.showAuthors) {
+    const authors = await getBranchAuthors(cwd)
+    const counts = new Map<string, BranchAuthor & { branches: number }>()
+    for (const author of authors.values()) {
+      const key = `${author.name}<${author.email}>`
+      const entry = counts.get(key) ?? { ...author, branches: 0 }
+      entry.branches++
+      counts.set(key, entry)
+    }
+    report.branchAuthors = [...counts.values()].sort((a, b) => b.branches - a.branches)
   }
 
   if (config.json) {
@@ -49,6 +66,17 @@ export async function statusCommand(config: BroomConfig, cwd?: string): Promise<
 
   logger.table(rows)
   console.log()
+
+  if (report.branchAuthors) {
+    logger.header('Branch Authors')
+    logger.table(
+      report.branchAuthors.map((author) => [
+        `${author.name} <${author.email}>`,
+        `${author.branches} ${author.branches === 1 ? 'branch' : 'branches'}`,
+      ]),
+    )
+    console.log()
+  }
 
   return report
 }
