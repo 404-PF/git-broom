@@ -93,14 +93,15 @@ export async function getRemoteBranches(cwd?: string): Promise<GitBranch[]> {
 
 export async function getBranchAuthors(cwd?: string): Promise<Map<string, BranchAuthor>> {
   const output = await git(
-    ['for-each-ref', '--format=%(refname:short)\t%(authorname)\t%(authoremail)', 'refs/heads/'],
+    ['for-each-ref', '--format=%(refname:short)%00%(authorname)%00%(authoremail)%00', 'refs/heads/'],
     cwd,
   )
   const authors = new Map<string, BranchAuthor>()
   if (!output) return authors
 
-  for (const line of output.split('\n')) {
-    const [name, authorName = '', authorEmail = ''] = line.split('\t')
+  const fields = output.split('\0')
+  for (let i = 0; i + 2 < fields.length; i += 3) {
+    const [name, authorName = '', authorEmail = ''] = fields.slice(i, i + 3)
     if (!name) continue
     authors.set(name, {
       name: authorName,
