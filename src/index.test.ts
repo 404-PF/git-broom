@@ -81,6 +81,34 @@ describe('CLI JSON wiring', () => {
     )
   })
 
+  it('applies config-backed dryRun and verbose when global flags are omitted', async () => {
+    const repo = makeTempDir()
+    writeFileSync(join(repo, '.gitbroomrc'), JSON.stringify({ dryRun: false, verbose: true }))
+    const program = createProgram()
+
+    await program.parseAsync(['node', 'git-broom', '--repo', repo, 'status'])
+
+    expect(commandMocks.statusCommand).toHaveBeenCalledTimes(1)
+    expect(commandMocks.statusCommand).toHaveBeenCalledWith(
+      expect.objectContaining({ dryRun: false, verbose: true }),
+      repo,
+    )
+  })
+
+  it('lets an explicit --dry-run override config-backed dryRun', async () => {
+    const repo = makeTempDir()
+    writeFileSync(join(repo, '.gitbroomrc'), JSON.stringify({ dryRun: false }))
+    const program = createProgram()
+
+    await program.parseAsync(['node', 'git-broom', '--repo', repo, '--dry-run', 'status'])
+
+    expect(commandMocks.statusCommand).toHaveBeenCalledTimes(1)
+    expect(commandMocks.statusCommand).toHaveBeenCalledWith(
+      expect.objectContaining({ dryRun: true }),
+      repo,
+    )
+  })
+
   it('wires daemon to config-backed schedule and run-once mode', async () => {
     const repo = makeTempDir()
     writeFileSync(
