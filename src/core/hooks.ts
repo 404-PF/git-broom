@@ -114,7 +114,7 @@ function renderHookScript(hook: HookName): string {
   return [
     "#!/bin/sh",
     HOOK_MARKER,
-    'if [ -f "$0.git-broom-backup" ]; then',
+    'if [ -x "$0.git-broom-backup" ]; then',
     '  "$0.git-broom-backup" "$@"',
     "  status=$?",
     '  if [ "$status" -ne 0 ]; then exit "$status"; fi',

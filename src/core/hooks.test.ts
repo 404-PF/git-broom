@@ -9,6 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "fs";
+import { spawnSync } from "child_process";
 import { tmpdir } from "os";
 import { join } from "path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -159,6 +160,28 @@ describe("branch naming hooks", () => {
       expect(statSync(`${existingPreCommit}.git-broom-backup`).mode & 0o111).not.toBe(0);
     }
   });
+
+  it.skipIf(process.platform === "win32")(
+    "does not run a non-executable backed-up hook from the wrapper",
+    async () => {
+      const cwd = makeTempDir();
+      const hooksDirectory = join(cwd, "hooks");
+      const existingPreCommit = join(hooksDirectory, "pre-commit");
+      mkdirSync(hooksDirectory);
+      writeFileSync(existingPreCommit, "#!/bin/sh\nexit 1\n");
+      chmodSync(existingPreCommit, 0o644);
+      vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+
+      await installHooks(cwd);
+
+      const result = spawnSync("/bin/sh", [existingPreCommit], {
+        env: { PATH: "" },
+        encoding: "utf8",
+      });
+      expect(result.status).toBe(0);
+      expect(result.stderr).not.toContain("Permission denied");
+    },
+  );
 
   it.skipIf(process.platform === "win32")(
     "preserves a dangling symlinked hook by backing up the link itself",
