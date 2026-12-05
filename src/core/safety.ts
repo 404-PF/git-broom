@@ -42,7 +42,15 @@ export function filterSafeToDelete(
 export async function confirmAction(message: string, skip: boolean): Promise<boolean> {
   if (skip) return true
   logger.info(message)
-  return confirm({ message: 'Proceed?' })
+  try {
+    return await confirm({ message: 'Proceed?' })
+  } catch (error) {
+    if (error instanceof Error && error.name === 'ExitPromptError') {
+      process.exitCode = 130
+      return false
+    }
+    throw error
+  }
 }
 
 export function dryRunWarning() {
