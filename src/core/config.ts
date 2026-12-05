@@ -12,6 +12,17 @@ export const DEFAULT_BRANCH_NAMING: BranchNamingConfig = {
   ignorePatterns: [],
 }
 
+const DEFAULT_CONFIG: Omit<BroomConfig, 'schedule'> = {
+  protectedBranches: ['main', 'master', 'develop'],
+  staleDays: 90,
+  dryRun: true,
+  aggressive: false,
+  skipConfirmation: false,
+  verbose: false,
+  json: false,
+  branchNaming: DEFAULT_BRANCH_NAMING,
+}
+
 // Returns true when a character class could match '-' (literal or inside a range).
 function classMayMatchHyphen(value: string, start: number): boolean {
   const tokens: string[] = []
@@ -212,28 +223,21 @@ const branchNamingSchema = z.object({
 })
 
 const configSchema = z.object({
-  protectedBranches: z.array(z.string()).default(['main', 'master', 'develop']),
-  staleDays: z.number().int().min(1).default(90),
-  dryRun: z.boolean().default(true),
-  aggressive: z.boolean().default(false),
-  skipConfirmation: z.boolean().default(false),
-  verbose: z.boolean().default(false),
-  json: z.boolean().default(false),
+  protectedBranches: z.array(z.string()).default([...DEFAULT_CONFIG.protectedBranches]),
+  staleDays: z.number().int().min(1).default(DEFAULT_CONFIG.staleDays),
+  dryRun: z.boolean().default(DEFAULT_CONFIG.dryRun),
+  aggressive: z.boolean().default(DEFAULT_CONFIG.aggressive),
+  skipConfirmation: z.boolean().default(DEFAULT_CONFIG.skipConfirmation),
+  verbose: z.boolean().default(DEFAULT_CONFIG.verbose),
+  json: z.boolean().default(DEFAULT_CONFIG.json),
   schedule: scheduleSchema.optional(),
   branchNaming: branchNamingSchema.default(cloneDefaultBranchNaming),
 })
 
 function createDefaultConfig(): BroomConfig {
   return {
-    protectedBranches: ['main', 'master', 'develop'],
-    staleDays: 90,
-    dryRun: true,
-    aggressive: false,
-    skipConfirmation: false,
-    verbose: false,
-    json: false,
+    ...structuredClone(DEFAULT_CONFIG),
     schedule: undefined,
-    branchNaming: cloneDefaultBranchNaming(),
   }
 }
 
