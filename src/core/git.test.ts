@@ -18,6 +18,8 @@ describe('getBranchAuthors', () => {
     vi.mocked(execa).mockResolvedValue({ stdout } as any)
 
     const authors = await getBranchAuthors('/repo')
+    const args = vi.mocked(execa).mock.calls[0]![1] as string[]
+    expect(args).toContain('--format=%(refname)%00%(authorname)%00%(authoremail)%00')
     expect(authors.get('main')).toEqual({ name: 'Alice', email: 'alice@example.com' })
     expect(authors.has('heads/main')).toBe(false)
   })
