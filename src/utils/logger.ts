@@ -31,11 +31,13 @@ export const logger = {
     const colWidths: number[] = []
     for (const row of rows) {
       for (let i = 0; i < row.length; i++) {
-        colWidths[i] = Math.max(colWidths[i] ?? 0, row[i].length)
+        colWidths[i] = Math.max(colWidths[i] ?? 0, visibleLength(row[i]))
       }
     }
     for (const row of rows) {
-      const padded = row.map((cell, i) => cell.padEnd(colWidths[i] ?? 0)).join('  ')
+      const padded = row
+        .map((cell, i) => cell + ' '.repeat(Math.max(0, (colWidths[i] ?? 0) - visibleLength(cell))))
+        .join('  ')
       console.log(padded)
     }
   },
@@ -49,6 +51,12 @@ export const logger = {
   json(data: unknown) {
     console.log(JSON.stringify(data, null, 2))
   },
+}
+
+const ANSI_PATTERN = /\u001b\[[0-9;]*m/g
+
+function visibleLength(text: string): number {
+  return text.replace(ANSI_PATTERN, '').length
 }
 
 export function formatBytes(bytes: number): string {
