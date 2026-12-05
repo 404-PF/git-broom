@@ -41,8 +41,6 @@ describe('filterSafeToDelete', () => {
     lastCommitDate: new Date(0),
     lastCommitHash: '',
     lastCommitSubject: '',
-    isMerged: false,
-    isRemote: false,
   })
 
   it('skips branches checked out in any worktree', () => {
