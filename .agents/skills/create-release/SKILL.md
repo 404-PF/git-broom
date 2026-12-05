@@ -56,12 +56,12 @@ Use the [update-changelog](../update-changelog/SKILL.md) skill to generate the c
 The workflow tags the checked-out ref and publishes the version in `package.json`, so both must match the release tag before dispatch. Commit and push them from the branch you will release from:
 
 ```bash
-npm version "$NEW_VERSION" --no-git-tag-version
-git add package.json package-lock.json CHANGELOG.md
-git commit -m "chore(release): v$NEW_VERSION"
-git push origin HEAD
 RELEASE_REF=$(git branch --show-current)
 [ -n "$RELEASE_REF" ] || { echo "Release from a branch, not a detached HEAD" >&2; exit 1; }
+npm version "$NEW_VERSION" --no-git-tag-version &&
+git add package.json package-lock.json CHANGELOG.md &&
+git commit -m "chore(release): v$NEW_VERSION" &&
+git push origin "HEAD:refs/heads/$RELEASE_REF"
 ```
 
 ### 5. Run the Release Workflow
@@ -69,7 +69,8 @@ RELEASE_REF=$(git branch --show-current)
 Do not create tags or GitHub releases by hand. The `Release` workflow (`.github/workflows/release.yml`) creates and pushes the tag if it does not exist, creates a draft GitHub release with generated notes, and publishes the package once the release is made public. Dispatch it from the pushed release ref and wait for the draft run to finish. The run is titled `Release v$NEW_VERSION`, so it can be found by title:
 
 ```bash
-gh workflow run release.yml --ref "$RELEASE_REF" -f tag="v$NEW_VERSION"
+RELEASE_REF=$(git branch --show-current)
+gh workflow run release.yml --ref "$RELEASE_REF" -f tag="v$NEW_VERSION" || exit 1
 
 find_run() {
   gh run list --workflow release.yml --event "$1" --limit 20 \
@@ -77,11 +78,13 @@ find_run() {
     --jq ".[] | select(.displayTitle == \"Release v$NEW_VERSION\") | .databaseId" | head -n 1
 }
 
+RUN_ID=""
 for _ in $(seq 30); do
   RUN_ID=$(find_run workflow_dispatch)
   [ -n "$RUN_ID" ] && break
   sleep 5
 done
+[ -n "$RUN_ID" ] || { echo "Dispatched Release v$NEW_VERSION run not found" >&2; exit 1; }
 gh run watch "$RUN_ID" --exit-status
 ```
 
@@ -96,13 +99,21 @@ gh release edit "v$NEW_VERSION" --draft=false
 ### 7. Verify Release
 
 ```bash
+find_run() {
+  gh run list --workflow release.yml --event "$1" --limit 20 \
+    --json databaseId,displayTitle \
+    --jq ".[] | select(.displayTitle == \"Release v$NEW_VERSION\") | .databaseId" | head -n 1
+}
+
 # Wait for the publish run triggered by the release, then confirm the release is public
+RUN_ID=""
 for _ in $(seq 30); do
   RUN_ID=$(find_run release)
   [ -n "$RUN_ID" ] && break
   sleep 5
 done
-gh run watch "$RUN_ID" --exit-status
+[ -n "$RUN_ID" ] || { echo "Publish run for v$NEW_VERSION not found" >&2; exit 1; }
+gh run watch "$RUN_ID" --exit-status &&
 gh release view "v$NEW_VERSION"
 ```
 
