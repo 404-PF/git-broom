@@ -55,6 +55,7 @@ function makeResult(overrides: Partial<CleanResult> = {}): CleanResult {
     failedBranches: [],
     remotes: ['origin'],
     prunedRemotes: [],
+    failedRemotes: [],
     garbageCollectionRun: false,
     beforeSize: 2048,
     afterSize: 2048,

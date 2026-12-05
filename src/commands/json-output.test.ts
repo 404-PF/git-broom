@@ -201,6 +201,7 @@ describe('JSON command output', () => {
       failedBranches: [],
       remotes: ['origin'],
       prunedRemotes: [],
+      failedRemotes: [],
       garbageCollectionRun: false,
       beforeSize: 4096,
       afterSize: 4096,

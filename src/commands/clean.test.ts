@@ -1,0 +1,76 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BroomConfig } from "../types/index.js";
+
+const gitMocks = vi.hoisted(() => ({
+  getCurrentBranch: vi.fn(),
+  getLocalBranches: vi.fn(),
+  getMergedBranches: vi.fn(),
+  getStaleBranches: vi.fn(),
+  getWorktreeBranches: vi.fn(),
+  getRemotes: vi.fn(),
+  getGitDirSize: vi.fn(),
+  deleteBranch: vi.fn(),
+  pruneRemote: vi.fn(),
+  garbageCollect: vi.fn(),
+}));
+
+const safetyMocks = vi.hoisted(() => ({
+  filterSafeToDelete: vi.fn(),
+  confirmAction: vi.fn(),
+  dryRunWarning: vi.fn(),
+}));
+
+vi.mock("../core/git.js", () => gitMocks);
+vi.mock("../core/safety.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../core/safety.js")>()),
+  ...safetyMocks,
+}));
+
+import { cleanCommand } from "./clean.js";
+
+const baseConfig: BroomConfig = {
+  protectedBranches: ["main"],
+  staleDays: 90,
+  dryRun: false,
+  aggressive: false,
+  skipConfirmation: true,
+  verbose: false,
+  json: true,
+};
+
+describe("cleanCommand remote prune failures", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    gitMocks.getCurrentBranch.mockResolvedValue("main");
+    gitMocks.getLocalBranches.mockResolvedValue([]);
+    gitMocks.getMergedBranches.mockResolvedValue([]);
+    gitMocks.getStaleBranches.mockResolvedValue([]);
+    gitMocks.getWorktreeBranches.mockResolvedValue([]);
+    gitMocks.getRemotes.mockResolvedValue(["origin", "backup"]);
+    gitMocks.getGitDirSize.mockResolvedValue(1000);
+    gitMocks.garbageCollect.mockResolvedValue(undefined);
+    safetyMocks.filterSafeToDelete.mockReturnValue({ safe: [], skipped: [] });
+    safetyMocks.confirmAction.mockResolvedValue(true);
+    process.exitCode = undefined;
+  });
+
+  afterEach(() => {
+    process.exitCode = undefined;
+  });
+
+  it("records the failed remote, still runs GC, and returns the result", async () => {
+    gitMocks.pruneRemote.mockImplementation(async (remote: string) => {
+      if (remote === "origin") throw new Error("network unreachable");
+    });
+
+    const result = await cleanCommand(baseConfig, "/repo");
+
+    expect(result.failedRemotes).toEqual([
+      { remote: "origin", error: "network unreachable" },
+    ]);
+    expect(result.prunedRemotes).toEqual(["backup"]);
+    expect(gitMocks.garbageCollect).toHaveBeenCalledTimes(1);
+    expect(result.garbageCollectionRun).toBe(true);
+    expect(process.exitCode).toBe(1);
+  });
+});

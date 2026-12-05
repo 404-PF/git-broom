@@ -53,6 +53,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
     failedBranches: [],
     remotes,
     prunedRemotes: [],
+    failedRemotes: [],
     garbageCollectionRun: false,
     beforeSize,
     afterSize: beforeSize,
@@ -120,9 +121,16 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
     if (config.dryRun) {
       if (!config.json) logger.info(`[dry-run] Would prune remote: ${remote}`)
     } else {
-      await pruneRemote(remote, cwd)
-      result.prunedRemotes.push(remote)
-      if (!config.json) logger.success(`Pruned remote: ${remote}`)
+      try {
+        await pruneRemote(remote, cwd)
+        result.prunedRemotes.push(remote)
+        if (!config.json) logger.success(`Pruned remote: ${remote}`)
+      } catch (error) {
+        const message = errorMessage(error)
+        result.failedRemotes.push({ remote, error: message })
+        process.exitCode = 1
+        if (!config.json) logger.error(`Failed to prune remote ${remote}: ${message}`)
+      }
     }
   }
 
