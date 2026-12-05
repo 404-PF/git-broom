@@ -6,7 +6,24 @@ vi.mock('execa', () => ({
 }))
 
 import { execa } from 'execa'
-import { getGitPath } from './git.js'
+import { getBranchAuthors, getGitPath } from './git.js'
+
+describe('getBranchAuthors', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('maps every branch to its author, not just the first', async () => {
+    const stdout = 'bot/issue-6\0Bot\0<bot@example.com>\0\nmain\0Alice\0<alice@example.com>\0\ndev\0Bob\0<bob@example.com>\0'
+    vi.mocked(execa).mockResolvedValue({ stdout } as any)
+
+    const authors = await getBranchAuthors('/repo')
+    expect(authors.get('bot/issue-6')).toEqual({ name: 'Bot', email: 'bot@example.com' })
+    expect(authors.get('main')).toEqual({ name: 'Alice', email: 'alice@example.com' })
+    expect(authors.get('dev')).toEqual({ name: 'Bob', email: 'bob@example.com' })
+    expect(authors.size).toBe(3)
+  })
+})
 
 describe('getGitPath', () => {
   beforeEach(() => {

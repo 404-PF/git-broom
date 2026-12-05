@@ -99,9 +99,8 @@ export async function getBranchAuthors(cwd?: string): Promise<Map<string, Branch
   const authors = new Map<string, BranchAuthor>()
   if (!output) return authors
 
-  const fields = output.split('\0')
-  for (let i = 0; i + 2 < fields.length; i += 3) {
-    const [name, authorName = '', authorEmail = ''] = fields.slice(i, i + 3)
+  for (const record of output.split('\n')) {
+    const [name, authorName = '', authorEmail = ''] = record.split('\0')
     if (!name) continue
     authors.set(name, {
       name: authorName,
