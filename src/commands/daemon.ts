@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync } from 'fs'
 import { dirname, resolve } from 'path'
 import type { BroomConfig, CleanResult } from '../types/index.js'
 import { logger } from '../utils/logger.js'
+import { errorMessage } from '../utils/errors.js'
 import { cleanCommand } from './clean.js'
 import { intervalToMs } from '../core/schedule.js'
 
@@ -71,8 +72,7 @@ export async function daemonCommand(
           if (!config.json) logger.info(`Appended cleanup log to ${config.schedule.logFile}`)
         } catch (error: unknown) {
           if (!config.json) {
-            const message = error instanceof Error ? error.message : String(error)
-            logger.warn(`Failed to append cleanup log to ${config.schedule.logFile}: ${message}`)
+            logger.warn(`Failed to append cleanup log to ${config.schedule.logFile}: ${errorMessage(error)}`)
           }
         }
       }
@@ -86,10 +86,11 @@ export async function daemonCommand(
     return
   }
 
-  void runCycle().catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error)
-    logger.error(`Scheduled cleanup failed: ${message}`)
-  })
+  const reportCycleError = (error: unknown) => {
+    logger.error(`Scheduled cleanup failed: ${errorMessage(error)}`)
+  }
+
+  void runCycle().catch(reportCycleError)
 
   const intervalMs = intervalToMs(config.schedule.interval)
   if (!config.json) {
@@ -97,10 +98,7 @@ export async function daemonCommand(
   }
 
   const intervalHandle = setInterval(() => {
-    void runCycle().catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error)
-      logger.error(`Scheduled cleanup failed: ${message}`)
-    })
+    void runCycle().catch(reportCycleError)
   }, intervalMs)
 
   const shutdown = (signal: NodeJS.Signals) => {
