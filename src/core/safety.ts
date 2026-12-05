@@ -59,6 +59,13 @@ export async function confirmAction(message: string, skip: boolean): Promise<boo
   }
 }
 
+export function requireYesForJsonMutation(config: BroomConfig, subject: string): boolean {
+  if (!config.json || config.skipConfirmation) return true
+  logger.error(`JSON output for mutating ${subject} requires --yes to keep stdout machine-readable.`)
+  process.exitCode = 1
+  return false
+}
+
 export function dryRunWarning() {
   logger.warn('DRY RUN — no changes will be made. Use --no-dry-run to apply changes.')
 }
