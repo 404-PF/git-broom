@@ -93,8 +93,17 @@ export async function getMergedBranches(cwd?: string): Promise<string[]> {
   if (!output) return []
   return output
     .split('\n')
-    .map((b) => b.trim().replace(/^\*\s+/, ''))
+    .map((b) => b.trim().replace(/^[*+]\s+/, ''))
     .filter(Boolean)
+}
+
+export async function getWorktreeBranches(cwd?: string): Promise<string[]> {
+  const output = await git(['worktree', 'list', '--porcelain'], cwd)
+  if (!output) return []
+  return output
+    .split('\n')
+    .filter((line) => line.startsWith('branch refs/heads/'))
+    .map((line) => line.slice('branch refs/heads/'.length))
 }
 
 export async function getStaleBranches(days: number, cwd?: string): Promise<GitBranch[]> {

@@ -49,6 +49,7 @@ export interface CleanResult {
   }>
   skippedBranches: string[]
   deletedBranches: string[]
+  failedBranches: Array<{ name: string; error: string }>
   remotes: string[]
   prunedRemotes: string[]
   garbageCollectionRun: boolean

@@ -6,7 +6,47 @@ vi.mock('execa', () => ({
 }))
 
 import { execa } from 'execa'
-import { getBranchAuthors, getDanglingObjects, getGitPath } from './git.js'
+import { getBranchAuthors, getDanglingObjects, getGitPath, getMergedBranches, getWorktreeBranches } from './git.js'
+
+describe('getMergedBranches', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('strips current (*) and worktree (+) markers from merged branch names', async () => {
+    vi.mocked(execa).mockResolvedValue({ stdout: '* main\n+ feature/in-worktree\n  feature/merged' } as any)
+
+    expect(await getMergedBranches('/repo')).toEqual(['main', 'feature/in-worktree', 'feature/merged'])
+  })
+})
+
+describe('getWorktreeBranches', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('returns only branches checked out in worktrees, ignoring detached and bare entries', async () => {
+    const stdout = [
+      'worktree /repo',
+      'HEAD 1111111',
+      'branch refs/heads/main',
+      '',
+      'worktree /repo-detached',
+      'HEAD 2222222',
+      'detached',
+      '',
+      'worktree /repo.git',
+      'bare',
+      '',
+      'worktree /repo-feature',
+      'HEAD 3333333',
+      'branch refs/heads/feature/x',
+    ].join('\n')
+    vi.mocked(execa).mockResolvedValue({ stdout } as any)
+
+    expect(await getWorktreeBranches('/repo')).toEqual(['main', 'feature/x'])
+  })
+})
 
 describe('getBranchAuthors', () => {
   beforeEach(() => {

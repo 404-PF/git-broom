@@ -6,6 +6,7 @@ const gitMocks = vi.hoisted(() => ({
   getLocalBranches: vi.fn(),
   getMergedBranches: vi.fn(),
   getStaleBranches: vi.fn(),
+  getWorktreeBranches: vi.fn(),
   getDanglingObjects: vi.fn(),
   getRemotes: vi.fn(),
   getGitDirSize: vi.fn(),
@@ -196,6 +197,7 @@ describe('JSON command output', () => {
       candidateBranches: [{ name: 'feature/merged', reason: 'merged' }],
       skippedBranches: ['feature/stale (protected)'],
       deletedBranches: [],
+      failedBranches: [],
       remotes: ['origin'],
       prunedRemotes: [],
       garbageCollectionRun: false,
@@ -304,6 +306,26 @@ describe('JSON command output', () => {
     expect(gitMocks.deleteBranch).not.toHaveBeenCalled()
     expect(gitMocks.pruneRemote).not.toHaveBeenCalled()
     expect(gitMocks.garbageCollect).not.toHaveBeenCalled()
+    expect(process.exitCode).toBe(1)
+  })
+
+  it('records failed branch deletions and sets a non-zero exit code', async () => {
+    const merged = makeBranch('feature/merged', 5, 'merged work')
+
+    gitMocks.getGitDirSize.mockResolvedValue(4096)
+    gitMocks.getCurrentBranch.mockResolvedValue('main')
+    gitMocks.getLocalBranches.mockResolvedValue([merged])
+    gitMocks.getMergedBranches.mockResolvedValue(['feature/merged'])
+    gitMocks.getStaleBranches.mockResolvedValue([])
+    gitMocks.getRemotes.mockResolvedValue([])
+    gitMocks.deleteBranch.mockRejectedValue(new Error('branch is checked out'))
+    safetyMocks.filterSafeToDelete.mockReturnValue({ safe: [merged], skipped: [] })
+    safetyMocks.confirmAction.mockResolvedValue(true)
+
+    const result = await cleanCommand({ ...baseConfig, dryRun: false, skipConfirmation: true })
+
+    expect(result.deletedBranches).toEqual([])
+    expect(result.failedBranches).toEqual([{ name: 'feature/merged', error: 'branch is checked out' }])
     expect(process.exitCode).toBe(1)
   })
 

@@ -20,13 +20,19 @@ export function filterSafeToDelete(
   branches: GitBranch[],
   currentBranch: string | null,
   config: BroomConfig,
+  worktreeBranches: string[] = [],
 ): { safe: GitBranch[]; skipped: string[] } {
   const safe: GitBranch[] = []
   const skipped: string[] = []
+  const inWorktrees = new Set(worktreeBranches)
 
   for (const branch of branches) {
     if (branch.name === currentBranch) {
       skipped.push(`${branch.name} (currently checked out)`)
+      continue
+    }
+    if (inWorktrees.has(branch.name)) {
+      skipped.push(`${branch.name} (checked out in a worktree)`)
       continue
     }
     if (isProtectedBranch(branch.name, config)) {
