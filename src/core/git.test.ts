@@ -14,12 +14,13 @@ describe('getGitPath', () => {
   })
 
   it('returns absolute path unchanged', async () => {
-    const absolutePath = 'C:\\home\\user\\project\\.git\\hooks'
+    const absolutePath = resolve('/', 'home', 'user', 'project', '.git', 'hooks')
+    const cwd = resolve('/', 'some', 'cwd')
     vi.mocked(execa).mockResolvedValue({ stdout: absolutePath } as any)
 
-    const result = await getGitPath('hooks', 'C:\\some\\cwd')
+    const result = await getGitPath('hooks', cwd)
     expect(result).toBe(absolutePath)
-    expect(execa).toHaveBeenCalledWith('git', ['rev-parse', '--git-path', 'hooks'], { cwd: 'C:\\some\\cwd' })
+    expect(execa).toHaveBeenCalledWith('git', ['rev-parse', '--git-path', 'hooks'], { cwd })
   })
 
   it('resolves relative path against cwd', async () => {
