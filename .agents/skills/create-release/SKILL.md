@@ -51,38 +51,27 @@ Use the [update-changelog](../update-changelog/SKILL.md) skill to generate the c
 2. Write the entry to `CHANGELOG.md`
 3. Show the diff and get user confirmation before saving
 
-### 4. Create Git Tag
+### 4. Run the Release Workflow
+
+Do not create tags or GitHub releases by hand. The `Release` workflow (`.github/workflows/release.yml`) creates and pushes the tag if it does not exist, publishes the package to GitHub Packages, and creates the GitHub release with generated notes:
 
 ```bash
-# Create annotated tag
-git tag -a "v$NEW_VERSION" -m "Release v$NEW_VERSION"
+gh workflow run release.yml -f tag="v$NEW_VERSION"
 ```
 
-### 5. Push Tag to Remote
+### 5. Publish the Draft Release
+
+The workflow creates a draft release with generated notes. Review the notes, then make it public; the npm package is published only once the release is public:
 
 ```bash
-# Push tag to origin
-git push origin "v$NEW_VERSION"
+gh release edit "v$NEW_VERSION" --draft=false
 ```
 
-### 6. Create GitHub Release
-
-Use the GitHub CLI to create the release:
+### 6. Verify Release
 
 ```bash
-# Create release with changelog body
-gh release create "v$NEW_VERSION" \
-  --title "Release v$NEW_VERSION" \
-  --notes-file CHANGELOG.tmp
-
-# Clean up temporary file
-rm CHANGELOG.tmp
-```
-
-### 7. Verify Release
-
-```bash
-# Confirm the release was created
+# Watch the publish run triggered by the release, then confirm the release is public
+gh run watch "$(gh run list --workflow release.yml --event release --limit 1 --json databaseId --jq '.[0].databaseId')"
 gh release view "v$NEW_VERSION"
 ```
 
@@ -91,7 +80,8 @@ gh release view "v$NEW_VERSION"
 After executing the skill:
 - [ ] Version was correctly determined from commit history
 - [ ] Changelog includes all relevant commits since last release
-- [ ] Git tag was created and pushed to remote
+- [ ] `Release` workflow run succeeded
+- [ ] Git tag exists on remote (created by the workflow)
 - [ ] GitHub release exists with proper title and notes
 - [ ] Release is marked as latest (unless specified otherwise)
 
