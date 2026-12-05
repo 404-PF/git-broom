@@ -117,22 +117,29 @@ export async function getStaleBranches(days: number, cwd?: string): Promise<GitB
   return branches.filter((b) => b.lastCommitDate < cutoff)
 }
 
+function parseUnreachableObjects(output: string): DanglingObject[] {
+  const objects: DanglingObject[] = []
+  for (const line of output.split('\n')) {
+    const match = line.match(/^unreachable\s+(\w+)\s+(\w+)$/)
+    if (!match) continue
+    const type = match[1]!
+    if (!isDanglingObjectType(type)) continue
+    objects.push({ type, hash: match[2]! })
+  }
+  return objects
+}
+
 export async function getDanglingObjects(cwd?: string): Promise<DanglingObject[]> {
   try {
     const output = await git(['fsck', '--unreachable', '--no-reflogs'], cwd)
-    if (!output) return []
-
-    const objects: DanglingObject[] = []
-    for (const line of output.split('\n')) {
-      const match = line.match(/^unreachable\s+(\w+)\s+(\w+)$/)
-      if (!match) continue
-      const type = match[1]!
-      if (!isDanglingObjectType(type)) continue
-      objects.push({ type, hash: match[2]! })
-    }
-    return objects
-  } catch {
-    return []
+    return parseUnreachableObjects(output)
+  } catch (error) {
+    // fsck may exit non-zero while still listing valid unreachable objects; keep those,
+    // but rethrow when there is no usable output so failures are not reported as clean.
+    const stdout = (error as { stdout?: unknown }).stdout
+    const objects = typeof stdout === 'string' ? parseUnreachableObjects(stdout) : []
+    if (objects.length > 0) return objects
+    throw error
   }
 }
 

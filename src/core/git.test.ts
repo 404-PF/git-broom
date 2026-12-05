@@ -124,4 +124,18 @@ describe('getDanglingObjects', () => {
       { type: 'commit', hash: 'ddd' },
     ])
   })
+
+  it('keeps unreachable objects printed before fsck exits non-zero', async () => {
+    const error = Object.assign(new Error('fsck failed'), { stdout: 'unreachable blob aaa\n' })
+    vi.mocked(execa).mockRejectedValue(error)
+
+    await expect(getDanglingObjects('/repo')).resolves.toEqual([{ type: 'blob', hash: 'aaa' }])
+  })
+
+  it('rethrows fsck failures without usable output instead of reporting zero objects', async () => {
+    const error = Object.assign(new Error('git fsck: object corrupt'), { stdout: '' })
+    vi.mocked(execa).mockRejectedValue(error)
+
+    await expect(getDanglingObjects('/repo')).rejects.toBe(error)
+  })
 })

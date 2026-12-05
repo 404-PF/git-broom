@@ -1,4 +1,4 @@
-import type { BroomConfig, ObjectsReport } from '../types/index.js'
+import type { BroomConfig, DanglingObject, ObjectsReport } from '../types/index.js'
 import { getDanglingObjects, garbageCollect } from '../core/git.js'
 import { logger } from '../utils/logger.js'
 import { confirmAction, dryRunWarning, requireYesForJsonMutation } from '../core/safety.js'
@@ -24,7 +24,14 @@ export async function objectsCommand(
   options: { prune?: boolean },
   cwd?: string,
 ) : Promise<ObjectsReport> {
-  const objects = await getDanglingObjects(cwd)
+  let objects: DanglingObject[] = []
+  let fsckError: string | undefined
+  try {
+    objects = await getDanglingObjects(cwd)
+  } catch (error) {
+    fsckError = error instanceof Error ? error.message : String(error)
+  }
+
   const report: ObjectsReport = {
     pruneRequested: Boolean(options.prune),
     dryRun: config.dryRun,
@@ -35,6 +42,17 @@ export async function objectsCommand(
   }
 
   for (const obj of objects) report.byType[obj.type]++
+
+  if (fsckError !== undefined) {
+    report.fsckError = fsckError
+    process.exitCode = 1
+    if (config.json) {
+      logger.json(report)
+    } else {
+      logger.error(`Could not check for dangling objects: ${fsckError}`)
+    }
+    return report
+  }
 
   if (objects.length === 0) {
     if (config.json) {
