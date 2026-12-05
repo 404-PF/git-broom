@@ -13,7 +13,7 @@ export async function objectsCommand(
     pruneRequested: Boolean(options.prune),
     dryRun: config.dryRun,
     total: objects.length,
-    byType: { commit: 0, tree: 0, blob: 0 },
+    byType: { commit: 0, tree: 0, blob: 0, tag: 0 },
     objects,
     pruned: false,
   }
@@ -58,6 +58,7 @@ export async function objectsCommand(
     ['commits', String(report.byType.commit)],
     ['trees', String(report.byType.tree)],
     ['blobs', String(report.byType.blob)],
+    ['tags', String(report.byType.tag)],
   ]
   logger.table(rows)
   console.log()

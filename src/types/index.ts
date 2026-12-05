@@ -13,8 +13,16 @@ export interface GitBranch {
   author?: BranchAuthor
 }
 
+export const DANGLING_OBJECT_TYPES = ['commit', 'tree', 'blob', 'tag'] as const
+
+export type DanglingObjectType = (typeof DANGLING_OBJECT_TYPES)[number]
+
+export function isDanglingObjectType(value: string): value is DanglingObjectType {
+  return (DANGLING_OBJECT_TYPES as readonly string[]).includes(value)
+}
+
 export interface DanglingObject {
-  type: 'commit' | 'tree' | 'blob'
+  type: DanglingObjectType
   hash: string
 }
 
@@ -111,11 +119,7 @@ export interface ObjectsReport {
   pruneRequested: boolean
   dryRun: boolean
   total: number
-  byType: {
-    commit: number
-    tree: number
-    blob: number
-  }
+  byType: Record<DanglingObjectType, number>
   objects: DanglingObject[]
   pruned: boolean
 }

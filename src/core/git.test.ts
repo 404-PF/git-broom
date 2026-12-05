@@ -6,7 +6,7 @@ vi.mock('execa', () => ({
 }))
 
 import { execa } from 'execa'
-import { getBranchAuthors, getGitPath } from './git.js'
+import { getBranchAuthors, getDanglingObjects, getGitPath } from './git.js'
 
 describe('getBranchAuthors', () => {
   beforeEach(() => {
@@ -55,5 +55,22 @@ describe('getGitPath', () => {
 
     const result = await getGitPath('objects/pack')
     expect(result).toBe(resolve(process.cwd(), relativePath))
+  })
+})
+describe('getDanglingObjects', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('keeps known object types and drops unrecognized ones', async () => {
+    const stdout = 'unreachable blob aaa\nunreachable tag bbb\nunreachable bogus ccc\nunreachable commit ddd'
+    vi.mocked(execa).mockResolvedValue({ stdout } as any)
+
+    const objects = await getDanglingObjects('/repo')
+    expect(objects).toEqual([
+      { type: 'blob', hash: 'aaa' },
+      { type: 'tag', hash: 'bbb' },
+      { type: 'commit', hash: 'ddd' },
+    ])
   })
 })
