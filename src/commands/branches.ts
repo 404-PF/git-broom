@@ -144,6 +144,111 @@ function renderBranchAgeHistogram(histogram: BranchAgeHistogramEntry[]): void {
   }
 }
 
+interface ClassifiedBranches {
+  merged: GitBranch[]
+  stale: GitBranch[]
+  active: GitBranch[]
+  protected: GitBranch[]
+}
+
+function classifyBranches(
+  localBranches: GitBranch[],
+  mergedNames: Set<string>,
+  staleNames: Set<string>,
+  config: BroomConfig,
+): ClassifiedBranches {
+  const classified: ClassifiedBranches = { merged: [], stale: [], active: [], protected: [] }
+
+  for (const branch of localBranches) {
+    if (isProtectedBranch(branch.name, config)) {
+      classified.protected.push(branch)
+    } else if (mergedNames.has(branch.name)) {
+      classified.merged.push(branch)
+    } else if (staleNames.has(branch.name)) {
+      classified.stale.push(branch)
+    } else {
+      classified.active.push(branch)
+    }
+  }
+
+  return classified
+}
+
+function buildBranchesReport(
+  classified: ClassifiedBranches,
+  input: {
+    totalBranches: number
+    staleDays: number
+    authors: Map<string, BranchAuthor>
+    showAuthors: boolean
+  },
+  options: {
+    merged?: boolean
+    stale?: boolean
+    histogram?: boolean
+    author?: string
+  },
+): BranchesReport {
+  const allBranches = [
+    ...classified.merged.map((branch) => ({ ...branch, category: 'merged' as const })),
+    ...classified.stale.map((branch) => ({ ...branch, category: 'stale' as const })),
+    ...classified.active.map((branch) => ({ ...branch, category: 'active' as const })),
+    ...classified.protected.map((branch) => ({ ...branch, category: 'protected' as const })),
+  ].map((branch) => ({ ...branch, author: input.authors.get(branch.name) }))
+
+  const report: BranchesReport = {
+    staleDays: input.staleDays,
+    counts: {
+      total: input.totalBranches,
+      merged: classified.merged.length,
+      stale: classified.stale.length,
+      active: classified.active.length,
+      protected: classified.protected.length,
+    },
+    branches: allBranches
+      .filter((branch) => matchesFilter(branch.category, options))
+      .filter((branch) => matchesAuthor(branch.author, options.author))
+      .map((branch) => ({
+        name: branch.name,
+        category: branch.category,
+        lastCommitDate: branch.lastCommitDate,
+        lastCommitHash: branch.lastCommitHash,
+        lastCommitSubject: branch.lastCommitSubject,
+        ...(input.showAuthors ? { author: branch.author } : {}),
+      })),
+  }
+
+  if (options.histogram) {
+    report.histogram = buildBranchAgeHistogram(report.branches)
+  }
+
+  return report
+}
+
+function renderBranchesOutput(report: BranchesReport, showAuthors: boolean): void {
+  logger.header('Branches')
+
+  const header = ['NAME', 'STATUS', 'LAST COMMIT', 'SUBJECT']
+  if (showAuthors) header.push('AUTHOR')
+  const rows: string[][] = [header]
+
+  for (const branch of report.branches) {
+    rows.push(branchRow(branch, categoryLabel(branch.category), showAuthors))
+  }
+
+  if (rows.length === 1) {
+    logger.info('No branches found matching criteria.')
+  } else {
+    logger.table(rows)
+    console.log()
+    logger.info(
+      `Total: ${report.counts.total} | Merged: ${report.counts.merged} | Stale: ${report.counts.stale} | Active: ${report.counts.active} | Protected: ${report.counts.protected}`,
+    )
+  }
+
+  if (report.histogram) renderBranchAgeHistogram(report.histogram)
+}
+
 export async function branchesCommand(
   config: BroomConfig,
   options: {
@@ -164,86 +269,18 @@ export async function branchesCommand(
   const staleNames = new Set(staleBranches.map((b) => b.name))
   const authors = showAuthors ? await getBranchAuthors(cwd) : new Map<string, BranchAuthor>()
 
-  const merged: GitBranch[] = []
-  const stale: GitBranch[] = []
-  const active: GitBranch[] = []
-  const protected_: GitBranch[] = []
-
-  for (const branch of localBranches) {
-    if (isProtectedBranch(branch.name, config)) {
-      protected_.push(branch)
-    } else if (mergedNames.has(branch.name)) {
-      merged.push(branch)
-    } else if (staleNames.has(branch.name)) {
-      stale.push(branch)
-    } else {
-      active.push(branch)
-    }
-  }
-
-  const allBranches = [
-    ...merged.map((branch) => ({ ...branch, category: 'merged' as const })),
-    ...stale.map((branch) => ({ ...branch, category: 'stale' as const })),
-    ...active.map((branch) => ({ ...branch, category: 'active' as const })),
-    ...protected_.map((branch) => ({ ...branch, category: 'protected' as const })),
-  ].map((branch) => ({ ...branch, author: authors.get(branch.name) }))
-
-  const report: BranchesReport = {
-    staleDays,
-    counts: {
-      total: localBranches.length,
-      merged: merged.length,
-      stale: stale.length,
-      active: active.length,
-      protected: protected_.length,
-    },
-    branches: allBranches
-      .filter((branch) => matchesFilter(branch.category, options))
-      .filter((branch) => matchesAuthor(branch.author, options.author))
-      .map((branch) => ({
-        name: branch.name,
-        category: branch.category,
-        lastCommitDate: branch.lastCommitDate,
-        lastCommitHash: branch.lastCommitHash,
-        lastCommitSubject: branch.lastCommitSubject,
-        ...(showAuthors ? { author: branch.author } : {}),
-      })),
-  }
-
-  if (options.histogram) {
-    report.histogram = buildBranchAgeHistogram(report.branches)
-  }
+  const classified = classifyBranches(localBranches, mergedNames, staleNames, config)
+  const report = buildBranchesReport(
+    classified,
+    { totalBranches: localBranches.length, staleDays, authors, showAuthors },
+    options,
+  )
 
   if (config.json) {
     logger.json(report)
     return report
   }
 
-  logger.header('Branches')
-
-  const header = ['NAME', 'STATUS', 'LAST COMMIT', 'SUBJECT']
-  if (showAuthors) header.push('AUTHOR')
-  const rows: string[][] = [header]
-
-  for (const branch of report.branches) {
-    rows.push(
-      branchRow(branch, categoryLabel(branch.category), showAuthors),
-    )
-  }
-
-  if (rows.length === 1) {
-    logger.info('No branches found matching criteria.')
-    if (report.histogram) renderBranchAgeHistogram(report.histogram)
-    return report
-  }
-
-  logger.table(rows)
-  console.log()
-  logger.info(
-    `Total: ${localBranches.length} | Merged: ${merged.length} | Stale: ${stale.length} | Active: ${active.length} | Protected: ${protected_.length}`,
-  )
-
-  if (report.histogram) renderBranchAgeHistogram(report.histogram)
-
+  renderBranchesOutput(report, showAuthors)
   return report
 }
