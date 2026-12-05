@@ -213,7 +213,7 @@ const branchNamingSchema = z.object({
 
 const configSchema = z.object({
   protectedBranches: z.array(z.string()).default(['main', 'master', 'develop']),
-  staleDays: z.number().min(1).default(90),
+  staleDays: z.number().int().min(1).default(90),
   dryRun: z.boolean().default(true),
   aggressive: z.boolean().default(false),
   skipConfirmation: z.boolean().default(false),

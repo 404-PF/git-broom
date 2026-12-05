@@ -120,6 +120,9 @@ export async function getMergedBranches(cwd?: string): Promise<string[]> {
 }
 
 export async function getStaleBranches(days: number, cwd?: string): Promise<GitBranch[]> {
+  if (!Number.isInteger(days) || days < 1) {
+    throw new Error(`Invalid stale days value: ${days}. Must be a positive integer.`)
+  }
   const branches = await getLocalBranches(cwd)
   const cutoff = new Date()
   cutoff.setDate(cutoff.getDate() - days)

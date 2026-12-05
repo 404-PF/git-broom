@@ -47,6 +47,20 @@ describe('resolveConfig', () => {
     )
   })
 
+  it('warns and falls back to defaults when staleDays is fractional', () => {
+    const cwd = makeTempDir()
+    const configPath = join(cwd, '.gitbroomrc')
+    writeFileSync(configPath, JSON.stringify({ staleDays: 1.5 }))
+
+    const config = resolveConfig(cwd, {})
+
+    expect(config.staleDays).toBe(90)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining(`Ignoring invalid config file at ${configPath}`)
+    )
+  })
+
   it('uses valid config values without warning', () => {
     const cwd = makeTempDir()
     writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ staleDays: 30, verbose: true }))
