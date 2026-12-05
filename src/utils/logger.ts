@@ -42,8 +42,13 @@ export const logger = {
     }
   },
 
-  summary(deleted: number, reclaimed: number) {
+  summary(deleted: number, reclaimed: number, failed = 0) {
     console.log()
+    if (failed > 0) {
+      console.log(chalk.bold.red('─'.repeat(40)))
+      console.log(chalk.bold.red(`✗ Cleaned ${deleted} branches, ${failed} failed, reclaimed ${formatBytes(reclaimed)}`))
+      return
+    }
     console.log(chalk.bold.green('─'.repeat(40)))
     console.log(chalk.bold.green(`✓ Cleaned ${deleted} branches, reclaimed ${formatBytes(reclaimed)}`))
   },

@@ -105,6 +105,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
           result.failedBranches.push({ name: branch.name, error: message })
+          process.exitCode = 1
           if (!config.json) logger.error(`Failed to delete ${branch.name}: ${message}`)
         }
       }
@@ -135,7 +136,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
   if (config.json) {
     logger.json(result)
   } else {
-    logger.summary(result.deletedBranches.length, result.spaceReclaimed)
+    logger.summary(result.deletedBranches.length, result.spaceReclaimed, result.failedBranches.length)
   }
 
   return result

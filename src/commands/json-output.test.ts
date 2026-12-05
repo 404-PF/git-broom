@@ -309,6 +309,26 @@ describe('JSON command output', () => {
     expect(process.exitCode).toBe(1)
   })
 
+  it('records failed branch deletions and sets a non-zero exit code', async () => {
+    const merged = makeBranch('feature/merged', 5, 'merged work')
+
+    gitMocks.getGitDirSize.mockResolvedValue(4096)
+    gitMocks.getCurrentBranch.mockResolvedValue('main')
+    gitMocks.getLocalBranches.mockResolvedValue([merged])
+    gitMocks.getMergedBranches.mockResolvedValue(['feature/merged'])
+    gitMocks.getStaleBranches.mockResolvedValue([])
+    gitMocks.getRemotes.mockResolvedValue([])
+    gitMocks.deleteBranch.mockRejectedValue(new Error('branch is checked out'))
+    safetyMocks.filterSafeToDelete.mockReturnValue({ safe: [merged], skipped: [] })
+    safetyMocks.confirmAction.mockResolvedValue(true)
+
+    const result = await cleanCommand({ ...baseConfig, dryRun: false, skipConfirmation: true })
+
+    expect(result.deletedBranches).toEqual([])
+    expect(result.failedBranches).toEqual([{ name: 'feature/merged', error: 'branch is checked out' }])
+    expect(process.exitCode).toBe(1)
+  })
+
   it('rejects interactive JSON object prune mutations so stdout stays machine-readable', async () => {
     gitMocks.getDanglingObjects.mockResolvedValue([{ type: 'commit', hash: 'c1' }])
 

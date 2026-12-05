@@ -14,6 +14,7 @@ function formatLogLine(result: CleanResult): string {
     new Date().toISOString(),
     `dryRun=${result.dryRun}`,
     `deleted=${result.deletedBranches.length}`,
+    `failed=${result.failedBranches.length}`,
     `prunedRemotes=${result.prunedRemotes.length}`,
     `garbageCollectionRun=${result.garbageCollectionRun}`,
     `spaceReclaimed=${result.spaceReclaimed}`,
