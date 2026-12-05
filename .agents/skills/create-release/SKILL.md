@@ -51,27 +51,57 @@ Use the [update-changelog](../update-changelog/SKILL.md) skill to generate the c
 2. Write the entry to `CHANGELOG.md`
 3. Show the diff and get user confirmation before saving
 
-### 4. Run the Release Workflow
+### 4. Bump Version and Push the Release Commit
 
-Do not create tags or GitHub releases by hand. The `Release` workflow (`.github/workflows/release.yml`) creates and pushes the tag if it does not exist, publishes the package to GitHub Packages, and creates the GitHub release with generated notes:
+The workflow tags the checked-out ref and publishes the version in `package.json`, so both must match the release tag before dispatch. Commit and push them from the branch you will release from:
 
 ```bash
-gh workflow run release.yml -f tag="v$NEW_VERSION"
+npm version "$NEW_VERSION" --no-git-tag-version
+git add package.json package-lock.json CHANGELOG.md
+git commit -m "chore(release): v$NEW_VERSION"
+git push origin HEAD
+RELEASE_REF=$(git branch --show-current)
 ```
 
-### 5. Publish the Draft Release
+### 5. Run the Release Workflow
 
-The workflow creates a draft release with generated notes. Review the notes, then make it public; the npm package is published only once the release is public:
+Do not create tags or GitHub releases by hand. The `Release` workflow (`.github/workflows/release.yml`) creates and pushes the tag if it does not exist, creates a draft GitHub release with generated notes, and publishes the package once the release is made public. Dispatch it from the pushed release ref and wait for the draft run to finish. The run is titled `Release v$NEW_VERSION`, so it can be found by title:
+
+```bash
+gh workflow run release.yml --ref "$RELEASE_REF" -f tag="v$NEW_VERSION"
+
+find_run() {
+  gh run list --workflow release.yml --event "$1" --limit 20 \
+    --json databaseId,displayTitle \
+    --jq ".[] | select(.displayTitle == \"Release v$NEW_VERSION\") | .databaseId" | head -n 1
+}
+
+for _ in $(seq 30); do
+  RUN_ID=$(find_run workflow_dispatch)
+  [ -n "$RUN_ID" ] && break
+  sleep 5
+done
+gh run watch "$RUN_ID" --exit-status
+```
+
+### 6. Publish the Draft Release
+
+Review the draft's generated notes, then make the release public. The npm package is published only once the release is public:
 
 ```bash
 gh release edit "v$NEW_VERSION" --draft=false
 ```
 
-### 6. Verify Release
+### 7. Verify Release
 
 ```bash
-# Watch the publish run triggered by the release, then confirm the release is public
-gh run watch "$(gh run list --workflow release.yml --event release --limit 1 --json databaseId --jq '.[0].databaseId')"
+# Wait for the publish run triggered by the release, then confirm the release is public
+for _ in $(seq 30); do
+  RUN_ID=$(find_run release)
+  [ -n "$RUN_ID" ] && break
+  sleep 5
+done
+gh run watch "$RUN_ID" --exit-status
 gh release view "v$NEW_VERSION"
 ```
 

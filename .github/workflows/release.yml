@@ -1,5 +1,7 @@
 name: Release
 
+run-name: Release ${{ inputs.tag || github.event.release.tag_name }}
+
 on:
   workflow_dispatch:
     inputs:
@@ -39,6 +41,11 @@ jobs:
             echo "Tag $TAG already exists; releasing it."
             git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
           else
+            pkg_version=$(node -p "require('./package.json').version")
+            if [ "v$pkg_version" != "$TAG" ]; then
+              echo "::error::Tag $TAG does not match package.json version v$pkg_version. Bump package.json on the release ref first."
+              exit 1
+            fi
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git tag -a "$TAG" -m "Release $TAG"
@@ -74,6 +81,16 @@ jobs:
           node-version: 24
           registry-url: https://npm.pkg.github.com
           scope: "@404-pf"
+
+      - name: Validate tag matches package version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          pkg_version=$(node -p "require('./package.json').version")
+          if [ "v$pkg_version" != "$TAG" ]; then
+            echo "::error::Release tag $TAG does not match package.json version v$pkg_version."
+            exit 1
+          fi
 
       - run: npm ci
 
