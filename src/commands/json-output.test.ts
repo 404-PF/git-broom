@@ -221,6 +221,7 @@ describe('JSON command output', () => {
         commit: 1,
         tree: 0,
         blob: 1,
+        tag: 0,
       },
       objects: [
         { type: 'commit', hash: 'c1' },
@@ -245,6 +246,7 @@ describe('JSON command output', () => {
         commit: 0,
         tree: 0,
         blob: 0,
+        tag: 0,
       },
       objects: [],
       pruned: false,

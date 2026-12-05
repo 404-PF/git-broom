@@ -1,7 +1,7 @@
 import { execa } from 'execa'
 import { statSync, readdirSync } from 'fs'
 import { isAbsolute, join, resolve } from 'path'
-import type { BranchAuthor, GitBranch, DanglingObject } from '../types/index.js'
+import { isDanglingObjectType, type BranchAuthor, type GitBranch, type DanglingObject } from '../types/index.js'
 
 export async function git(args: string[], cwd?: string) {
   const { stdout } = await execa('git', args, { cwd })
@@ -134,17 +134,15 @@ export async function getDanglingObjects(cwd?: string): Promise<DanglingObject[]
     const output = await git(['fsck', '--unreachable', '--no-reflogs'], cwd)
     if (!output) return []
 
-    return output
-      .split('\n')
-      .map((line) => {
-        const match = line.match(/^unreachable\s+(\w+)\s+(\w+)$/)
-        if (!match) return null
-        return {
-          type: match[1] as DanglingObject['type'],
-          hash: match[2]!,
-        }
-      })
-      .filter(Boolean) as DanglingObject[]
+    const objects: DanglingObject[] = []
+    for (const line of output.split('\n')) {
+      const match = line.match(/^unreachable\s+(\w+)\s+(\w+)$/)
+      if (!match) continue
+      const type = match[1]!
+      if (!isDanglingObjectType(type)) continue
+      objects.push({ type, hash: match[2]! })
+    }
+    return objects
   } catch {
     return []
   }
