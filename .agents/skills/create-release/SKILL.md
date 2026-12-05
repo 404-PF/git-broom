@@ -61,6 +61,7 @@ git add package.json package-lock.json CHANGELOG.md
 git commit -m "chore(release): v$NEW_VERSION"
 git push origin HEAD
 RELEASE_REF=$(git branch --show-current)
+[ -n "$RELEASE_REF" ] || { echo "Release from a branch, not a detached HEAD" >&2; exit 1; }
 ```
 
 ### 5. Run the Release Workflow
@@ -140,6 +141,6 @@ The skill will:
 1. Analyze commits since last tag
 2. Determine next semantic version
 3. Generate changelog
-4. Create and push git tag
-5. Create GitHub release with notes
+4. Commit and push the version bump and changelog
+5. Dispatch the `Release` workflow, which creates the tag and a draft GitHub release with notes
 6. Provide confirmation with release URL

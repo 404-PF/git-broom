@@ -92,7 +92,7 @@ jobs:
             exit 1
           fi
 
-      - run: npm ci
+      - run: npm ci --ignore-scripts
 
       - name: Publish to GitHub Packages
         run: npm publish
