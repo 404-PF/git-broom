@@ -94,7 +94,7 @@ export function createProgram(): Command {
         aggressive: parentOpts.aggressive,
         verbose: parentOpts.verbose,
         ...maybeOverrideGlobalFlag(cmd, 'json'),
-        staleDays: opts.staleDays ? parseInt(opts.staleDays, 10) : undefined,
+        staleDays: parseStaleDays(opts.staleDays),
       } as any)
       await ensureGitRepo(parentOpts.repo)
       await cleanCommand(config, parentOpts.repo)
@@ -120,7 +120,7 @@ export function createProgram(): Command {
         aggressive: parentOpts.aggressive,
         verbose: parentOpts.verbose,
         ...maybeOverrideGlobalFlag(cmd, 'json'),
-        staleDays: opts.staleDays ? parseInt(opts.staleDays, 10) : undefined,
+        staleDays: parseStaleDays(opts.staleDays),
       } as any)
       await ensureGitRepo(parentOpts.repo)
       await branchesCommand(
@@ -128,7 +128,7 @@ export function createProgram(): Command {
         {
           merged: opts.merged,
           stale: opts.stale,
-          staleDays: opts.staleDays ? parseInt(opts.staleDays, 10) : undefined,
+          staleDays: parseStaleDays(opts.staleDays),
           histogram: opts.histogram,
           showAuthors: opts.showAuthors,
           author: opts.author,
@@ -216,6 +216,20 @@ export function createProgram(): Command {
     })
 
   return program
+}
+
+function parseStaleDays(value: string | undefined): number | undefined {
+  if (value === undefined) {
+    return undefined
+  }
+
+  const days = Number(value)
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(days) || days < 1) {
+    logger.error(`Invalid --stale-days value "${value}": expected a positive whole number of days`)
+    process.exit(1)
+  }
+
+  return days
 }
 
 async function ensureGitRepo(repoPath: string) {

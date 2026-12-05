@@ -105,6 +105,32 @@ describe('CLI JSON wiring', () => {
     )
   })
 
+  it.each([
+    ['clean', 'abc'],
+    ['clean', '12days'],
+    ['clean', '1.5'],
+    ['clean', '0'],
+    ['branches', 'abc'],
+  ])('rejects invalid --stale-days for %s (%s)', async (command, value) => {
+    const repo = makeTempDir()
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('process.exit')
+    }) as never)
+    const program = createProgram()
+
+    try {
+      await expect(
+        program.parseAsync(['node', 'git-broom', '--repo', repo, command, '--stale-days', value]),
+      ).rejects.toThrow('process.exit')
+
+      expect(exitSpy).toHaveBeenCalledWith(1)
+      expect(commandMocks.cleanCommand).not.toHaveBeenCalled()
+      expect(commandMocks.branchesCommand).not.toHaveBeenCalled()
+    } finally {
+      exitSpy.mockRestore()
+    }
+  })
+
   it('passes --histogram through to branchesCommand', async () => {
     const repo = makeTempDir()
     const program = createProgram()
