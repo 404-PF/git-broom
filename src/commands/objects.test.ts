@@ -1,0 +1,104 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BroomConfig } from '../types/index.js'
+
+const gitMocks = vi.hoisted(() => ({
+  getDanglingObjects: vi.fn(),
+  garbageCollect: vi.fn(),
+}))
+
+const safetyMocks = vi.hoisted(() => ({
+  confirmAction: vi.fn(),
+  dryRunWarning: vi.fn(),
+}))
+
+vi.mock('../core/git.js', () => gitMocks)
+vi.mock('../core/safety.js', () => safetyMocks)
+
+import { objectsCommand } from './objects.js'
+
+const baseConfig: BroomConfig = {
+  protectedBranches: ['main', 'master', 'develop'],
+  staleDays: 90,
+  dryRun: false,
+  aggressive: false,
+  skipConfirmation: false,
+  verbose: false,
+  json: false,
+}
+
+const danglingObjects = [
+  { type: 'blob' as const, hash: 'abc123' },
+  { type: 'commit' as const, hash: 'def456' },
+]
+
+describe('objectsCommand prune', () => {
+  let logSpy: ReturnType<typeof vi.spyOn>
+  let originalExitCode: string | number | null | undefined
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    originalExitCode = process.exitCode
+    process.exitCode = undefined
+    gitMocks.getDanglingObjects.mockResolvedValue(danglingObjects)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    process.exitCode = originalExitCode
+  })
+
+  it('runs garbage collection after confirmation in text mode', async () => {
+    safetyMocks.confirmAction.mockResolvedValue(true)
+
+    const report = await objectsCommand({ ...baseConfig, aggressive: true }, { prune: true }, '/repo')
+
+    expect(safetyMocks.confirmAction).toHaveBeenCalledWith('Prune 2 dangling objects?', false)
+    expect(gitMocks.garbageCollect).toHaveBeenCalledWith(true, '/repo')
+    expect(report.pruned).toBe(true)
+  })
+
+  it('aborts without garbage collection when the user declines', async () => {
+    safetyMocks.confirmAction.mockResolvedValue(false)
+
+    const report = await objectsCommand(baseConfig, { prune: true }, '/repo')
+
+    expect(safetyMocks.confirmAction).toHaveBeenCalledTimes(1)
+    expect(gitMocks.garbageCollect).not.toHaveBeenCalled()
+    expect(report.pruned).toBe(false)
+  })
+
+  it('does not prompt or collect in dry-run mode', async () => {
+    const report = await objectsCommand({ ...baseConfig, dryRun: true }, { prune: true }, '/repo')
+
+    expect(safetyMocks.dryRunWarning).toHaveBeenCalledTimes(1)
+    expect(safetyMocks.confirmAction).not.toHaveBeenCalled()
+    expect(gitMocks.garbageCollect).not.toHaveBeenCalled()
+    expect(report.pruned).toBe(false)
+  })
+
+  it('refuses JSON prune without --yes and does not prompt', async () => {
+    const report = await objectsCommand({ ...baseConfig, json: true }, { prune: true }, '/repo')
+
+    expect(process.exitCode).toBe(1)
+    expect(safetyMocks.confirmAction).not.toHaveBeenCalled()
+    expect(gitMocks.garbageCollect).not.toHaveBeenCalled()
+    expect(report.pruned).toBe(false)
+    expect(logSpy).not.toHaveBeenCalled()
+  })
+
+  it('reports pruned in JSON mode with --yes', async () => {
+    safetyMocks.confirmAction.mockResolvedValue(true)
+
+    const report = await objectsCommand(
+      { ...baseConfig, json: true, skipConfirmation: true },
+      { prune: true },
+      '/repo',
+    )
+
+    expect(gitMocks.garbageCollect).toHaveBeenCalledWith(false, '/repo')
+    expect(report.pruned).toBe(true)
+    expect(JSON.parse(logSpy.mock.calls[0]?.[0] as string).pruned).toBe(true)
+  })
+})
