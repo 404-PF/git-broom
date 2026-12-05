@@ -240,6 +240,10 @@ async function ensureGitRepo(repoPath: string) {
   }
 }
 
+async function main() {
+  await createProgram().parseAsync()
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  createProgram().parse()
+  await main()
 }
