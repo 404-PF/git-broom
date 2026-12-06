@@ -8,6 +8,13 @@ const gitMocks = vi.hoisted(() => ({
   getStaleBranches: vi.fn(),
   getWorktreeBranches: vi.fn(),
   getDanglingObjects: vi.fn(),
+  getDanglingObjectsResult: vi.fn(async (cwd?: string) => {
+    try {
+      return { objects: await gitMocks.getDanglingObjects(cwd) }
+    } catch (error) {
+      return { objects: [], error: error instanceof Error ? error.message : String(error) }
+    }
+  }),
   getRemotes: vi.fn(),
   getGitDirSize: vi.fn(),
   deleteBranch: vi.fn(),

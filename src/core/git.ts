@@ -2,6 +2,7 @@ import { execa } from 'execa'
 import { statSync, readdirSync } from 'fs'
 import { isAbsolute, join, resolve } from 'path'
 import { isDanglingObjectType, type BranchAuthor, type GitBranch, type DanglingObject } from '../types/index.js'
+import { errorMessage } from '../utils/errors.js'
 
 export async function git(args: string[], cwd?: string) {
   const { stdout } = await execa('git', args, { cwd })
@@ -134,6 +135,16 @@ function parseUnreachableObjects(output: string): DanglingObject[] {
 export async function getDanglingObjects(cwd?: string): Promise<DanglingObject[]> {
   const output = await git(['fsck', '--unreachable', '--no-reflogs'], cwd)
   return parseUnreachableObjects(output)
+}
+
+export async function getDanglingObjectsResult(
+  cwd?: string,
+): Promise<{ objects: DanglingObject[]; error?: string }> {
+  try {
+    return { objects: await getDanglingObjects(cwd) }
+  } catch (error) {
+    return { objects: [], error: errorMessage(error) }
+  }
 }
 
 export async function getRemotes(cwd?: string): Promise<string[]> {
