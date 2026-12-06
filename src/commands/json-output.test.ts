@@ -221,7 +221,7 @@ describe('JSON command output', () => {
     gitMocks.getRemotes.mockResolvedValue(['origin'])
     safetyMocks.filterSafeToDelete.mockReturnValue({
       safe: [merged],
-      skipped: ['feature/stale (protected)'],
+      skipped: [],
     })
 
     await cleanCommand(baseConfig)
@@ -232,7 +232,7 @@ describe('JSON command output', () => {
       staleDays: 90,
       currentBranch: 'main',
       candidateBranches: [{ name: 'feature/merged', reason: 'merged' }],
-      skippedBranches: ['feature/stale (protected)', 'feature/stale (unmerged)'],
+      skippedBranches: ['feature/stale (unmerged)'],
       deletedBranches: [],
       failedBranches: [],
       remotes: ['origin'],

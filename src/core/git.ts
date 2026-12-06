@@ -99,20 +99,47 @@ export async function getMergedBranches(cwd?: string): Promise<string[]> {
     .filter(Boolean)
 }
 
-// Branches with an upstream that has every local commit (no "ahead" and no "gone" tracking state).
+async function listRemoteHeads(remote: string, cwd?: string): Promise<Set<string> | null> {
+  try {
+    const output = await git(['ls-remote', '--heads', remote], cwd)
+    return new Set(
+      output
+        .split('\n')
+        .map((line) => line.split('\t')[1])
+        .filter((ref): ref is string => Boolean(ref)),
+    )
+  } catch {
+    return null
+  }
+}
+
+// Branches whose upstream has every local commit. A stale remote-tracking ref can outlive the
+// remote branch, so the upstream must also still exist on the remote (verified via ls-remote).
 export async function getUpstreamSyncedBranches(cwd?: string): Promise<Set<string>> {
   const output = await git(
-    ['for-each-ref', '--format=%(refname:short)%00%(upstream:short)%00%(upstream:track)', 'refs/heads/'],
+    [
+      'for-each-ref',
+      '--format=%(refname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream:track)',
+      'refs/heads/',
+    ],
     cwd,
   )
   const synced = new Set<string>()
   if (!output) return synced
 
+  const candidates: { name: string; remote: string; remoteRef: string }[] = []
   for (const record of output.split('\n')) {
-    const [name = '', upstream = '', track = ''] = record.split('\0')
-    if (!name || !upstream) continue
+    const [ref = '', remote = '', remoteRef = '', track = ''] = record.split('\0')
+    const name = stripRefPrefix(ref, 'refs/heads/')
+    if (!name || !remote || !remoteRef) continue
     if (track.includes('ahead') || track.includes('gone')) continue
-    synced.add(name)
+    candidates.push({ name, remote, remoteRef })
+  }
+
+  const remoteHeads = new Map<string, Set<string> | null>()
+  for (const { name, remote, remoteRef } of candidates) {
+    if (!remoteHeads.has(remote)) remoteHeads.set(remote, await listRemoteHeads(remote, cwd))
+    if (remoteHeads.get(remote)?.has(remoteRef)) synced.add(name)
   }
   return synced
 }
