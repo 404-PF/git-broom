@@ -50,6 +50,7 @@ export interface CleanResult {
   failedBranches: Array<{ name: string; error: string }>
   remotes: string[]
   prunedRemotes: string[]
+  failedRemotes: Array<{ remote: string; error: string }>
   garbageCollectionRun: boolean
   beforeSize: number
   afterSize: number
