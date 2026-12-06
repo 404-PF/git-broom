@@ -6,7 +6,38 @@ vi.mock('execa', () => ({
 }))
 
 import { execa } from 'execa'
-import { getBranchAuthors, getDanglingObjects, getGitPath, getMergedBranches, getWorktreeBranches, loadBranchState } from './git.js'
+import { getBranchAuthors, getDanglingObjects, getGitPath, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState } from './git.js'
+
+describe('getUpstreamSyncedBranches', () => {
+  const forEachRef = [
+    'refs/heads/pushed\0aaa\0origin\0refs/heads/pushed\0',
+    'refs/heads/force-pushed\0bbb\0origin\0refs/heads/force-pushed\0',
+    'refs/heads/local-upstream\0ccc\0.\0refs/heads/main\0',
+  ].join('\n')
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('counts only branches whose tip is an ancestor of the live remote tip, and skips local upstreams', async () => {
+    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      if (args[0] === 'for-each-ref') return { stdout: forEachRef }
+      if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed\nfff\trefs/heads/force-pushed' }
+      if (args[0] === 'merge-base') {
+        if (args[2] === 'aaa' && args[3] === 'ppp') return { stdout: '' }
+        throw new Error('not an ancestor')
+      }
+      throw new Error(`unexpected git ${args.join(' ')}`)
+    }) as any)
+
+    const synced = await getUpstreamSyncedBranches('/repo')
+
+    expect([...synced]).toEqual(['pushed'])
+    const calls = vi.mocked(execa).mock.calls.map((c) => (c[1] as string[]).join(' '))
+    expect(calls.some((c) => c.includes('ls-remote --heads .'))).toBe(false)
+  })
+})
+
 
 describe('loadBranchState', () => {
   beforeEach(() => {

@@ -24,12 +24,13 @@ type CleanupPlan = Awaited<ReturnType<typeof buildCleanupPlan>>
 async function buildCleanupPlan(config: BroomConfig, cwd?: string) {
   const currentBranch = await getCurrentBranch(cwd)
   const { localBranches, mergedNames, staleNames } = await loadBranchState(config.staleDays, cwd)
-  const syncedNames = await getUpstreamSyncedBranches(cwd)
   const worktreeBranches = await getWorktreeBranches(cwd)
   const remotes = await getRemotes(cwd)
 
   const mergedBranches = localBranches.filter((b) => mergedNames.has(b.name))
   const staleOnly = localBranches.filter((b) => staleNames.has(b.name) && !mergedNames.has(b.name))
+  const syncedNames =
+    staleOnly.length > 0 ? await getUpstreamSyncedBranches(cwd) : new Set<string>()
   // Stale branches are only deletable when no commit would be lost: fully pushed to upstream.
   const staleSynced = staleOnly.filter((b) => syncedNames.has(b.name))
   const staleUnmerged = staleOnly.filter((b) => !syncedNames.has(b.name))
