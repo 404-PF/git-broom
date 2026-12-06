@@ -3,6 +3,13 @@ import type { BroomConfig } from '../types/index.js'
 
 const gitMocks = vi.hoisted(() => ({
   getDanglingObjects: vi.fn(),
+  getDanglingObjectsResult: vi.fn(async (cwd?: string) => {
+    try {
+      return { objects: await gitMocks.getDanglingObjects(cwd) }
+    } catch (error) {
+      return { objects: [], error: error instanceof Error ? error.message : String(error) }
+    }
+  }),
   garbageCollect: vi.fn(),
 }))
 

@@ -1,5 +1,5 @@
-import type { BroomConfig, DanglingObject, ObjectsReport } from '../types/index.js'
-import { getDanglingObjects, garbageCollect } from '../core/git.js'
+import type { BroomConfig, ObjectsReport } from '../types/index.js'
+import { getDanglingObjectsResult, garbageCollect } from '../core/git.js'
 import { logger } from '../utils/logger.js'
 import { confirmAction, dryRunWarning, requireYesForJsonMutation } from '../core/safety.js'
 
@@ -24,13 +24,7 @@ export async function objectsCommand(
   options: { prune?: boolean },
   cwd?: string,
 ) : Promise<ObjectsReport> {
-  let objects: DanglingObject[] = []
-  let fsckError: string | undefined
-  try {
-    objects = await getDanglingObjects(cwd)
-  } catch (error) {
-    fsckError = error instanceof Error ? error.message : String(error)
-  }
+  const { objects, error: fsckError } = await getDanglingObjectsResult(cwd)
 
   const report: ObjectsReport = {
     pruneRequested: Boolean(options.prune),

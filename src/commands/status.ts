@@ -6,7 +6,7 @@ import {
   getLocalBranches,
   getMergedBranches,
   getStaleBranches,
-  getDanglingObjects,
+  getDanglingObjectsResult,
   getRemotes,
   getGitDirSize,
 } from '../core/git.js'
@@ -34,14 +34,10 @@ export async function statusCommand(
   const localBranches = await getLocalBranches(cwd)
   const mergedBranches = await getMergedBranches(cwd)
   const staleBranches = await getStaleBranches(config.staleDays, cwd)
-  let danglingObjects: number | null = null
-  let danglingError: string | undefined
-  try {
-    danglingObjects = (await getDanglingObjects(cwd)).length
-  } catch (error) {
-    danglingError = error instanceof Error ? error.message : String(error)
-    process.exitCode = 1
-  }
+  const dangling = await getDanglingObjectsResult(cwd)
+  const danglingObjects = dangling.error !== undefined ? null : dangling.objects.length
+  const danglingError = dangling.error
+  if (danglingError !== undefined) process.exitCode = 1
   const remotes = await getRemotes(cwd)
   const gitDirSize = await getGitDirSize(cwd)
 
