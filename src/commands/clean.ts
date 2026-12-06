@@ -1,9 +1,7 @@
 import type { BroomConfig, CleanResult } from '../types/index.js'
 import {
   getCurrentBranch,
-  getLocalBranches,
-  getMergedBranches,
-  getStaleBranches,
+  loadBranchState,
   getWorktreeBranches,
   getRemotes,
   deleteBranch,
@@ -24,14 +22,11 @@ type CleanupPlan = Awaited<ReturnType<typeof buildCleanupPlan>>
 
 async function buildCleanupPlan(config: BroomConfig, cwd?: string) {
   const currentBranch = await getCurrentBranch(cwd)
-  const localBranches = await getLocalBranches(cwd)
-  const mergedNames = new Set(await getMergedBranches(cwd))
-  const staleBranches = await getStaleBranches(config.staleDays, cwd)
+  const { localBranches, mergedNames, staleNames } = await loadBranchState(config.staleDays, cwd)
   const worktreeBranches = await getWorktreeBranches(cwd)
   const remotes = await getRemotes(cwd)
 
   const mergedBranches = localBranches.filter((b) => mergedNames.has(b.name))
-  const staleNames = new Set(staleBranches.map((b) => b.name))
   const allCandidates = [
     ...mergedBranches,
     ...localBranches.filter((b) => staleNames.has(b.name) && !mergedNames.has(b.name)),
