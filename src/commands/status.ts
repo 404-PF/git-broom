@@ -20,7 +20,14 @@ export async function statusCommand(
   const localBranches = await getLocalBranches(cwd)
   const mergedBranches = await getMergedBranches(cwd)
   const staleBranches = await getStaleBranches(config.staleDays, cwd)
-  const danglingObjects = await getDanglingObjects(cwd)
+  let danglingObjects: number | null = null
+  let danglingError: string | undefined
+  try {
+    danglingObjects = (await getDanglingObjects(cwd)).length
+  } catch (error) {
+    danglingError = error instanceof Error ? error.message : String(error)
+    process.exitCode = 1
+  }
   const remotes = await getRemotes(cwd)
   const gitDirSize = await getGitDirSize(cwd)
 
@@ -29,11 +36,12 @@ export async function statusCommand(
     totalBranches: localBranches.length,
     mergedBranches: mergedBranches.length,
     staleBranches: staleBranches.length,
-    danglingObjects: danglingObjects.length,
+    danglingObjects,
     gitDirSize,
     remotes,
     staleDays: config.staleDays,
   }
+  if (danglingError !== undefined) report.danglingError = danglingError
 
   if (options.showAuthors) {
     const authors = await getBranchAuthors(cwd)
@@ -59,13 +67,17 @@ export async function statusCommand(
     ['Total branches', String(report.totalBranches)],
     ['Merged branches', String(report.mergedBranches)],
     ['Stale branches (>' + config.staleDays + 'd)', String(report.staleBranches)],
-    ['Dangling objects', String(report.danglingObjects)],
+    ['Dangling objects', report.danglingObjects === null ? 'unknown' : String(report.danglingObjects)],
     ['Remotes', remotes.join(', ') || '(none)'],
     ['.git size', formatBytes(gitDirSize)],
   ]
 
   logger.table(rows)
   console.log()
+
+  if (danglingError !== undefined) {
+    logger.error(`Could not check for dangling objects: ${danglingError}`)
+  }
 
   if (report.branchAuthors) {
     logger.header('Branch Authors')

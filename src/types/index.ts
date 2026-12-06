@@ -29,7 +29,8 @@ export interface RepoStatus {
   totalBranches: number
   mergedBranches: number
   staleBranches: number
-  danglingObjects: number
+  danglingObjects: number | null
+  danglingError?: string
   gitDirSize: number
   remotes: string[]
   staleDays: number
