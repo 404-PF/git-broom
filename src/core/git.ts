@@ -3,6 +3,7 @@ import { statSync, readdirSync } from 'fs'
 import { isAbsolute, join, resolve } from 'path'
 import { isDanglingObjectType, type BranchAuthor, type GitBranch, type DanglingObject } from '../types/index.js'
 import { errorMessage } from '../utils/errors.js'
+import { logger } from '../utils/logger.js'
 
 export async function git(args: string[], cwd?: string) {
   const { stdout } = await execa('git', args, { cwd })
@@ -97,6 +98,64 @@ export async function getMergedBranches(cwd?: string): Promise<string[]> {
     .split('\n')
     .map((b) => b.trim().replace(/^[*+]\s+/, ''))
     .filter(Boolean)
+}
+
+async function listRemoteHeads(remote: string, cwd?: string): Promise<Map<string, string> | null> {
+  try {
+    const output = await git(['ls-remote', '--heads', remote], cwd)
+    const heads = new Map<string, string>()
+    for (const line of output.split('\n')) {
+      const [sha = '', ref = ''] = line.split('\t')
+      if (sha && ref) heads.set(ref, sha)
+    }
+    return heads
+  } catch (error) {
+    // Stderr keeps JSON stdout intact; null makes the caller treat the branch as unsynced.
+    logger.error(`Could not list heads for remote "${remote}": ${errorMessage(error)}`)
+    return null
+  }
+}
+
+async function isAncestor(ancestor: string, descendant: string, cwd?: string): Promise<boolean> {
+  try {
+    await git(['merge-base', '--is-ancestor', ancestor, descendant], cwd)
+    return true
+  } catch {
+    // Exit 1 means not an ancestor; other failures (e.g. missing object) fail closed.
+    return false
+  }
+}
+
+// Branches whose local tip is reachable from the live tip of their upstream on the remote.
+// Local upstreams (remote '.') are not pushed and are excluded.
+export async function getUpstreamSyncedBranches(cwd?: string): Promise<Set<string>> {
+  const output = await git(
+    [
+      'for-each-ref',
+      '--format=%(refname)%00%(objectname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream:track)',
+      'refs/heads/',
+    ],
+    cwd,
+  )
+  const synced = new Set<string>()
+  if (!output) return synced
+
+  const candidates: { name: string; sha: string; remote: string; remoteRef: string }[] = []
+  for (const record of output.split('\n')) {
+    const [ref = '', sha = '', remote = '', remoteRef = '', track = ''] = record.split('\0')
+    const name = stripRefPrefix(ref, 'refs/heads/')
+    if (!name || !sha || !remote || remote === '.' || !remoteRef) continue
+    if (track.includes('ahead') || track.includes('gone')) continue
+    candidates.push({ name, sha, remote, remoteRef })
+  }
+
+  const remoteHeads = new Map<string, Map<string, string> | null>()
+  for (const { name, sha, remote, remoteRef } of candidates) {
+    if (!remoteHeads.has(remote)) remoteHeads.set(remote, await listRemoteHeads(remote, cwd))
+    const remoteSha = remoteHeads.get(remote)?.get(remoteRef)
+    if (remoteSha && (await isAncestor(sha, remoteSha, cwd))) synced.add(name)
+  }
+  return synced
 }
 
 export async function getWorktreeBranches(cwd?: string): Promise<string[]> {
@@ -211,6 +270,6 @@ export async function pruneRemote(remote: string, cwd?: string): Promise<void> {
 }
 
 export async function garbageCollect(aggressive = false, cwd?: string): Promise<void> {
-  const args = aggressive ? ['gc', '--prune=now', '--aggressive'] : ['gc', '--prune=now']
+  const args = aggressive ? ['gc', '--prune=now', '--aggressive'] : ['gc']
   await git(args, cwd)
 }

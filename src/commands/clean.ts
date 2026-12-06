@@ -2,6 +2,7 @@ import type { BroomConfig, CleanResult } from '../types/index.js'
 import {
   getCurrentBranch,
   loadBranchState,
+  getUpstreamSyncedBranches,
   getWorktreeBranches,
   getRemotes,
   deleteBranch,
@@ -27,12 +28,16 @@ async function buildCleanupPlan(config: BroomConfig, cwd?: string) {
   const remotes = await getRemotes(cwd)
 
   const mergedBranches = localBranches.filter((b) => mergedNames.has(b.name))
-  const allCandidates = [
-    ...mergedBranches,
-    ...localBranches.filter((b) => staleNames.has(b.name) && !mergedNames.has(b.name)),
-  ]
+  const staleOnly = localBranches.filter((b) => staleNames.has(b.name) && !mergedNames.has(b.name))
+  const syncedNames =
+    staleOnly.length > 0 ? await getUpstreamSyncedBranches(cwd) : new Set<string>()
+  // Stale branches are only deletable when no commit would be lost: fully pushed to upstream.
+  const staleSynced = staleOnly.filter((b) => syncedNames.has(b.name))
+  const staleUnmerged = staleOnly.filter((b) => !syncedNames.has(b.name))
+  const allCandidates = [...mergedBranches, ...staleSynced]
 
   const { safe, skipped } = filterSafeToDelete(allCandidates, currentBranch, config, worktreeBranches)
+  skipped.push(...staleUnmerged.map((b) => `${b.name} (unmerged)`))
 
   return { currentBranch, remotes, mergedNames, safe, skipped }
 }

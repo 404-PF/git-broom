@@ -69,8 +69,8 @@ Orchestrate a full cleanup:
 
 1. Prune remote tracking branches
 2. Delete merged local branches
-3. Delete stale branches (configurable days)
-4. Run garbage collection
+3. Delete stale branches (configurable days) only when fully pushed to their upstream; stale branches with unpushed commits or no usable upstream are skipped
+4. Run garbage collection (`--prune=now` only with `--aggressive`)
 
 ```bash
 git-broom clean                    # Dry run (default)

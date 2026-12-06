@@ -3,7 +3,17 @@ import type { BroomConfig } from "../types/index.js";
 
 const gitMocks = vi.hoisted(() => ({
   getCurrentBranch: vi.fn(),
-  loadBranchState: vi.fn(),
+  getLocalBranches: vi.fn(),
+  getMergedBranches: vi.fn(),
+  getStaleBranches: vi.fn(),
+  getUpstreamSyncedBranches: vi.fn(),
+  loadBranchState: vi.fn(async (staleDays: number, cwd?: string) => ({
+    localBranches: await gitMocks.getLocalBranches(cwd),
+    mergedNames: new Set(await gitMocks.getMergedBranches(cwd)),
+    staleNames: new Set(
+      (await gitMocks.getStaleBranches(staleDays, cwd)).map((b: { name: string }) => b.name),
+    ),
+  })),
   getWorktreeBranches: vi.fn(),
   getRemotes: vi.fn(),
   getGitDirSize: vi.fn(),
@@ -40,11 +50,10 @@ describe("cleanCommand remote prune failures", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     gitMocks.getCurrentBranch.mockResolvedValue("main");
-    gitMocks.loadBranchState.mockResolvedValue({
-      localBranches: [],
-      mergedNames: new Set(),
-      staleNames: new Set(),
-    });
+    gitMocks.getLocalBranches.mockResolvedValue([]);
+    gitMocks.getMergedBranches.mockResolvedValue([]);
+    gitMocks.getStaleBranches.mockResolvedValue([]);
+    gitMocks.getUpstreamSyncedBranches.mockResolvedValue(new Set());
     gitMocks.getWorktreeBranches.mockResolvedValue([]);
     gitMocks.getRemotes.mockResolvedValue(["origin", "backup"]);
     gitMocks.getGitDirSize.mockResolvedValue(1000);
@@ -86,5 +95,54 @@ describe("cleanCommand remote prune failures", () => {
     expect(gitMocks.pruneRemote).not.toHaveBeenCalled();
     expect(gitMocks.garbageCollect).not.toHaveBeenCalled();
     expect(result.garbageCollectionRun).toBe(false);
+  });
+});
+
+describe("cleanCommand unmerged stale branches", () => {
+  const branch = (name: string) => ({
+    name,
+    lastCommitDate: new Date(0),
+    lastCommitHash: "abc",
+    lastCommitSubject: "work",
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    gitMocks.getCurrentBranch.mockResolvedValue("main");
+    gitMocks.getMergedBranches.mockResolvedValue(["feature/merged"]);
+    gitMocks.getStaleBranches.mockResolvedValue([
+      branch("feature/merged"),
+      branch("feature/unmerged"),
+      branch("feature/pushed"),
+    ]);
+    gitMocks.getLocalBranches.mockResolvedValue([
+      branch("main"),
+      branch("feature/merged"),
+      branch("feature/unmerged"),
+      branch("feature/pushed"),
+    ]);
+    gitMocks.getUpstreamSyncedBranches.mockResolvedValue(new Set(["feature/pushed"]));
+    gitMocks.getWorktreeBranches.mockResolvedValue([]);
+    gitMocks.getRemotes.mockResolvedValue([]);
+    gitMocks.getGitDirSize.mockResolvedValue(1000);
+    gitMocks.deleteBranch.mockResolvedValue(undefined);
+    gitMocks.garbageCollect.mockResolvedValue(undefined);
+    safetyMocks.filterSafeToDelete.mockImplementation((branches: { name: string }[]) => ({
+      safe: branches,
+      skipped: [],
+    }));
+    safetyMocks.confirmAction.mockResolvedValue(true);
+    process.exitCode = undefined;
+  });
+
+  it("never deletes stale branches with unique unpushed commits and skips GC pruning", async () => {
+    const result = await cleanCommand(baseConfig, "/repo");
+
+    expect(gitMocks.deleteBranch.mock.calls.map(([name]) => name)).toEqual([
+      "feature/merged",
+      "feature/pushed",
+    ]);
+    expect(result.skippedBranches).toContain("feature/unmerged (unmerged)");
+    expect(gitMocks.garbageCollect).toHaveBeenCalledWith(false, "/repo");
   });
 });

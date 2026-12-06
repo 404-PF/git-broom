@@ -4,6 +4,7 @@ import type { BroomConfig, GitBranch } from '../types/index.js'
 const gitMocks = vi.hoisted(() => ({
   getCurrentBranch: vi.fn(),
   loadBranchState: vi.fn(),
+  getUpstreamSyncedBranches: vi.fn(),
   getWorktreeBranches: vi.fn(),
   getDanglingObjects: vi.fn(),
   getDanglingObjectsResult: vi.fn(async (cwd?: string) => {
@@ -71,6 +72,7 @@ describe('JSON command output', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    gitMocks.getUpstreamSyncedBranches.mockResolvedValue(new Set())
     logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     originalExitCode = process.exitCode
@@ -219,7 +221,7 @@ describe('JSON command output', () => {
     gitMocks.getRemotes.mockResolvedValue(['origin'])
     safetyMocks.filterSafeToDelete.mockReturnValue({
       safe: [merged],
-      skipped: ['feature/stale (protected)'],
+      skipped: [],
     })
 
     await cleanCommand(baseConfig)
@@ -230,7 +232,7 @@ describe('JSON command output', () => {
       staleDays: 90,
       currentBranch: 'main',
       candidateBranches: [{ name: 'feature/merged', reason: 'merged' }],
-      skippedBranches: ['feature/stale (protected)'],
+      skippedBranches: ['feature/stale (unmerged)'],
       deletedBranches: [],
       failedBranches: [],
       remotes: ['origin'],
