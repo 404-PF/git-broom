@@ -20,6 +20,33 @@ describe('countBranchesByAuthor', () => {
     ])
   })
 
+  it('treats authors sharing only a name or only an email as distinct', () => {
+    const sameNameOtherEmail: BranchAuthor = { name: 'Alice', email: 'alice@other.example' }
+    const otherNameSameEmail: BranchAuthor = { name: 'Alicia', email: 'alice@example.com' }
+    const authors = new Map<string, BranchAuthor>([
+      ['a', alice],
+      ['b', sameNameOtherEmail],
+      ['c', otherNameSameEmail],
+    ])
+
+    expect(countBranchesByAuthor(authors)).toEqual([
+      { ...alice, branches: 1 },
+      { ...sameNameOtherEmail, branches: 1 },
+      { ...otherNameSameEmail, branches: 1 },
+    ])
+  })
+
+  it('does not merge authors whose names contain angle-bracket delimiters', () => {
+    const tricky: BranchAuthor = { name: 'Alice<x', email: 'y>@example.com' }
+    const other: BranchAuthor = { name: 'Alice', email: 'x>y@example.com' }
+    const authors = new Map<string, BranchAuthor>([
+      ['a', tricky],
+      ['b', other],
+    ])
+
+    expect(countBranchesByAuthor(authors)).toHaveLength(2)
+  })
+
   it('keeps insertion order for ties', () => {
     const authors = new Map<string, BranchAuthor>([
       ['one', bob],

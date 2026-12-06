@@ -17,7 +17,7 @@ export function countBranchesByAuthor(
 ): Array<BranchAuthor & { branches: number }> {
   const counts = new Map<string, BranchAuthor & { branches: number }>()
   for (const author of authors.values()) {
-    const key = `${author.name}<${author.email}>`
+    const key = JSON.stringify([author.name, author.email])
     const entry = counts.get(key) ?? { ...author, branches: 0 }
     entry.branches++
     counts.set(key, entry)
