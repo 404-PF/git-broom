@@ -99,6 +99,25 @@ describe('JSON command output', () => {
     })
   })
 
+  it('still emits status JSON when dangling object check fails', async () => {
+    gitMocks.getCurrentBranch.mockResolvedValue('main')
+    gitMocks.getLocalBranches.mockResolvedValue([makeBranch('main', 1, 'latest')])
+    gitMocks.getMergedBranches.mockResolvedValue([])
+    gitMocks.getStaleBranches.mockResolvedValue([])
+    gitMocks.getDanglingObjects.mockRejectedValue(new Error('fsck failed'))
+    gitMocks.getRemotes.mockResolvedValue([])
+    gitMocks.getGitDirSize.mockResolvedValue(0)
+
+    await statusCommand(baseConfig)
+
+    expect(JSON.parse(logSpy.mock.calls[0]?.[0] as string)).toMatchObject({
+      currentBranch: 'main',
+      danglingObjects: null,
+      danglingError: 'fsck failed',
+    })
+    expect(process.exitCode).toBe(1)
+  })
+
   it('emits filtered JSON for branches', async () => {
     const merged = makeBranch('feature/merged', 5, 'merged work')
     const stale = makeBranch('feature/stale', 120, 'old work')
