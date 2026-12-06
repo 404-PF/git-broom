@@ -108,14 +108,35 @@ export async function getWorktreeBranches(cwd?: string): Promise<string[]> {
     .map((line) => line.slice('branch refs/heads/'.length))
 }
 
-export async function getStaleBranches(days: number, cwd?: string): Promise<GitBranch[]> {
+function staleCutoff(days: number): Date {
   if (!Number.isInteger(days) || days < 1) {
     throw new Error(`Invalid stale days value: ${days}. Must be a positive integer.`)
   }
-  const branches = await getLocalBranches(cwd)
   const cutoff = new Date()
   cutoff.setDate(cutoff.getDate() - days)
+  return cutoff
+}
+
+export async function getStaleBranches(days: number, cwd?: string): Promise<GitBranch[]> {
+  const cutoff = staleCutoff(days)
+  const branches = await getLocalBranches(cwd)
   return branches.filter((b) => b.lastCommitDate < cutoff)
+}
+
+export interface BranchState {
+  localBranches: GitBranch[]
+  mergedNames: Set<string>
+  staleNames: Set<string>
+}
+
+export async function loadBranchState(staleDays: number, cwd?: string): Promise<BranchState> {
+  const cutoff = staleCutoff(staleDays)
+  const localBranches = await getLocalBranches(cwd)
+  const mergedNames = new Set(await getMergedBranches(cwd))
+  const staleNames = new Set(
+    localBranches.filter((b) => b.lastCommitDate < cutoff).map((b) => b.name),
+  )
+  return { localBranches, mergedNames, staleNames }
 }
 
 function parseUnreachableObjects(output: string): DanglingObject[] {

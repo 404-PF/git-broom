@@ -6,6 +6,13 @@ const gitMocks = vi.hoisted(() => ({
   getLocalBranches: vi.fn(),
   getMergedBranches: vi.fn(),
   getStaleBranches: vi.fn(),
+  loadBranchState: vi.fn(async (staleDays: number, cwd?: string) => ({
+    localBranches: await gitMocks.getLocalBranches(cwd),
+    mergedNames: new Set(await gitMocks.getMergedBranches(cwd)),
+    staleNames: new Set(
+      (await gitMocks.getStaleBranches(staleDays, cwd)).map((b: { name: string }) => b.name),
+    ),
+  })),
   getWorktreeBranches: vi.fn(),
   getRemotes: vi.fn(),
   getGitDirSize: vi.fn(),
