@@ -99,6 +99,51 @@ export async function getMergedBranches(cwd?: string): Promise<string[]> {
     .filter(Boolean)
 }
 
+async function listRemoteHeads(remote: string, cwd?: string): Promise<Set<string> | null> {
+  try {
+    const output = await git(['ls-remote', '--heads', remote], cwd)
+    return new Set(
+      output
+        .split('\n')
+        .map((line) => line.split('\t')[1])
+        .filter((ref): ref is string => Boolean(ref)),
+    )
+  } catch {
+    return null
+  }
+}
+
+// Branches whose upstream has every local commit. A stale remote-tracking ref can outlive the
+// remote branch, so the upstream must also still exist on the remote (verified via ls-remote).
+export async function getUpstreamSyncedBranches(cwd?: string): Promise<Set<string>> {
+  const output = await git(
+    [
+      'for-each-ref',
+      '--format=%(refname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream:track)',
+      'refs/heads/',
+    ],
+    cwd,
+  )
+  const synced = new Set<string>()
+  if (!output) return synced
+
+  const candidates: { name: string; remote: string; remoteRef: string }[] = []
+  for (const record of output.split('\n')) {
+    const [ref = '', remote = '', remoteRef = '', track = ''] = record.split('\0')
+    const name = stripRefPrefix(ref, 'refs/heads/')
+    if (!name || !remote || !remoteRef) continue
+    if (track.includes('ahead') || track.includes('gone')) continue
+    candidates.push({ name, remote, remoteRef })
+  }
+
+  const remoteHeads = new Map<string, Set<string> | null>()
+  for (const { name, remote, remoteRef } of candidates) {
+    if (!remoteHeads.has(remote)) remoteHeads.set(remote, await listRemoteHeads(remote, cwd))
+    if (remoteHeads.get(remote)?.has(remoteRef)) synced.add(name)
+  }
+  return synced
+}
+
 export async function getWorktreeBranches(cwd?: string): Promise<string[]> {
   const output = await git(['worktree', 'list', '--porcelain'], cwd)
   if (!output) return []
@@ -214,6 +259,6 @@ export async function pruneRemote(remote: string, cwd?: string): Promise<void> {
 }
 
 export async function garbageCollect(aggressive = false, cwd?: string): Promise<void> {
-  const args = aggressive ? ['gc', '--prune=now', '--aggressive'] : ['gc', '--prune=now']
+  const args = aggressive ? ['gc', '--prune=now', '--aggressive'] : ['gc']
   await git(args, cwd)
 }
