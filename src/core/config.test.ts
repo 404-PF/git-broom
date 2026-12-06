@@ -1,12 +1,88 @@
+import { createHash } from 'crypto'
 import { mkdtempSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { resolveConfig } from './config.js'
+import { isSafeTicketPattern, resolveConfig } from './config.js'
 
 function makeTempDir() {
   return mkdtempSync(join(tmpdir(), 'git-broom-config-'))
 }
+
+const CORPUS_ATOMS = ['a', '.', '-', '\\d', '\\-', '\\.', '[A-Z]', '[+-/]', '[^a]', '[a-z]', '[-]', '\\w', '[\\d-]', '[A-Z-]', '\\\\', '[', '\\s', 'Z']
+const CORPUS_QUANTIFIERS = ['', '*', '+', '?', '{1,}', '{2,3}', '{0,1000}', '{101}', '{1,', '{x}', '{100,}', '{,3}']
+const CORPUS_UNITS = CORPUS_ATOMS.flatMap((atom) => CORPUS_QUANTIFIERS.map((quantifier) => atom + quantifier))
+const CORPUS_SUFFIXES = ['', '!', '-\\d+', '$']
+
+function buildSafetyCorpus(): string[] {
+  const patterns = new Set<string>(CORPUS_UNITS)
+  for (const first of CORPUS_UNITS) {
+    for (const second of CORPUS_UNITS) {
+      for (const suffix of CORPUS_SUFFIXES) patterns.add(first + second + suffix)
+    }
+  }
+  return [...patterns]
+}
+
+// Characterization of isSafeTicketPattern: these expectations were captured from the
+// pre-refactor implementation and must not change when the scanner is restructured.
+const SAFETY_CORPUS_ACCEPT_COUNT = 30111
+const SAFETY_CORPUS_FINGERPRINT = 'fb0d9cd3f0090218a752e0a13f0186b7c412fd04960654f14d82ce8fd7b39b70'
+
+const SAFETY_CASES: Array<[string, boolean]> = [
+  ['[A-Z]+-\\d+', true],
+  ['a{1,}a{1,}!', false],
+  ['(a+)+$', false],
+  ['[+-/]+-[+-/]+!', false],
+  ['a{0,1000000000}a{0,1000000000}!', false],
+  ['[', false],
+  ['a*', true],
+  ['a*b*', false],
+  ['a*b*c*', false],
+  ['a?b?c?', false],
+  ['a{1,3}', true],
+  ['a{1,100}', true],
+  ['a{1,101}', false],
+  ['.*-.*', false],
+  ['.*a', true],
+  ['a+.', true],
+  ['\\d+-\\d+', true],
+  ['[^a]+-\\d+', false],
+  ['[a-z-]+', true],
+  ['[a-z]+', true],
+  ['[-]+', true],
+  ['\\-+-+', false],
+  ['a?a?', true],
+  ['a?a?a', true],
+  ['a{2,}a?', true],
+  ['a{3}', true],
+  ['a{,3}', false],
+  ['\\.+', true],
+  ['[A-Z]+\\d+', false],
+  ['a\\{1,}b{1,}', true],
+  ['[{]+a{1,}', false],
+  ['[a]+[b]+', false],
+  ['\\d+\\d+', false],
+  ['a{1,}b', true],
+  ['a{1,}-', true],
+  ['a+-+', false],
+  ['x'.repeat(129), false],
+]
+
+describe('isSafeTicketPattern characterization', () => {
+  it.each(SAFETY_CASES)('classifies %j as safe=%s', (pattern, expected) => {
+    expect(isSafeTicketPattern(pattern)).toBe(expected)
+  })
+
+  it('keeps the accept/reject results for the generated corpus unchanged', () => {
+    const corpus = buildSafetyCorpus()
+    const bits = corpus.map((pattern) => (isSafeTicketPattern(pattern) ? '1' : '0')).join('')
+
+    expect(corpus).toHaveLength(186840)
+    expect(bits.split('1').length - 1).toBe(SAFETY_CORPUS_ACCEPT_COUNT)
+    expect(createHash('sha256').update(bits).digest('hex')).toBe(SAFETY_CORPUS_FINGERPRINT)
+  })
+})
 
 describe('resolveConfig', () => {
   let warnSpy: ReturnType<typeof vi.spyOn>

@@ -24,27 +24,19 @@ const DEFAULT_CONFIG: Omit<BroomConfig, 'schedule'> = {
   branchNaming: DEFAULT_BRANCH_NAMING,
 }
 
-// Returns true when a character class could match '-' (literal or inside a range).
-function classMayMatchHyphen(value: string, start: number): boolean {
-  const tokens: string[] = []
-  for (let index = start + 1; index < value.length; ) {
-    const character = value[index]
-    if (character === ']') break
-    if (character === '\\') {
-      const escape = value.slice(index, index + 2)
-      if (escape !== '\\d') return true
-      tokens.push(escape)
-      index += 2
-      continue
-    }
-    tokens.push(character)
-    index++
-  }
+const MAX_QUANTIFIER_BOUND = 100
 
-  for (let i = 0; i < tokens.length; ) {
-    const atom = tokens[i]
-    if (tokens[i + 1] === '-' && i + 2 < tokens.length) {
-      const high = tokens[i + 2]
+type TicketPatternToken =
+  | { type: 'atom'; kind: 'literal' | 'escape' | 'class' | 'dot'; broad: boolean }
+  | { type: 'hyphen'; escaped: boolean }
+  | { type: 'quantifier'; text: string; min: number; max: number | null }
+
+// Returns true when a class item list could match '-' (literal or inside a range).
+function itemsMayMatchHyphen(items: string[]): boolean {
+  for (let i = 0; i < items.length; ) {
+    const atom = items[i]
+    if (items[i + 1] === '-' && i + 2 < items.length) {
+      const high = items[i + 2]
       if (atom.length !== 1 || high.length !== 1) return true
       if (atom <= '-' && '-' <= high) return true
       i += 3
@@ -56,83 +48,107 @@ function classMayMatchHyphen(value: string, start: number): boolean {
   return false
 }
 
-function hasAmbiguousUnboundedQuantifiers(value: string): boolean {
-  let inCharacterClass = false
-  let escaped = false
+// Reads the character class opening at `start`. A class is broad when it may match '-'
+// or contains an escape other than \d, or a nested '[' that is itself broad.
+function readCharacterClass(value: string, start: number): { end: number; broad: boolean } | null {
+  let broad = value[start + 1] === '^'
+  const items: string[] = []
+  for (let index = start + 1; index < value.length; index++) {
+    const character = value[index]
+    if (character === ']') return { end: index, broad: broad || itemsMayMatchHyphen(items) }
+    if (character === '\\') {
+      const escape = value.slice(index, index + 2)
+      if (escape.length < 2) return null
+      if (escape !== '\\d') broad = true
+      items.push(escape)
+      index++
+      continue
+    }
+    if (character === '[') {
+      const nested = readCharacterClass(value, index)
+      if (!nested) return null
+      broad ||= nested.broad
+    }
+    items.push(character)
+  }
+  return null
+}
+
+// Splits a ticket pattern into atoms, hyphens and quantifiers. Returns null for any
+// syntax outside the supported subset.
+function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
+  const tokens: TicketPatternToken[] = []
+  for (let index = 0; index < value.length; index++) {
+    const character = value[index]
+    if (character === '\\') {
+      const escape = value[index + 1]
+      if (escape === undefined) return null
+      index++
+      tokens.push(
+        escape === '-'
+          ? { type: 'hyphen', escaped: true }
+          : { type: 'atom', kind: 'escape', broad: escape !== 'd' }
+      )
+    } else if (character === '[') {
+      const characterClass = readCharacterClass(value, index)
+      if (!characterClass) return null
+      tokens.push({ type: 'atom', kind: 'class', broad: characterClass.broad })
+      index = characterClass.end
+    } else if (character === '.') {
+      tokens.push({ type: 'atom', kind: 'dot', broad: true })
+    } else if (character === '-') {
+      tokens.push({ type: 'hyphen', escaped: false })
+    } else if (character === '*' || character === '+' || character === '?') {
+      tokens.push({
+        type: 'quantifier',
+        text: character,
+        min: character === '+' ? 1 : 0,
+        max: character === '?' ? 1 : null,
+      })
+    } else if (character === '{') {
+      const end = value.indexOf('}', index + 1)
+      const bounds = end === -1 ? null : /^(\d+)(?:,(\d*))?$/.exec(value.slice(index + 1, end))
+      if (!bounds || [bounds[1], bounds[2]].some((bound) => Number(bound) > MAX_QUANTIFIER_BOUND)) {
+        return null
+      }
+      const min = Number(bounds[1])
+      const max = bounds[2] === undefined ? min : bounds[2] === '' ? null : Number(bounds[2])
+      tokens.push({ type: 'quantifier', text: '{}', min, max })
+      index = end
+    } else {
+      tokens.push({ type: 'atom', kind: 'literal', broad: false })
+    }
+  }
+  return tokens
+}
+
+function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean {
   let hasUnboundedQuantifier = false
   let hasLiteralHyphenSinceUnbounded = false
   let previousAtomIsHyphen = false
   let hasBroadAtom = false
 
-  const recordUnboundedQuantifier = () => {
-    if (previousAtomIsHyphen) return true
-    if (hasUnboundedQuantifier && (!hasLiteralHyphenSinceUnbounded || hasBroadAtom)) {
-      return true
-    }
-    hasUnboundedQuantifier = true
-    hasLiteralHyphenSinceUnbounded = false
-    previousAtomIsHyphen = false
-    return false
-  }
-
-  for (let index = 0; index < value.length; index++) {
-    const character = value[index]
-    if (escaped) {
-      if (character !== 'd' && character !== '-') hasBroadAtom = true
-      previousAtomIsHyphen = character === '-'
-      escaped = false
-      continue
-    }
-    if (character === '\\') {
-      escaped = true
-      continue
-    }
-    if (character === '[') {
-      inCharacterClass = true
-      hasBroadAtom ||= value[index + 1] === '^' || classMayMatchHyphen(value, index)
-      previousAtomIsHyphen = false
-      continue
-    }
-    if (character === ']') {
-      inCharacterClass = false
-      previousAtomIsHyphen = false
-      continue
-    }
-    if (inCharacterClass) continue
-
-    if (character === '.') {
-      hasBroadAtom = true
-      previousAtomIsHyphen = false
-      continue
-    }
-    if (character === '*' || character === '+') {
-      if (recordUnboundedQuantifier()) return true
-      continue
-    }
-    if (character === '?') {
-      previousAtomIsHyphen = false
-      continue
-    }
-    if (character === '{') {
-      const end = value.indexOf('}', index + 1)
-      if (end === -1) return false
-      const quantifier = value.slice(index + 1, end)
-      if (quantifier.endsWith(',') && recordUnboundedQuantifier()) return true
-      index = end
-      continue
-    }
-    if (character === '-') {
-      hasLiteralHyphenSinceUnbounded = true
+  for (const token of tokens) {
+    if (token.type === 'hyphen') {
+      if (!token.escaped) hasLiteralHyphenSinceUnbounded = true
       previousAtomIsHyphen = true
-      continue
+    } else if (token.type === 'atom') {
+      hasBroadAtom ||= token.broad
+      previousAtomIsHyphen = false
+    } else if (token.max === null) {
+      if (previousAtomIsHyphen) return true
+      if (hasUnboundedQuantifier && (!hasLiteralHyphenSinceUnbounded || hasBroadAtom)) return true
+      hasUnboundedQuantifier = true
+      hasLiteralHyphenSinceUnbounded = false
+      previousAtomIsHyphen = false
+    } else if (token.text === '?') {
+      // Bounded braces leave the hyphen state untouched; only '?' clears it.
+      previousAtomIsHyphen = false
     }
-    previousAtomIsHyphen = false
   }
 
   return false
 }
-
-const MAX_QUANTIFIER_BOUND = 100
 
 // Ticket patterns are intentionally limited to a small, bounded regex subset so
 // malformed repository config cannot stall a Git hook with catastrophic backtracking.
@@ -147,46 +163,10 @@ export function isSafeTicketPattern(value: string): boolean {
     return false
   }
 
-  if (hasAmbiguousUnboundedQuantifiers(value)) return false
+  const tokens = tokenizeTicketPattern(value)
+  if (!tokens || hasAmbiguousUnboundedQuantifiers(tokens)) return false
 
-  let inCharacterClass = false
-  let escaped = false
-  let quantifierCount = 0
-
-  for (let index = 0; index < value.length; index++) {
-    const character = value[index]
-    if (escaped) {
-      escaped = false
-      continue
-    }
-    if (character === '\\') {
-      escaped = true
-      continue
-    }
-    if (character === '[') {
-      inCharacterClass = true
-      continue
-    }
-    if (character === ']') {
-      inCharacterClass = false
-      continue
-    }
-    if (!inCharacterClass && '*+?'.includes(character)) {
-      quantifierCount++
-    } else if (!inCharacterClass && character === '{') {
-      const end = value.indexOf('}', index + 1)
-      const bounds = end === -1 ? null : /^(\d+)(?:,(\d*))?$/.exec(value.slice(index + 1, end))
-      if (!bounds || [bounds[1], bounds[2]].some((bound) => Number(bound) > MAX_QUANTIFIER_BOUND)) {
-        return false
-      }
-      quantifierCount++
-      index = end
-    }
-
-    if (quantifierCount > 2) return false
-  }
-
-  return !inCharacterClass && !escaped
+  return tokens.filter((token) => token.type === 'quantifier').length <= 2
 }
 
 function cloneDefaultBranchNaming(): BranchNamingConfig {
