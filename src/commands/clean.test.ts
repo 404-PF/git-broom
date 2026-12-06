@@ -3,7 +3,6 @@ import type { BroomConfig } from "../types/index.js";
 
 const gitMocks = vi.hoisted(() => ({
   getCurrentBranch: vi.fn(),
-  getCurrentBranch: vi.fn(),
   getLocalBranches: vi.fn(),
   getMergedBranches: vi.fn(),
   getStaleBranches: vi.fn(),
