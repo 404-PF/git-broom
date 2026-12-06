@@ -35,7 +35,7 @@ export async function statusCommand(
   const mergedBranches = await getMergedBranches(cwd)
   const staleBranches = await getStaleBranches(config.staleDays, cwd)
   const dangling = await getDanglingObjectsResult(cwd)
-  const danglingObjects = dangling.error ? null : dangling.objects.length
+  const danglingObjects = dangling.error !== undefined ? null : dangling.objects.length
   const danglingError = dangling.error
   if (danglingError !== undefined) process.exitCode = 1
   const remotes = await getRemotes(cwd)
