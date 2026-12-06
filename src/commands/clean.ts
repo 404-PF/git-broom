@@ -145,22 +145,23 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
     return result
   }
 
-  if (safe.length > 0) {
-    if (mutatingRun) {
-      const confirmed = await confirmAction(
-        `Delete ${safe.length} branches?`,
-        config.skipConfirmation,
-      )
-      if (!confirmed) {
-        if (config.json) {
-          logger.json(result)
-        } else {
-          logger.info('Aborted.')
-        }
-        return result
+  if (mutatingRun) {
+    const message =
+      safe.length > 0
+        ? `Delete ${safe.length} branches, prune remotes, and run garbage collection?`
+        : 'Prune remotes and run garbage collection?'
+    const confirmed = await confirmAction(message, config.skipConfirmation)
+    if (!confirmed) {
+      if (config.json) {
+        logger.json(result)
+      } else {
+        logger.info('Aborted.')
       }
+      return result
     }
+  }
 
+  if (safe.length > 0) {
     await deleteCandidates(safe, config, result, cwd)
   }
 
