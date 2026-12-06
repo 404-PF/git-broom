@@ -23,7 +23,7 @@ export function countBranchesByAuthor(
   return [...counts.values()].sort((a, b) => b.branches - a.branches)
 }
 
-export async function statusCommand(
+async function buildStatusReport(
   config: BroomConfig,
   cwd?: string,
   options: { showAuthors?: boolean } = {},
@@ -53,28 +53,27 @@ export async function statusCommand(
     report.branchAuthors = countBranchesByAuthor(await getBranchAuthors(cwd))
   }
 
-  if (config.json) {
-    logger.json(report)
-    return report
-  }
+  return report
+}
 
+function renderStatus(report: RepoStatus): void {
   logger.header('Repository Status')
 
   const rows = [
-    ['Current branch', currentBranch ?? '(detached HEAD)'],
+    ['Current branch', report.currentBranch ?? '(detached HEAD)'],
     ['Total branches', String(report.totalBranches)],
     ['Merged branches', String(report.mergedBranches)],
-    ['Stale branches (>' + config.staleDays + 'd)', String(report.staleBranches)],
+    ['Stale branches (>' + report.staleDays + 'd)', String(report.staleBranches)],
     ['Dangling objects', report.danglingObjects === null ? 'unknown' : String(report.danglingObjects)],
-    ['Remotes', remotes.join(', ') || '(none)'],
-    ['.git size', formatBytes(gitDirSize)],
+    ['Remotes', report.remotes.join(', ') || '(none)'],
+    ['.git size', formatBytes(report.gitDirSize)],
   ]
 
   logger.table(rows)
   console.log()
 
-  if (danglingError !== undefined) {
-    logger.error(`Could not check for dangling objects: ${danglingError}`)
+  if (report.danglingError !== undefined) {
+    logger.error(`Could not check for dangling objects: ${report.danglingError}`)
   }
 
   if (report.branchAuthors) {
@@ -87,6 +86,20 @@ export async function statusCommand(
     )
     console.log()
   }
+}
 
+export async function statusCommand(
+  config: BroomConfig,
+  cwd?: string,
+  options: { showAuthors?: boolean } = {},
+): Promise<RepoStatus> {
+  const report = await buildStatusReport(config, cwd, options)
+
+  if (config.json) {
+    logger.json(report)
+    return report
+  }
+
+  renderStatus(report)
   return report
 }
