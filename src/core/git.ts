@@ -129,18 +129,11 @@ function parseUnreachableObjects(output: string): DanglingObject[] {
   return objects
 }
 
+// A non-zero fsck exit can mean corruption even when unreachable objects were printed,
+// so errors propagate rather than being treated as a successful partial scan.
 export async function getDanglingObjects(cwd?: string): Promise<DanglingObject[]> {
-  try {
-    const output = await git(['fsck', '--unreachable', '--no-reflogs'], cwd)
-    return parseUnreachableObjects(output)
-  } catch (error) {
-    // fsck may exit non-zero while still listing valid unreachable objects; keep those,
-    // but rethrow when there is no usable output so failures are not reported as clean.
-    const stdout = (error as { stdout?: unknown }).stdout
-    const objects = typeof stdout === 'string' ? parseUnreachableObjects(stdout) : []
-    if (objects.length > 0) return objects
-    throw error
-  }
+  const output = await git(['fsck', '--unreachable', '--no-reflogs'], cwd)
+  return parseUnreachableObjects(output)
 }
 
 export async function getRemotes(cwd?: string): Promise<string[]> {
