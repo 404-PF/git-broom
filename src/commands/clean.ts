@@ -63,28 +63,49 @@ function printCleanupPlan(config: BroomConfig, plan: CleanupPlan, result: CleanR
   }
 }
 
+interface PerItemOps<T> {
+  dryRunMessage: (item: T) => string
+  run: (item: T) => Promise<void>
+  onSuccess: (item: T) => void
+  successMessage: (item: T) => string
+  onFailure: (item: T, message: string) => void
+  failureMessage: (item: T, message: string) => string
+}
+
+async function runPerItem<T>(items: T[], config: BroomConfig, ops: PerItemOps<T>) {
+  for (const item of items) {
+    if (config.dryRun) {
+      if (!config.json) logger.info(ops.dryRunMessage(item))
+      continue
+    }
+    try {
+      await ops.run(item)
+      ops.onSuccess(item)
+      if (!config.json) logger.success(ops.successMessage(item))
+    } catch (error) {
+      const message = errorMessage(error)
+      ops.onFailure(item, message)
+      process.exitCode = 1
+      if (!config.json) logger.error(ops.failureMessage(item, message))
+    }
+  }
+}
+
 async function deleteCandidates(
   candidates: CleanupPlan['safe'],
   config: BroomConfig,
   result: CleanResult,
   cwd?: string,
 ) {
-  for (const branch of candidates) {
-    if (config.dryRun) {
-      if (!config.json) logger.info(`[dry-run] Would delete: ${branch.name}`)
-    } else {
-      try {
-        await deleteBranch(branch.name, cwd)
-        result.deletedBranches.push(branch.name)
-        if (!config.json) logger.success(`Deleted: ${branch.name}`)
-      } catch (error) {
-        const message = errorMessage(error)
-        result.failedBranches.push({ name: branch.name, error: message })
-        process.exitCode = 1
-        if (!config.json) logger.error(`Failed to delete ${branch.name}: ${message}`)
-      }
-    }
-  }
+  await runPerItem(candidates, config, {
+    dryRunMessage: (branch) => `[dry-run] Would delete: ${branch.name}`,
+    run: (branch) => deleteBranch(branch.name, cwd),
+    onSuccess: (branch) => result.deletedBranches.push(branch.name),
+    successMessage: (branch) => `Deleted: ${branch.name}`,
+    onFailure: (branch, message) =>
+      result.failedBranches.push({ name: branch.name, error: message }),
+    failureMessage: (branch, message) => `Failed to delete ${branch.name}: ${message}`,
+  })
 }
 
 async function pruneRemotes(
@@ -93,22 +114,14 @@ async function pruneRemotes(
   result: CleanResult,
   cwd?: string,
 ) {
-  for (const remote of remotes) {
-    if (config.dryRun) {
-      if (!config.json) logger.info(`[dry-run] Would prune remote: ${remote}`)
-    } else {
-      try {
-        await pruneRemote(remote, cwd)
-        result.prunedRemotes.push(remote)
-        if (!config.json) logger.success(`Pruned remote: ${remote}`)
-      } catch (error) {
-        const message = errorMessage(error)
-        result.failedRemotes.push({ remote, error: message })
-        process.exitCode = 1
-        if (!config.json) logger.error(`Failed to prune remote ${remote}: ${message}`)
-      }
-    }
-  }
+  await runPerItem(remotes, config, {
+    dryRunMessage: (remote) => `[dry-run] Would prune remote: ${remote}`,
+    run: (remote) => pruneRemote(remote, cwd),
+    onSuccess: (remote) => result.prunedRemotes.push(remote),
+    successMessage: (remote) => `Pruned remote: ${remote}`,
+    onFailure: (remote, message) => result.failedRemotes.push({ remote, error: message }),
+    failureMessage: (remote, message) => `Failed to prune remote ${remote}: ${message}`,
+  })
 }
 
 export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<CleanResult> {
