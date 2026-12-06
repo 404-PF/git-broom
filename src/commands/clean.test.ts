@@ -3,9 +3,7 @@ import type { BroomConfig } from "../types/index.js";
 
 const gitMocks = vi.hoisted(() => ({
   getCurrentBranch: vi.fn(),
-  getLocalBranches: vi.fn(),
-  getMergedBranches: vi.fn(),
-  getStaleBranches: vi.fn(),
+  loadBranchState: vi.fn(),
   getWorktreeBranches: vi.fn(),
   getRemotes: vi.fn(),
   getGitDirSize: vi.fn(),
@@ -42,9 +40,11 @@ describe("cleanCommand remote prune failures", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     gitMocks.getCurrentBranch.mockResolvedValue("main");
-    gitMocks.getLocalBranches.mockResolvedValue([]);
-    gitMocks.getMergedBranches.mockResolvedValue([]);
-    gitMocks.getStaleBranches.mockResolvedValue([]);
+    gitMocks.loadBranchState.mockResolvedValue({
+      localBranches: [],
+      mergedNames: new Set(),
+      staleNames: new Set(),
+    });
     gitMocks.getWorktreeBranches.mockResolvedValue([]);
     gitMocks.getRemotes.mockResolvedValue(["origin", "backup"]);
     gitMocks.getGitDirSize.mockResolvedValue(1000);
