@@ -3,16 +3,7 @@ import type { BroomConfig, GitBranch } from '../types/index.js'
 
 const gitMocks = vi.hoisted(() => ({
   getCurrentBranch: vi.fn(),
-  getLocalBranches: vi.fn(),
-  getMergedBranches: vi.fn(),
-  getStaleBranches: vi.fn(),
-  loadBranchState: vi.fn(async (staleDays: number, cwd?: string) => ({
-    localBranches: await gitMocks.getLocalBranches(cwd),
-    mergedNames: new Set(await gitMocks.getMergedBranches(cwd)),
-    staleNames: new Set(
-      (await gitMocks.getStaleBranches(staleDays, cwd)).map((b: { name: string }) => b.name),
-    ),
-  })),
+  loadBranchState: vi.fn(),
   getWorktreeBranches: vi.fn(),
   getDanglingObjects: vi.fn(),
   getDanglingObjectsResult: vi.fn(async (cwd?: string) => {
@@ -92,9 +83,11 @@ describe('JSON command output', () => {
 
   it('emits JSON for status', async () => {
     gitMocks.getCurrentBranch.mockResolvedValue('main')
-    gitMocks.getLocalBranches.mockResolvedValue([makeBranch('main', 1, 'latest')])
-    gitMocks.getMergedBranches.mockResolvedValue(['main'])
-    gitMocks.getStaleBranches.mockResolvedValue([])
+    gitMocks.loadBranchState.mockResolvedValue({
+      localBranches: [makeBranch('main', 1, 'latest')],
+      mergedNames: new Set(['main']),
+      staleNames: new Set(),
+    })
     gitMocks.getDanglingObjects.mockResolvedValue([{ type: 'blob', hash: 'abc123' }])
     gitMocks.getRemotes.mockResolvedValue(['origin'])
     gitMocks.getGitDirSize.mockResolvedValue(1024)
@@ -115,9 +108,11 @@ describe('JSON command output', () => {
 
   it('still emits status JSON when dangling object check fails', async () => {
     gitMocks.getCurrentBranch.mockResolvedValue('main')
-    gitMocks.getLocalBranches.mockResolvedValue([makeBranch('main', 1, 'latest')])
-    gitMocks.getMergedBranches.mockResolvedValue([])
-    gitMocks.getStaleBranches.mockResolvedValue([])
+    gitMocks.loadBranchState.mockResolvedValue({
+      localBranches: [makeBranch('main', 1, 'latest')],
+      mergedNames: new Set(),
+      staleNames: new Set(),
+    })
     gitMocks.getDanglingObjects.mockRejectedValue(new Error('fsck failed'))
     gitMocks.getRemotes.mockResolvedValue([])
     gitMocks.getGitDirSize.mockResolvedValue(0)
@@ -138,9 +133,11 @@ describe('JSON command output', () => {
     const active = makeBranch('feature/active', 2, 'active work')
     const protectedBranch = makeBranch('main', 1, 'protected work')
 
-    gitMocks.getLocalBranches.mockResolvedValue([merged, stale, active, protectedBranch])
-    gitMocks.getMergedBranches.mockResolvedValue(['feature/merged'])
-    gitMocks.getStaleBranches.mockResolvedValue([stale])
+    gitMocks.loadBranchState.mockResolvedValue({
+      localBranches: [merged, stale, active, protectedBranch],
+      mergedNames: new Set(['feature/merged']),
+      staleNames: new Set(['feature/stale']),
+    })
     safetyMocks.isProtectedBranch.mockImplementation((name: string) => name === 'main')
 
     await branchesCommand(baseConfig, { stale: true })
@@ -171,9 +168,11 @@ describe('JSON command output', () => {
     const stale = makeBranch('feature/stale', 120, 'old work')
     const active = makeBranch('feature/active', 2, 'active work')
 
-    gitMocks.getLocalBranches.mockResolvedValue([merged, stale, active])
-    gitMocks.getMergedBranches.mockResolvedValue(['feature/merged'])
-    gitMocks.getStaleBranches.mockResolvedValue([stale])
+    gitMocks.loadBranchState.mockResolvedValue({
+      localBranches: [merged, stale, active],
+      mergedNames: new Set(['feature/merged']),
+      staleNames: new Set(['feature/stale']),
+    })
     safetyMocks.isProtectedBranch.mockReturnValue(false)
 
     await branchesCommand(baseConfig, { merged: true, stale: true })
@@ -212,9 +211,11 @@ describe('JSON command output', () => {
 
     gitMocks.getGitDirSize.mockResolvedValue(4096)
     gitMocks.getCurrentBranch.mockResolvedValue('main')
-    gitMocks.getLocalBranches.mockResolvedValue([merged, stale])
-    gitMocks.getMergedBranches.mockResolvedValue(['feature/merged'])
-    gitMocks.getStaleBranches.mockResolvedValue([stale])
+    gitMocks.loadBranchState.mockResolvedValue({
+      localBranches: [merged, stale],
+      mergedNames: new Set(['feature/merged']),
+      staleNames: new Set(['feature/stale']),
+    })
     gitMocks.getRemotes.mockResolvedValue(['origin'])
     safetyMocks.filterSafeToDelete.mockReturnValue({
       safe: [merged],
@@ -297,9 +298,11 @@ describe('JSON command output', () => {
 
     gitMocks.getGitDirSize.mockResolvedValue(4096)
     gitMocks.getCurrentBranch.mockResolvedValue('main')
-    gitMocks.getLocalBranches.mockResolvedValue([merged])
-    gitMocks.getMergedBranches.mockResolvedValue(['feature/merged'])
-    gitMocks.getStaleBranches.mockResolvedValue([])
+    gitMocks.loadBranchState.mockResolvedValue({
+      localBranches: [merged],
+      mergedNames: new Set(['feature/merged']),
+      staleNames: new Set(),
+    })
     gitMocks.getRemotes.mockResolvedValue(['origin'])
     safetyMocks.filterSafeToDelete.mockReturnValue({
       safe: [merged],
@@ -321,9 +324,11 @@ describe('JSON command output', () => {
   it('rejects interactive JSON clean mutations even when no branches are eligible for deletion', async () => {
     gitMocks.getGitDirSize.mockResolvedValue(4096)
     gitMocks.getCurrentBranch.mockResolvedValue('main')
-    gitMocks.getLocalBranches.mockResolvedValue([])
-    gitMocks.getMergedBranches.mockResolvedValue([])
-    gitMocks.getStaleBranches.mockResolvedValue([])
+    gitMocks.loadBranchState.mockResolvedValue({
+      localBranches: [],
+      mergedNames: new Set(),
+      staleNames: new Set(),
+    })
     gitMocks.getRemotes.mockResolvedValue(['origin'])
     safetyMocks.filterSafeToDelete.mockReturnValue({
       safe: [],
@@ -349,9 +354,11 @@ describe('JSON command output', () => {
 
     gitMocks.getGitDirSize.mockResolvedValue(4096)
     gitMocks.getCurrentBranch.mockResolvedValue('main')
-    gitMocks.getLocalBranches.mockResolvedValue([merged])
-    gitMocks.getMergedBranches.mockResolvedValue(['feature/merged'])
-    gitMocks.getStaleBranches.mockResolvedValue([])
+    gitMocks.loadBranchState.mockResolvedValue({
+      localBranches: [merged],
+      mergedNames: new Set(['feature/merged']),
+      staleNames: new Set(),
+    })
     gitMocks.getRemotes.mockResolvedValue([])
     gitMocks.deleteBranch.mockRejectedValue(new Error('branch is checked out'))
     safetyMocks.filterSafeToDelete.mockReturnValue({ safe: [merged], skipped: [] })

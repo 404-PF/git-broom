@@ -117,12 +117,6 @@ function staleCutoff(days: number): Date {
   return cutoff
 }
 
-export async function getStaleBranches(days: number, cwd?: string): Promise<GitBranch[]> {
-  const cutoff = staleCutoff(days)
-  const branches = await getLocalBranches(cwd)
-  return branches.filter((b) => b.lastCommitDate < cutoff)
-}
-
 export interface BranchState {
   localBranches: GitBranch[]
   mergedNames: Set<string>
@@ -131,8 +125,11 @@ export interface BranchState {
 
 export async function loadBranchState(staleDays: number, cwd?: string): Promise<BranchState> {
   const cutoff = staleCutoff(staleDays)
-  const localBranches = await getLocalBranches(cwd)
-  const mergedNames = new Set(await getMergedBranches(cwd))
+  const [localBranches, mergedBranches] = await Promise.all([
+    getLocalBranches(cwd),
+    getMergedBranches(cwd),
+  ])
+  const mergedNames = new Set(mergedBranches)
   const staleNames = new Set(
     localBranches.filter((b) => b.lastCommitDate < cutoff).map((b) => b.name),
   )
