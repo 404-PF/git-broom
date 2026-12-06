@@ -99,6 +99,24 @@ export async function getMergedBranches(cwd?: string): Promise<string[]> {
     .filter(Boolean)
 }
 
+// Branches with an upstream that has every local commit (no "ahead" and no "gone" tracking state).
+export async function getUpstreamSyncedBranches(cwd?: string): Promise<Set<string>> {
+  const output = await git(
+    ['for-each-ref', '--format=%(refname:short)%00%(upstream:short)%00%(upstream:track)', 'refs/heads/'],
+    cwd,
+  )
+  const synced = new Set<string>()
+  if (!output) return synced
+
+  for (const record of output.split('\n')) {
+    const [name = '', upstream = '', track = ''] = record.split('\0')
+    if (!name || !upstream) continue
+    if (track.includes('ahead') || track.includes('gone')) continue
+    synced.add(name)
+  }
+  return synced
+}
+
 export async function getWorktreeBranches(cwd?: string): Promise<string[]> {
   const output = await git(['worktree', 'list', '--porcelain'], cwd)
   if (!output) return []
@@ -214,6 +232,6 @@ export async function pruneRemote(remote: string, cwd?: string): Promise<void> {
 }
 
 export async function garbageCollect(aggressive = false, cwd?: string): Promise<void> {
-  const args = aggressive ? ['gc', '--prune=now', '--aggressive'] : ['gc', '--prune=now']
+  const args = aggressive ? ['gc', '--prune=now', '--aggressive'] : ['gc']
   await git(args, cwd)
 }

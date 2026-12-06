@@ -13,6 +13,7 @@ const gitMocks = vi.hoisted(() => ({
       (await gitMocks.getStaleBranches(staleDays, cwd)).map((b: { name: string }) => b.name),
     ),
   })),
+  getUpstreamSyncedBranches: vi.fn(),
   getWorktreeBranches: vi.fn(),
   getDanglingObjects: vi.fn(),
   getDanglingObjectsResult: vi.fn(async (cwd?: string) => {
@@ -80,6 +81,7 @@ describe('JSON command output', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    gitMocks.getUpstreamSyncedBranches.mockResolvedValue(new Set())
     logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     originalExitCode = process.exitCode
@@ -229,7 +231,7 @@ describe('JSON command output', () => {
       staleDays: 90,
       currentBranch: 'main',
       candidateBranches: [{ name: 'feature/merged', reason: 'merged' }],
-      skippedBranches: ['feature/stale (protected)'],
+      skippedBranches: ['feature/stale (protected)', 'feature/stale (unmerged)'],
       deletedBranches: [],
       failedBranches: [],
       remotes: ['origin'],
