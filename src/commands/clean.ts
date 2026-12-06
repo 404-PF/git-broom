@@ -148,7 +148,11 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
   if (config.json) {
     logger.json(result)
   } else {
-    logger.summary(result.deletedBranches.length, result.spaceReclaimed, result.failedBranches.length)
+    logger.summary(
+      result.deletedBranches.length,
+      result.spaceReclaimed,
+      result.failedBranches.length + result.failedRemotes.length,
+    )
   }
 
   return result
