@@ -3,9 +3,7 @@ import type { BroomConfig, BranchAuthor, RepoStatus } from '../types/index.js'
 import {
   getBranchAuthors,
   getCurrentBranch,
-  getLocalBranches,
-  getMergedBranches,
-  getStaleBranches,
+  loadBranchState,
   getDanglingObjectsResult,
   getRemotes,
   getGitDirSize,
@@ -31,9 +29,7 @@ export async function statusCommand(
   options: { showAuthors?: boolean } = {},
 ): Promise<RepoStatus> {
   const currentBranch = await getCurrentBranch(cwd)
-  const localBranches = await getLocalBranches(cwd)
-  const mergedBranches = await getMergedBranches(cwd)
-  const staleBranches = await getStaleBranches(config.staleDays, cwd)
+  const { localBranches, mergedNames, staleNames } = await loadBranchState(config.staleDays, cwd)
   const dangling = await getDanglingObjectsResult(cwd)
   const danglingObjects = dangling.error !== undefined ? null : dangling.objects.length
   const danglingError = dangling.error
@@ -44,8 +40,8 @@ export async function statusCommand(
   const report: RepoStatus = {
     currentBranch,
     totalBranches: localBranches.length,
-    mergedBranches: mergedBranches.length,
-    staleBranches: staleBranches.length,
+    mergedBranches: mergedNames.size,
+    staleBranches: staleNames.size,
     danglingObjects,
     gitDirSize,
     remotes,

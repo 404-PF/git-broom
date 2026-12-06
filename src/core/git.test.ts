@@ -6,7 +6,34 @@ vi.mock('execa', () => ({
 }))
 
 import { execa } from 'execa'
-import { getBranchAuthors, getDanglingObjects, getGitPath, getMergedBranches, getWorktreeBranches } from './git.js'
+import { getBranchAuthors, getDanglingObjects, getGitPath, getMergedBranches, getWorktreeBranches, loadBranchState } from './git.js'
+
+describe('loadBranchState', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('derives stale names from last commit date and merged names from git branch --merged', async () => {
+    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      if (args[0] === 'for-each-ref') {
+        return {
+          stdout: [
+            'refs/heads/main 2020-01-01 00:00:00 +0000 aaaaaaa old work',
+            'refs/heads/fresh 2099-01-01 00:00:00 +0000 bbbbbbb new work',
+          ].join('\n'),
+        }
+      }
+      return { stdout: '* main\n  old-merged' }
+    }) as any)
+
+    const state = await loadBranchState(90, '/repo')
+
+    expect([...state.staleNames]).toEqual(['main'])
+    expect([...state.mergedNames]).toEqual(['main', 'old-merged'])
+    expect(state.localBranches.map((b) => b.name)).toEqual(['main', 'fresh'])
+  })
+})
+
 
 describe('getMergedBranches', () => {
   beforeEach(() => {

@@ -9,12 +9,7 @@ import type {
   BranchReportEntry,
   GitBranch,
 } from '../types/index.js'
-import {
-  getBranchAuthors,
-  getLocalBranches,
-  getMergedBranches,
-  getStaleBranches,
-} from '../core/git.js'
+import { getBranchAuthors, loadBranchState } from '../core/git.js'
 import { isProtectedBranch } from '../core/safety.js'
 import { logger } from '../utils/logger.js'
 
@@ -262,11 +257,8 @@ export async function branchesCommand(
   cwd?: string,
 ): Promise<BranchesReport> {
   const showAuthors = Boolean(options.showAuthors || options.author)
-  const localBranches = await getLocalBranches(cwd)
-  const mergedNames = new Set(await getMergedBranches(cwd))
   const staleDays = options.staleDays ?? config.staleDays
-  const staleBranches = await getStaleBranches(staleDays, cwd)
-  const staleNames = new Set(staleBranches.map((b) => b.name))
+  const { localBranches, mergedNames, staleNames } = await loadBranchState(staleDays, cwd)
   const authors = showAuthors ? await getBranchAuthors(cwd) : new Map<string, BranchAuthor>()
 
   const classified = classifyBranches(localBranches, mergedNames, staleNames, config)
