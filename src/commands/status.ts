@@ -1,4 +1,5 @@
 import type { BroomConfig, BranchAuthor, RepoStatus } from '../types/index.js'
+
 import {
   getBranchAuthors,
   getCurrentBranch,
@@ -10,6 +11,19 @@ import {
   getGitDirSize,
 } from '../core/git.js'
 import { logger, formatBytes } from '../utils/logger.js'
+
+export function countBranchesByAuthor(
+  authors: Map<string, BranchAuthor>,
+): Array<BranchAuthor & { branches: number }> {
+  const counts = new Map<string, BranchAuthor & { branches: number }>()
+  for (const author of authors.values()) {
+    const key = `${author.name}<${author.email}>`
+    const entry = counts.get(key) ?? { ...author, branches: 0 }
+    entry.branches++
+    counts.set(key, entry)
+  }
+  return [...counts.values()].sort((a, b) => b.branches - a.branches)
+}
 
 export async function statusCommand(
   config: BroomConfig,
@@ -44,15 +58,7 @@ export async function statusCommand(
   if (danglingError !== undefined) report.danglingError = danglingError
 
   if (options.showAuthors) {
-    const authors = await getBranchAuthors(cwd)
-    const counts = new Map<string, BranchAuthor & { branches: number }>()
-    for (const author of authors.values()) {
-      const key = `${author.name}<${author.email}>`
-      const entry = counts.get(key) ?? { ...author, branches: 0 }
-      entry.branches++
-      counts.set(key, entry)
-    }
-    report.branchAuthors = [...counts.values()].sort((a, b) => b.branches - a.branches)
+    report.branchAuthors = countBranchesByAuthor(await getBranchAuthors(cwd))
   }
 
   if (config.json) {
