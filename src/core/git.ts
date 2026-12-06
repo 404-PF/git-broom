@@ -117,23 +117,23 @@ export async function getStaleBranches(days: number, cwd?: string): Promise<GitB
   return branches.filter((b) => b.lastCommitDate < cutoff)
 }
 
-export async function getDanglingObjects(cwd?: string): Promise<DanglingObject[]> {
-  try {
-    const output = await git(['fsck', '--unreachable', '--no-reflogs'], cwd)
-    if (!output) return []
-
-    const objects: DanglingObject[] = []
-    for (const line of output.split('\n')) {
-      const match = line.match(/^unreachable\s+(\w+)\s+(\w+)$/)
-      if (!match) continue
-      const type = match[1]!
-      if (!isDanglingObjectType(type)) continue
-      objects.push({ type, hash: match[2]! })
-    }
-    return objects
-  } catch {
-    return []
+function parseUnreachableObjects(output: string): DanglingObject[] {
+  const objects: DanglingObject[] = []
+  for (const line of output.split('\n')) {
+    const match = line.match(/^unreachable\s+(\w+)\s+(\w+)$/)
+    if (!match) continue
+    const type = match[1]!
+    if (!isDanglingObjectType(type)) continue
+    objects.push({ type, hash: match[2]! })
   }
+  return objects
+}
+
+// A non-zero fsck exit can mean corruption even when unreachable objects were printed,
+// so errors propagate rather than being treated as a successful partial scan.
+export async function getDanglingObjects(cwd?: string): Promise<DanglingObject[]> {
+  const output = await git(['fsck', '--unreachable', '--no-reflogs'], cwd)
+  return parseUnreachableObjects(output)
 }
 
 export async function getRemotes(cwd?: string): Promise<string[]> {
