@@ -37,8 +37,8 @@ describe('countBranchesByAuthor', () => {
   })
 
   it('does not merge authors whose names contain angle-bracket delimiters', () => {
-    const tricky: BranchAuthor = { name: 'Alice<x', email: 'y>@example.com' }
-    const other: BranchAuthor = { name: 'Alice', email: 'x>y@example.com' }
+    const tricky: BranchAuthor = { name: 'Alice<x', email: 'y@example.com' }
+    const other: BranchAuthor = { name: 'Alice', email: 'x<y@example.com' }
     const authors = new Map<string, BranchAuthor>([
       ['a', tricky],
       ['b', other],
