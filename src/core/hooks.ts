@@ -60,6 +60,15 @@ function matchesPattern(value: string, pattern: string): boolean {
   return patternIndex === pattern.length;
 }
 
+function compileTicketPattern(pattern: string): RegExp | null {
+  if (!isSafeTicketPattern(pattern)) return null;
+  try {
+    return new RegExp(pattern);
+  } catch {
+    return null;
+  }
+}
+
 function getBranchNamingReasons(
   branch: string,
   rules: BranchNamingConfig,
@@ -76,18 +85,11 @@ function getBranchNamingReasons(
   }
 
   if (rules.requireTicket) {
-    if (!isSafeTicketPattern(rules.ticketPattern)) {
+    const ticketRegex = compileTicketPattern(rules.ticketPattern);
+    if (!ticketRegex) {
       reasons.push("uses an invalid or unsafe ticket pattern in .gitbroomrc");
-    } else {
-      // Compile once per branch — ticketPattern is validated at config parse time
-      try {
-        const ticketRegex = new RegExp(rules.ticketPattern);
-        if (!ticketRegex.test(branch)) {
-          reasons.push(`missing a ticket number matching ${rules.ticketPattern}`);
-        }
-      } catch {
-        reasons.push("uses an invalid or unsafe ticket pattern in .gitbroomrc");
-      }
+    } else if (!ticketRegex.test(branch)) {
+      reasons.push(`missing a ticket number matching ${rules.ticketPattern}`);
     }
   }
 
