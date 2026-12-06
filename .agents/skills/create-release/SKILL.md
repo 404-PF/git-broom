@@ -51,38 +51,69 @@ Use the [update-changelog](../update-changelog/SKILL.md) skill to generate the c
 2. Write the entry to `CHANGELOG.md`
 3. Show the diff and get user confirmation before saving
 
-### 4. Create Git Tag
+### 4. Bump Version and Push the Release Commit
+
+The workflow tags the checked-out ref and publishes the version in `package.json`, so both must match the release tag before dispatch. Commit and push them from the branch you will release from:
 
 ```bash
-# Create annotated tag
-git tag -a "v$NEW_VERSION" -m "Release v$NEW_VERSION"
+RELEASE_REF=$(git branch --show-current)
+[ -n "$RELEASE_REF" ] || { echo "Release from a branch, not a detached HEAD" >&2; exit 1; }
+npm version "$NEW_VERSION" --no-git-tag-version &&
+git add package.json package-lock.json CHANGELOG.md &&
+git commit -m "chore(release): v$NEW_VERSION" &&
+git push origin "HEAD:refs/heads/$RELEASE_REF"
 ```
 
-### 5. Push Tag to Remote
+### 5. Run the Release Workflow
+
+Do not create tags or GitHub releases by hand. The `Release` workflow (`.github/workflows/release.yml`) creates and pushes the tag if it does not exist, creates a draft GitHub release with generated notes, and publishes the package once the release is made public. Dispatch it from the pushed release ref and wait for the draft run to finish. The run is titled `Release v$NEW_VERSION`, so it can be found by title:
 
 ```bash
-# Push tag to origin
-git push origin "v$NEW_VERSION"
+RELEASE_REF=$(git branch --show-current)
+gh workflow run release.yml --ref "$RELEASE_REF" -f tag="v$NEW_VERSION" || exit 1
+
+find_run() {
+  gh run list --workflow release.yml --event "$1" --limit 20 \
+    --json databaseId,displayTitle \
+    --jq ".[] | select(.displayTitle == \"Release v$NEW_VERSION\") | .databaseId" | head -n 1
+}
+
+RUN_ID=""
+for _ in $(seq 30); do
+  RUN_ID=$(find_run workflow_dispatch)
+  [ -n "$RUN_ID" ] && break
+  sleep 5
+done
+[ -n "$RUN_ID" ] || { echo "Dispatched Release v$NEW_VERSION run not found" >&2; exit 1; }
+gh run watch "$RUN_ID" --exit-status
 ```
 
-### 6. Create GitHub Release
+### 6. Publish the Draft Release
 
-Use the GitHub CLI to create the release:
+Review the draft's generated notes, then make the release public. The npm package is published only once the release is public:
 
 ```bash
-# Create release with changelog body
-gh release create "v$NEW_VERSION" \
-  --title "Release v$NEW_VERSION" \
-  --notes-file CHANGELOG.tmp
-
-# Clean up temporary file
-rm CHANGELOG.tmp
+gh release edit "v$NEW_VERSION" --draft=false
 ```
 
 ### 7. Verify Release
 
 ```bash
-# Confirm the release was created
+find_run() {
+  gh run list --workflow release.yml --event "$1" --limit 20 \
+    --json databaseId,displayTitle \
+    --jq ".[] | select(.displayTitle == \"Release v$NEW_VERSION\") | .databaseId" | head -n 1
+}
+
+# Wait for the publish run triggered by the release, then confirm the release is public
+RUN_ID=""
+for _ in $(seq 30); do
+  RUN_ID=$(find_run release)
+  [ -n "$RUN_ID" ] && break
+  sleep 5
+done
+[ -n "$RUN_ID" ] || { echo "Publish run for v$NEW_VERSION not found" >&2; exit 1; }
+gh run watch "$RUN_ID" --exit-status &&
 gh release view "v$NEW_VERSION"
 ```
 
@@ -91,7 +122,8 @@ gh release view "v$NEW_VERSION"
 After executing the skill:
 - [ ] Version was correctly determined from commit history
 - [ ] Changelog includes all relevant commits since last release
-- [ ] Git tag was created and pushed to remote
+- [ ] `Release` workflow run succeeded
+- [ ] Git tag exists on remote (created by the workflow)
 - [ ] GitHub release exists with proper title and notes
 - [ ] Release is marked as latest (unless specified otherwise)
 
@@ -120,6 +152,6 @@ The skill will:
 1. Analyze commits since last tag
 2. Determine next semantic version
 3. Generate changelog
-4. Create and push git tag
-5. Create GitHub release with notes
+4. Commit and push the version bump and changelog
+5. Dispatch the `Release` workflow, which creates the tag and a draft GitHub release with notes
 6. Provide confirmation with release URL
