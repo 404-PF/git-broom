@@ -12,6 +12,7 @@ import { getGitPath } from "./git.js";
 import { isProtectedBranch } from "./safety.js";
 
 export const HOOK_MARKER = "# git-broom managed hook";
+const BACKUP_SUFFIX = ".git-broom-backup";
 export const HOOK_NAMES = ["post-checkout", "pre-commit", "pre-push"] as const;
 export type HookName = (typeof HOOK_NAMES)[number];
 
@@ -116,8 +117,8 @@ function renderHookScript(hook: HookName): string {
   return [
     "#!/bin/sh",
     HOOK_MARKER,
-    'if [ -f "$0.git-broom-backup" ] && [ -x "$0.git-broom-backup" ]; then',
-    '  "$0.git-broom-backup" "$@"',
+    `if [ -f "$0${BACKUP_SUFFIX}" ] && [ -x "$0${BACKUP_SUFFIX}" ]; then`,
+    `  "$0${BACKUP_SUFFIX}" "$@"`,
     "  status=$?",
     '  if [ "$status" -ne 0 ]; then exit "$status"; fi',
     "fi",
@@ -133,6 +134,10 @@ function renderHookScript(hook: HookName): string {
     "fi",
     "",
   ].join("\n");
+}
+
+function hookPathFor(hooksDirectory: string, hook: HookName): string {
+  return join(hooksDirectory, hook);
 }
 
 function entryExists(path: string): boolean {
@@ -162,13 +167,13 @@ export async function installHooks(
 
   // Preflight every hook before touching the filesystem so a conflict cannot leave a partial install.
   for (const hook of HOOK_NAMES) {
-    const hookPath = join(hooksDirectory, hook);
+    const hookPath = hookPathFor(hooksDirectory, hook);
     if (!entryExists(hookPath)) {
       installed.push(hook);
     } else if (isManagedHook(hookPath)) {
       alreadyInstalled.push(hook);
     } else {
-      const backupPath = `${hookPath}.git-broom-backup`;
+      const backupPath = `${hookPath}${BACKUP_SUFFIX}`;
       if (entryExists(backupPath)) {
         conflicts.push(`${hookPath} (backup already exists at ${backupPath})`);
       }
@@ -188,9 +193,9 @@ export async function installHooks(
 
   mkdirSync(hooksDirectory, { recursive: true });
   for (const hook of installed) {
-    const hookPath = join(hooksDirectory, hook);
+    const hookPath = hookPathFor(hooksDirectory, hook);
     if (entryExists(hookPath)) {
-      renameSync(hookPath, `${hookPath}.git-broom-backup`);
+      renameSync(hookPath, `${hookPath}${BACKUP_SUFFIX}`);
     }
     writeFileSync(hookPath, renderHookScript(hook), {
       encoding: "utf8",
