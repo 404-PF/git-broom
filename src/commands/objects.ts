@@ -1,4 +1,9 @@
-import type { BroomConfig, ObjectsReport } from '../types/index.js'
+import {
+  DANGLING_OBJECT_TYPES,
+  type BroomConfig,
+  type DanglingObjectType,
+  type ObjectsReport,
+} from '../types/index.js'
 import { getDanglingObjectsResult, garbageCollect } from '../core/git.js'
 import { logger } from '../utils/logger.js'
 import { confirmAction, dryRunWarning, requireYesForJsonMutation } from '../core/safety.js'
@@ -30,7 +35,9 @@ export async function objectsCommand(
     pruneRequested: Boolean(options.prune),
     dryRun: config.dryRun,
     total: objects.length,
-    byType: { commit: 0, tree: 0, blob: 0, tag: 0 },
+    byType: Object.fromEntries(
+      DANGLING_OBJECT_TYPES.map((type) => [type, 0]),
+    ) as Record<DanglingObjectType, number>,
     objects,
     pruned: false,
   }
@@ -72,10 +79,7 @@ export async function objectsCommand(
 
   const rows = [
     ['TYPE', 'COUNT'],
-    ['commits', String(report.byType.commit)],
-    ['trees', String(report.byType.tree)],
-    ['blobs', String(report.byType.blob)],
-    ['tags', String(report.byType.tag)],
+    ...DANGLING_OBJECT_TYPES.map((type) => [`${type}s`, String(report.byType[type])]),
   ]
   logger.table(rows)
   console.log()
