@@ -1,4 +1,4 @@
-import type { BroomConfig, CleanResult } from '../types/index.js'
+import type { BroomConfig, CleanResult, GitBranch } from '../types/index.js'
 import {
   getCurrentBranch,
   loadBranchState,
@@ -19,6 +19,7 @@ import {
 import { logger, formatBytes } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
 
+type CleanupCandidate = { branch: GitBranch; reason: 'merged' | 'stale' }
 type CleanupPlan = Awaited<ReturnType<typeof buildCleanupPlan>>
 
 async function buildCleanupPlan(config: BroomConfig, cwd?: string) {
@@ -34,12 +35,23 @@ async function buildCleanupPlan(config: BroomConfig, cwd?: string) {
   // Stale branches are only deletable when no commit would be lost: fully pushed to upstream.
   const staleSynced = staleOnly.filter((b) => syncedNames.has(b.name))
   const staleUnmerged = staleOnly.filter((b) => !syncedNames.has(b.name))
-  const allCandidates = [...mergedBranches, ...staleSynced]
+  const allCandidates: CleanupCandidate[] = [
+    ...mergedBranches.map((branch) => ({ branch, reason: 'merged' as const })),
+    ...staleSynced.map((branch) => ({ branch, reason: 'stale' as const })),
+  ]
 
-  const { safe, skipped } = filterSafeToDelete(allCandidates, currentBranch, config, worktreeBranches)
+  const { safe, skipped } = filterSafeToDelete(
+    allCandidates.map((c) => c.branch),
+    currentBranch,
+    config,
+    worktreeBranches,
+  )
   skipped.push(...staleUnmerged.map((b) => `${b.name} (unmerged)`))
 
-  return { currentBranch, remotes, mergedNames, safe, skipped }
+  const safeSet = new Set(safe)
+  const safeCandidates = allCandidates.filter((c) => safeSet.has(c.branch))
+
+  return { currentBranch, remotes, safe: safeCandidates, skipped }
 }
 
 function printCleanupPlan(config: BroomConfig, plan: CleanupPlan, result: CleanResult) {
@@ -92,7 +104,7 @@ async function runPerItem<T>(items: T[], config: BroomConfig, ops: PerItemOps<T>
 }
 
 async function deleteCandidates(
-  candidates: CleanupPlan['safe'],
+  candidates: GitBranch[],
   config: BroomConfig,
   result: CleanResult,
   cwd?: string,
@@ -127,17 +139,14 @@ async function pruneRemotes(
 export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<CleanResult> {
   const beforeSize = await getGitDirSize(cwd)
   const plan = await buildCleanupPlan(config, cwd)
-  const { currentBranch, remotes, mergedNames, safe, skipped } = plan
+  const { currentBranch, remotes, safe, skipped } = plan
 
   const result: CleanResult = {
     dryRun: config.dryRun,
     aggressive: config.aggressive,
     staleDays: config.staleDays,
     currentBranch,
-    candidateBranches: safe.map((branch) => ({
-      name: branch.name,
-      reason: mergedNames.has(branch.name) ? 'merged' : 'stale',
-    })),
+    candidateBranches: safe.map(({ branch, reason }) => ({ name: branch.name, reason })),
     skippedBranches: skipped,
     deletedBranches: [],
     failedBranches: [],
@@ -175,7 +184,12 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
   }
 
   if (safe.length > 0) {
-    await deleteCandidates(safe, config, result, cwd)
+    await deleteCandidates(
+      safe.map((c) => c.branch),
+      config,
+      result,
+      cwd,
+    )
   }
 
   await pruneRemotes(remotes, config, result, cwd)
