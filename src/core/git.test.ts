@@ -6,7 +6,7 @@ vi.mock('execa', () => ({
 }))
 
 import { execa } from 'execa'
-import { getBranchAuthors, getDanglingObjects, getGitPath, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState } from './git.js'
+import { garbageCollect, getBranchAuthors, getDanglingObjects, getGitPath, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState } from './git.js'
 
 describe('getUpstreamSyncedBranches', () => {
   const forEachRef = [
@@ -195,5 +195,25 @@ describe('getDanglingObjects', () => {
     vi.mocked(execa).mockRejectedValue(error)
 
     await expect(getDanglingObjects('/repo')).rejects.toBe(error)
+  })
+})
+
+describe('garbageCollect', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(execa).mockResolvedValue({ stdout: '' } as any)
+  })
+
+  const lastGitArgs = () => vi.mocked(execa).mock.calls.at(-1)?.[1] as string[]
+
+  it('passes --prune=now when pruneNow is requested', async () => {
+    await garbageCollect(false, '/repo', { pruneNow: true })
+    expect(lastGitArgs()).toEqual(expect.arrayContaining(['gc', '--prune=now']))
+    expect(lastGitArgs()).not.toContain('--aggressive')
+  })
+
+  it('uses plain gc by default', async () => {
+    await garbageCollect(false, '/repo')
+    expect(lastGitArgs()).toEqual(['gc'])
   })
 })

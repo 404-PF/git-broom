@@ -15,7 +15,7 @@ async function pruneDanglingObjects(
   if (!confirmed) return false
 
   if (!config.json) logger.info('Running garbage collection...')
-  await garbageCollect(config.aggressive, cwd)
+  await garbageCollect(config.aggressive, cwd, { pruneNow: true })
   return true
 }
 
