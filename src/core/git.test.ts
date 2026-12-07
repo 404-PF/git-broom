@@ -214,6 +214,6 @@ describe('garbageCollect', () => {
 
   it('uses plain gc by default', async () => {
     await garbageCollect(false, '/repo')
-    expect(lastGitArgs()).not.toContain('--prune=now')
+    expect(lastGitArgs()).toEqual(['gc'])
   })
 })
