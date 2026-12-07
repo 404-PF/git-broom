@@ -98,7 +98,10 @@ export async function getBranchAuthors(cwd?: string): Promise<Map<string, Branch
 
 export async function getMergedBranches(cwd?: string): Promise<string[]> {
   // An unborn HEAD (no commits yet) makes `git branch --merged` fail, so there is nothing merged.
-  const head = await git(['rev-parse', '--verify', '--quiet', 'HEAD'], cwd).catch(() => '')
+  const head = await git(['rev-parse', '--verify', '--quiet', 'HEAD'], cwd).catch((error: { exitCode?: number }) => {
+    if (error.exitCode === 1) return ''
+    throw error
+  })
   if (!head) return []
   const output = await git(['branch', '--merged'], cwd)
   if (!output) return []
