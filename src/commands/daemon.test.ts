@@ -93,6 +93,7 @@ describe('daemonCommand', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     logSpy.mockRestore()
     errorSpy.mockRestore()
     process.exitCode = originalExitCode

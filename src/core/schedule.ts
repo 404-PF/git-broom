@@ -16,17 +16,17 @@ const MAX_TIMER_DELAY_MS = 2_147_483_647
 // Delays above MAX_TIMER_DELAY_MS overflow to 1ms in Node, so long intervals are chunked.
 export function startRepeatingTimer(intervalMs: number, onTick: () => void): () => void {
   let handle: ReturnType<typeof setTimeout> | undefined
-  let remainingMs = intervalMs
+  // Absolute deadline so suspended or blocked event loops don't stretch the interval.
+  let deadline = Date.now() + intervalMs
 
   const arm = () => {
-    const delayMs = Math.min(remainingMs, MAX_TIMER_DELAY_MS)
+    const delayMs = Math.min(Math.max(deadline - Date.now(), 0), MAX_TIMER_DELAY_MS)
     handle = setTimeout(() => {
-      remainingMs -= delayMs
-      if (remainingMs > 0) {
+      if (Date.now() < deadline) {
         arm()
         return
       }
-      remainingMs = intervalMs
+      deadline = Date.now() + intervalMs
       arm()
       onTick()
     }, delayMs)
