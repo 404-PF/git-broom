@@ -78,7 +78,6 @@ function createDeferred<T>() {
 describe('daemonCommand', () => {
   let logSpy: ReturnType<typeof vi.spyOn>
   let errorSpy: ReturnType<typeof vi.spyOn>
-  let intervalHandle: ReturnType<typeof setInterval> | undefined
   let originalExitCode: string | number | null | undefined
 
   beforeEach(() => {
@@ -94,10 +93,6 @@ describe('daemonCommand', () => {
   })
 
   afterEach(() => {
-    if (intervalHandle !== undefined) {
-      clearInterval(intervalHandle)
-      intervalHandle = undefined
-    }
     logSpy.mockRestore()
     errorSpy.mockRestore()
     process.exitCode = originalExitCode
@@ -180,52 +175,45 @@ describe('daemonCommand', () => {
   it('clears the daemon interval and exits cleanly on SIGTERM', async () => {
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
 
-    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval')
-    const clearIntervalSpy = vi.spyOn(globalThis, 'clearInterval')
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout')
     const onceSpy = vi.spyOn(process, 'once')
     const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never)
 
     await daemonCommand(baseConfig, {}, 'C:\\repo')
 
-    intervalHandle = setIntervalSpy.mock.results[0]?.value
+    const timerHandle = setTimeoutSpy.mock.results[0]?.value
     const sigtermHandler = onceSpy.mock.calls.find(([event]) => event === 'SIGTERM')?.[1]
 
-    expect(intervalHandle).toBeDefined()
+    expect(timerHandle).toBeDefined()
     expect(sigtermHandler).toBeTypeOf('function')
 
     ;(sigtermHandler as (signal: NodeJS.Signals) => void)('SIGTERM')
 
-    expect(clearIntervalSpy).toHaveBeenCalledWith(intervalHandle)
+    expect(clearTimeoutSpy).toHaveBeenCalledWith(timerHandle)
     expect(logSpy).toHaveBeenCalledWith(expect.anything(), 'Received SIGTERM; shutting down daemon.')
     expect(exitSpy).toHaveBeenCalledWith(0)
 
-    setIntervalSpy.mockRestore()
-    clearIntervalSpy.mockRestore()
+    setTimeoutSpy.mockRestore()
+    clearTimeoutSpy.mockRestore()
     onceSpy.mockRestore()
     exitSpy.mockRestore()
   })
 
   it('skips a scheduled tick while the previous cleanup is still running', async () => {
+    vi.useFakeTimers()
     const scheduledRun = createDeferred<CleanResult>()
     cleanMocks.cleanCommand.mockResolvedValueOnce(makeResult()).mockReturnValueOnce(scheduledRun.promise)
 
-    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval')
-    const clearIntervalSpy = vi.spyOn(globalThis, 'clearInterval')
     const onceSpy = vi.spyOn(process, 'once')
     const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never)
 
     await daemonCommand(baseConfig, {}, 'C:\\repo')
 
-    intervalHandle = setIntervalSpy.mock.results[0]?.value
-    const intervalCallback = setIntervalSpy.mock.calls[0]?.[0]
-    expect(intervalCallback).toBeTypeOf('function')
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
+    expect(cleanMocks.cleanCommand).toHaveBeenCalledTimes(2)
 
-    ;(intervalCallback as () => void)()
-    await vi.waitFor(() => {
-      expect(cleanMocks.cleanCommand).toHaveBeenCalledTimes(2)
-    })
-
-    ;(intervalCallback as () => void)()
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
     expect(cleanMocks.cleanCommand).toHaveBeenCalledTimes(2)
     expect(logSpy).toHaveBeenCalledWith(
       expect.anything(),
@@ -233,56 +221,67 @@ describe('daemonCommand', () => {
     )
 
     scheduledRun.resolve(makeResult())
-    await vi.waitFor(() => {
-      expect(logSpy).toHaveBeenCalledWith(expect.anything(), 'Running scheduled cleanup (daily, dry-run)')
-    })
+    await vi.advanceTimersByTimeAsync(0)
 
     const sigtermHandler = onceSpy.mock.calls.find(([event]) => event === 'SIGTERM')?.[1]
     expect(sigtermHandler).toBeTypeOf('function')
     ;(sigtermHandler as (signal: NodeJS.Signals) => void)('SIGTERM')
 
-    expect(clearIntervalSpy).toHaveBeenCalled()
     expect(exitSpy).toHaveBeenCalledWith(0)
 
-    setIntervalSpy.mockRestore()
-    clearIntervalSpy.mockRestore()
     onceSpy.mockRestore()
     exitSpy.mockRestore()
+    vi.useRealTimers()
+  })
+
+  it('does not run a monthly cycle early when the interval exceeds the max timer delay', async () => {
+    vi.useFakeTimers()
+    cleanMocks.cleanCommand.mockResolvedValue(makeResult())
+
+    const onceSpy = vi.spyOn(process, 'once')
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never)
+
+    await daemonCommand({ ...baseConfig, schedule: { interval: 'monthly' } }, {}, 'C:\\repo')
+    expect(cleanMocks.cleanCommand).toHaveBeenCalledTimes(1)
+
+    const dayMs = 24 * 60 * 60 * 1000
+    await vi.advanceTimersByTimeAsync(29 * dayMs)
+    expect(cleanMocks.cleanCommand).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(dayMs)
+    expect(cleanMocks.cleanCommand).toHaveBeenCalledTimes(2)
+
+    const sigtermHandler = onceSpy.mock.calls.find(([event]) => event === 'SIGTERM')?.[1]
+    ;(sigtermHandler as (signal: NodeJS.Signals) => void)('SIGTERM')
+
+    onceSpy.mockRestore()
+    exitSpy.mockRestore()
+    vi.useRealTimers()
   })
 
   it('logs and keeps the daemon active when the initial cycle fails', async () => {
+    vi.useFakeTimers()
     cleanMocks.cleanCommand.mockRejectedValueOnce(new Error('initial failure')).mockResolvedValueOnce(makeResult())
 
-    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval')
-    const clearIntervalSpy = vi.spyOn(globalThis, 'clearInterval')
     const onceSpy = vi.spyOn(process, 'once')
     const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never)
 
     await daemonCommand(baseConfig, {}, 'C:\\repo')
-    intervalHandle = setIntervalSpy.mock.results[0]?.value
-    await vi.waitFor(() => {
-      expect(errorSpy).toHaveBeenCalledWith(expect.anything(), 'Scheduled cleanup failed: initial failure')
-    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(errorSpy).toHaveBeenCalledWith(expect.anything(), 'Scheduled cleanup failed: initial failure')
 
-    const intervalCallback = setIntervalSpy.mock.calls[0]?.[0]
-    expect(intervalCallback).toBeTypeOf('function')
-
-    ;(intervalCallback as () => void)()
-    await vi.waitFor(() => {
-      expect(cleanMocks.cleanCommand).toHaveBeenCalledTimes(2)
-    })
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
+    expect(cleanMocks.cleanCommand).toHaveBeenCalledTimes(2)
 
     const sigtermHandler = onceSpy.mock.calls.find(([event]) => event === 'SIGTERM')?.[1]
     expect(sigtermHandler).toBeTypeOf('function')
     ;(sigtermHandler as (signal: NodeJS.Signals) => void)('SIGTERM')
 
-    expect(clearIntervalSpy).toHaveBeenCalled()
     expect(exitSpy).toHaveBeenCalledWith(0)
 
-    setIntervalSpy.mockRestore()
-    clearIntervalSpy.mockRestore()
     onceSpy.mockRestore()
     exitSpy.mockRestore()
+    vi.useRealTimers()
   })
 
   it('fails safely when no schedule is configured', async () => {

@@ -4,7 +4,7 @@ import type { BroomConfig, CleanResult } from '../types/index.js'
 import { logger } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
 import { cleanCommand } from './clean.js'
-import { intervalToMs } from '../core/schedule.js'
+import { intervalToMs, startRepeatingTimer } from '../core/schedule.js'
 
 export interface DaemonOptions {
   runOnce?: boolean
@@ -97,12 +97,12 @@ export async function daemonCommand(
     logger.info(`Daemon mode active; next cleanup runs every ${config.schedule.interval}.`)
   }
 
-  const intervalHandle = setInterval(() => {
+  const stopTimer = startRepeatingTimer(intervalMs, () => {
     void runCycle().catch(reportCycleError)
-  }, intervalMs)
+  })
 
   const shutdown = (signal: NodeJS.Signals) => {
-    clearInterval(intervalHandle)
+    stopTimer()
     if (!config.json) {
       logger.info(`Received ${signal}; shutting down daemon.`)
     }
