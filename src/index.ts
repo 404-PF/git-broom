@@ -81,11 +81,7 @@ export function createProgram(): Command {
     .option('--show-authors', 'Show how many branches each author last committed to')
     .action(async (opts, cmd) => {
       const { config, repo } = await loadCommandContext(cmd)
-      if (opts.showAuthors) {
-        await statusCommand(config, repo, { showAuthors: true })
-      } else {
-        await statusCommand(config, repo)
-      }
+      await statusCommand(config, repo, { showAuthors: opts.showAuthors })
     })
 
   program
@@ -112,15 +108,14 @@ export function createProgram(): Command {
     .option('--show-authors', 'Show the author of the latest commit on each branch')
     .option('--author <name|email>', 'Show only branches whose latest commit author matches (case-insensitive)')
     .action(async (opts, cmd) => {
-      const { config, repo } = await loadCommandContext(cmd, {
-        staleDays: parseStaleDays(opts.staleDays),
-      })
+      const staleDays = parseStaleDays(opts.staleDays)
+      const { config, repo } = await loadCommandContext(cmd, { staleDays })
       await branchesCommand(
         config,
         {
           merged: opts.merged,
           stale: opts.stale,
-          staleDays: parseStaleDays(opts.staleDays),
+          staleDays,
           histogram: opts.histogram,
           showAuthors: opts.showAuthors,
           author: opts.author,
