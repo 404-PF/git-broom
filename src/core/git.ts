@@ -269,7 +269,13 @@ export async function pruneRemote(remote: string, cwd?: string): Promise<void> {
   await git(['remote', 'prune', remote], cwd)
 }
 
-export async function garbageCollect(aggressive = false, cwd?: string): Promise<void> {
-  const args = aggressive ? ['gc', '--prune=now', '--aggressive'] : ['gc']
+export async function garbageCollect(
+  aggressive = false,
+  cwd?: string,
+  options: { pruneNow?: boolean } = {},
+): Promise<void> {
+  const args = ['gc']
+  if (aggressive || options.pruneNow) args.push('--prune=now')
+  if (aggressive) args.push('--aggressive')
   await git(args, cwd)
 }
