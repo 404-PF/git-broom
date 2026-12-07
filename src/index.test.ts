@@ -50,6 +50,7 @@ describe('CLI JSON wiring', () => {
     expect(commandMocks.statusCommand).toHaveBeenCalledWith(
       expect.objectContaining({ json: true }),
       repo,
+      { showAuthors: undefined },
     )
   })
 
@@ -64,6 +65,7 @@ describe('CLI JSON wiring', () => {
     expect(commandMocks.statusCommand).toHaveBeenCalledWith(
       expect.objectContaining({ json: true }),
       repo,
+      { showAuthors: undefined },
     )
   })
 
@@ -78,6 +80,7 @@ describe('CLI JSON wiring', () => {
     expect(commandMocks.statusCommand).toHaveBeenCalledWith(
       expect.objectContaining({ json: false }),
       repo,
+      { showAuthors: undefined },
     )
   })
 
@@ -92,6 +95,7 @@ describe('CLI JSON wiring', () => {
     expect(commandMocks.statusCommand).toHaveBeenCalledWith(
       expect.objectContaining({ dryRun: false, verbose: true }),
       repo,
+      { showAuthors: undefined },
     )
   })
 
@@ -106,6 +110,7 @@ describe('CLI JSON wiring', () => {
     expect(commandMocks.statusCommand).toHaveBeenCalledWith(
       expect.objectContaining({ dryRun: true }),
       repo,
+      { showAuthors: undefined },
     )
   })
 
