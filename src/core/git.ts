@@ -71,18 +71,23 @@ export async function getRemoteBranches(cwd?: string): Promise<GitBranch[]> {
   return parseBranchRefs('refs/remotes/', cwd)
 }
 
-export async function getBranchAuthors(cwd?: string): Promise<Map<string, BranchAuthor>> {
-  const output = await git(
-    ['for-each-ref', '--format=%(refname)%00%(authorname)%00%(authoremail)%00', 'refs/heads/'],
-    cwd,
-  )
-  const authors = new Map<string, BranchAuthor>()
-  if (!output) return authors
+// Each record's first field is the ref with `namespace` stripped; remaining fields follow the format order.
+async function readForEachRefRecords(format: string, namespace: string, cwd?: string): Promise<string[][]> {
+  const output = await git(['for-each-ref', `--format=${format}`, namespace], cwd)
+  if (!output) return []
 
-  for (const record of output.split('\n')) {
-    const [ref, authorName = '', authorEmail = ''] = record.split('\0')
-    if (!ref) continue
-    const name = stripRefPrefix(ref, 'refs/heads/')
+  return output
+    .split('\n')
+    .map((line) => line.split('\0'))
+    .filter((fields) => fields[0])
+    .map((fields) => [stripRefPrefix(fields[0]!, namespace), ...fields.slice(1)])
+}
+
+export async function getBranchAuthors(cwd?: string): Promise<Map<string, BranchAuthor>> {
+  const records = await readForEachRefRecords('%(refname)%00%(authorname)%00%(authoremail)%00', 'refs/heads/', cwd)
+  const authors = new Map<string, BranchAuthor>()
+
+  for (const [name = '', authorName = '', authorEmail = ''] of records) {
     authors.set(name, {
       name: authorName,
       email: authorEmail.replace(/^<|>$/g, ''),
@@ -129,21 +134,15 @@ async function isAncestor(ancestor: string, descendant: string, cwd?: string): P
 // Branches whose local tip is reachable from the live tip of their upstream on the remote.
 // Local upstreams (remote '.') are not pushed and are excluded.
 export async function getUpstreamSyncedBranches(cwd?: string): Promise<Set<string>> {
-  const output = await git(
-    [
-      'for-each-ref',
-      '--format=%(refname)%00%(objectname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream:track)',
-      'refs/heads/',
-    ],
+  const records = await readForEachRefRecords(
+    '%(refname)%00%(objectname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream:track)',
+    'refs/heads/',
     cwd,
   )
   const synced = new Set<string>()
-  if (!output) return synced
 
   const candidates: { name: string; sha: string; remote: string; remoteRef: string }[] = []
-  for (const record of output.split('\n')) {
-    const [ref = '', sha = '', remote = '', remoteRef = '', track = ''] = record.split('\0')
-    const name = stripRefPrefix(ref, 'refs/heads/')
+  for (const [name = '', sha = '', remote = '', remoteRef = '', track = ''] of records) {
     if (!name || !sha || !remote || remote === '.' || !remoteRef) continue
     if (track.includes('ahead') || track.includes('gone')) continue
     candidates.push({ name, sha, remote, remoteRef })
