@@ -63,6 +63,19 @@ describe('loadBranchState', () => {
     expect([...state.mergedNames]).toEqual(['main', 'old-merged'])
     expect(state.localBranches.map((b) => b.name)).toEqual(['main', 'fresh'])
   })
+
+  it('resolves in a repo with no commits', async () => {
+    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      if (args[0] === 'for-each-ref') return { stdout: '' }
+      if (args[0] === 'rev-parse') throw Object.assign(new Error('fatal: Needed a single revision'), { exitCode: 1 })
+      throw new Error('fatal: malformed object name HEAD')
+    }) as any)
+
+    const state = await loadBranchState(90, '/repo')
+
+    expect(state.localBranches).toEqual([])
+    expect([...state.mergedNames]).toEqual([])
+  })
 })
 
 
@@ -75,6 +88,26 @@ describe('getMergedBranches', () => {
     vi.mocked(execa).mockResolvedValue({ stdout: '* main\n+ feature/in-worktree\n  feature/merged' } as any)
 
     expect(await getMergedBranches('/repo')).toEqual(['main', 'feature/in-worktree', 'feature/merged'])
+  })
+
+  it('returns [] and skips branch --merged when HEAD is unborn (empty repo)', async () => {
+    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      if (args[0] === 'rev-parse') throw Object.assign(new Error('fatal: Needed a single revision'), { exitCode: 1 })
+      if (args[0] === 'branch') throw new Error('fatal: malformed object name HEAD')
+      return { stdout: '' }
+    }) as any)
+
+    expect(await getMergedBranches('/repo')).toEqual([])
+  })
+
+  it('rethrows rev-parse failures other than an unborn HEAD', async () => {
+    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      if (args[0] === 'rev-parse') throw Object.assign(new Error('fatal: not a git repository'), { exitCode: 128 })
+      return { stdout: '' }
+    }) as any)
+
+    await expect(getMergedBranches('/not-a-repo')).rejects.toThrow('not a git repository')
+    expect(vi.mocked(execa).mock.calls.some((c) => (c[1] as string[])[0] === 'branch')).toBe(false)
   })
 })
 
