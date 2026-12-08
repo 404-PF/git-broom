@@ -3,6 +3,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BroomConfig, CleanResult } from '../types/index.js'
+import { logger } from '../utils/logger.js'
 
 const cleanMocks = vi.hoisted(() => ({
   cleanCommand: vi.fn(),
@@ -147,6 +148,23 @@ describe('daemonCommand', () => {
     expect(contents).toContain('deleted=1')
     expect(contents).toContain('prunedRemotes=1')
     expect(contents).toContain('garbageCollectionRun=true')
+  })
+
+  it('refuses schedule log files outside the repository', async () => {
+    cleanMocks.cleanCommand.mockResolvedValue(makeResult())
+    const cwd = makeTempDir()
+    const warnSpy = vi.spyOn(logger, 'warn')
+
+    for (const logFile of ['../escaped.log', join(tmpdir(), 'absolute.log')]) {
+      await daemonCommand(
+        { ...baseConfig, schedule: { interval: 'daily', logFile } },
+        { runOnce: true },
+        cwd,
+      )
+    }
+
+    expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('must be a path inside the repository'))
   })
 
   it('continues when schedule log writing fails', async () => {

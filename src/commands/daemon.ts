@@ -1,5 +1,5 @@
 import { appendFileSync, mkdirSync } from 'fs'
-import { dirname, resolve } from 'path'
+import { dirname, isAbsolute, relative, resolve } from 'path'
 import type { BroomConfig, CleanResult } from '../types/index.js'
 import { logger } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
@@ -23,7 +23,12 @@ function formatLogLine(result: CleanResult): string {
 }
 
 function writeScheduleLog(logFile: string, result: CleanResult, cwd?: string) {
-  const resolvedPath = cwd ? resolve(cwd, logFile) : resolve(logFile)
+  const root = resolve(cwd ?? process.cwd())
+  const resolvedPath = resolve(root, logFile)
+  const rel = relative(root, resolvedPath)
+  if (isAbsolute(logFile) || rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
+    throw new Error('schedule.logFile must be a path inside the repository')
+  }
   mkdirSync(dirname(resolvedPath), { recursive: true })
   appendFileSync(resolvedPath, formatLogLine(result), 'utf8')
 }
