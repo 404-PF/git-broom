@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -165,6 +165,40 @@ describe('daemonCommand', () => {
 
     expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('must be a path inside the repository'))
+    warnSpy.mockRestore()
+  })
+
+  it('refuses schedule log files reached through a symlink that leaves the repository', async () => {
+    cleanMocks.cleanCommand.mockResolvedValue(makeResult())
+    const cwd = makeTempDir()
+    const outside = makeTempDir()
+    symlinkSync(outside, join(cwd, 'linked'), 'dir')
+    const warnSpy = vi.spyOn(logger, 'warn')
+
+    await daemonCommand(
+      { ...baseConfig, schedule: { interval: 'daily', logFile: 'linked/activity.log' } },
+      { runOnce: true },
+      cwd,
+    )
+
+    expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
+    expect(existsSync(join(outside, 'activity.log'))).toBe(false)
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('must be a path inside the repository'))
+    warnSpy.mockRestore()
+  })
+
+  it('allows schedule log file names that start with two dots', async () => {
+    cleanMocks.cleanCommand.mockResolvedValue(makeResult())
+    const cwd = makeTempDir()
+    mkdirSync(join(cwd, 'logs'))
+
+    await daemonCommand(
+      { ...baseConfig, schedule: { interval: 'daily', logFile: '..logs/run.log' } },
+      { runOnce: true },
+      cwd,
+    )
+
+    expect(existsSync(join(cwd, '..logs', 'run.log'))).toBe(true)
   })
 
   it('continues when schedule log writing fails', async () => {
