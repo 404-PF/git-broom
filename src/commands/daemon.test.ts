@@ -168,7 +168,7 @@ describe('daemonCommand', () => {
     warnSpy.mockRestore()
   })
 
-  it('refuses schedule log files reached through a symlink that leaves the repository', async () => {
+  it.skipIf(process.platform === 'win32')('refuses schedule log files reached through a symlink that leaves the repository', async () => {
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
     const cwd = makeTempDir()
     const outside = makeTempDir()
