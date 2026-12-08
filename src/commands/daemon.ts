@@ -1,5 +1,5 @@
-import { appendFileSync, mkdirSync } from 'fs'
-import { dirname, resolve } from 'path'
+import { appendFileSync, lstatSync, mkdirSync, realpathSync } from 'fs'
+import { basename, dirname, isAbsolute, relative, resolve, sep } from 'path'
 import type { BroomConfig, CleanResult } from '../types/index.js'
 import { logger } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
@@ -22,8 +22,40 @@ function formatLogLine(result: CleanResult): string {
   ].join(' ') + '\n'
 }
 
+function isInside(root: string, target: string): boolean {
+  const rel = relative(root, target)
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !rel.startsWith('../') && !isAbsolute(rel)
+}
+
+function exists(path: string): boolean {
+  try {
+    lstatSync(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Canonicalizes a path whose trailing components may not exist yet, so symlinks in existing ancestors are followed.
+function realpathOfExistingPrefix(path: string): string {
+  let current = path
+  const missing: string[] = []
+  while (!exists(current) && dirname(current) !== current) {
+    missing.unshift(basename(current))
+    current = dirname(current)
+  }
+  return resolve(realpathSync(current), ...missing)
+}
+
 function writeScheduleLog(logFile: string, result: CleanResult, cwd?: string) {
-  const resolvedPath = cwd ? resolve(cwd, logFile) : resolve(logFile)
+  const root = resolve(cwd ?? process.cwd())
+  const resolvedPath = resolve(root, logFile)
+  if (isAbsolute(logFile) || !isInside(root, resolvedPath)) {
+    throw new Error('schedule.logFile must be a path inside the repository')
+  }
+  if (!isInside(realpathOfExistingPrefix(root), realpathOfExistingPrefix(resolvedPath))) {
+    throw new Error('schedule.logFile must be a path inside the repository')
+  }
   mkdirSync(dirname(resolvedPath), { recursive: true })
   appendFileSync(resolvedPath, formatLogLine(result), 'utf8')
 }
