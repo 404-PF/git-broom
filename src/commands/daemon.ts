@@ -47,14 +47,18 @@ function realpathOfExistingPrefix(path: string): string {
   return resolve(realpathSync(current), ...missing)
 }
 
+const LOG_FILE_OUTSIDE_REPO_ERROR = 'schedule.logFile must be a path inside the repository'
+
 function writeScheduleLog(logFile: string, result: CleanResult, cwd?: string) {
   const root = resolve(cwd ?? process.cwd())
   const resolvedPath = resolve(root, logFile)
-  if (isAbsolute(logFile) || !isInside(root, resolvedPath)) {
-    throw new Error('schedule.logFile must be a path inside the repository')
-  }
-  if (!isInside(realpathOfExistingPrefix(root), realpathOfExistingPrefix(resolvedPath))) {
-    throw new Error('schedule.logFile must be a path inside the repository')
+  // Lexical checks short-circuit so realpath is only consulted for paths that pass them.
+  if (
+    isAbsolute(logFile) ||
+    !isInside(root, resolvedPath) ||
+    !isInside(realpathOfExistingPrefix(root), realpathOfExistingPrefix(resolvedPath))
+  ) {
+    throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
   }
   mkdirSync(dirname(resolvedPath), { recursive: true })
   appendFileSync(resolvedPath, formatLogLine(result), 'utf8')
