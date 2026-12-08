@@ -10,6 +10,7 @@ import type { BranchNamingConfig, BroomConfig } from "../types/index.js";
 import { DEFAULT_BRANCH_NAMING, isSafeTicketPattern } from "./config.js";
 import { getGitPath } from "./git.js";
 import { isProtectedBranch } from "./safety.js";
+import { pathEntryExists } from "../utils/fs.js";
 
 export const HOOK_MARKER = "# git-broom managed hook";
 const BACKUP_SUFFIX = ".git-broom-backup";
@@ -140,15 +141,6 @@ function hookPathFor(hooksDirectory: string, hook: HookName): string {
   return join(hooksDirectory, hook);
 }
 
-function entryExists(path: string): boolean {
-  try {
-    lstatSync(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 // Uses lstat so dangling symlinks count as existing entries and are backed up, not followed.
 function isManagedHook(hookPath: string): boolean {
   const stats = lstatSync(hookPath);
@@ -168,13 +160,13 @@ export async function installHooks(
   // Preflight every hook before touching the filesystem so a conflict cannot leave a partial install.
   for (const hook of HOOK_NAMES) {
     const hookPath = hookPathFor(hooksDirectory, hook);
-    if (!entryExists(hookPath)) {
+    if (!pathEntryExists(hookPath)) {
       installed.push(hook);
     } else if (isManagedHook(hookPath)) {
       alreadyInstalled.push(hook);
     } else {
       const backupPath = `${hookPath}${BACKUP_SUFFIX}`;
-      if (entryExists(backupPath)) {
+      if (pathEntryExists(backupPath)) {
         conflicts.push(`${hookPath} (backup already exists at ${backupPath})`);
       }
       installed.push(hook);
@@ -194,7 +186,7 @@ export async function installHooks(
   mkdirSync(hooksDirectory, { recursive: true });
   for (const hook of installed) {
     const hookPath = hookPathFor(hooksDirectory, hook);
-    if (entryExists(hookPath)) {
+    if (pathEntryExists(hookPath)) {
       renameSync(hookPath, `${hookPath}${BACKUP_SUFFIX}`);
     }
     writeFileSync(hookPath, renderHookScript(hook), {

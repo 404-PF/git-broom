@@ -1,8 +1,9 @@
-import { appendFileSync, lstatSync, mkdirSync, realpathSync } from 'fs'
+import { appendFileSync, mkdirSync, realpathSync } from 'fs'
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'path'
 import type { BroomConfig, CleanResult } from '../types/index.js'
 import { logger } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
+import { pathEntryExists } from '../utils/fs.js'
 import { cleanCommand } from './clean.js'
 import { intervalToMs, startRepeatingTimer } from '../core/schedule.js'
 
@@ -27,20 +28,11 @@ function isInside(root: string, target: string): boolean {
   return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !rel.startsWith('../') && !isAbsolute(rel)
 }
 
-function exists(path: string): boolean {
-  try {
-    lstatSync(path)
-    return true
-  } catch {
-    return false
-  }
-}
-
 // Canonicalizes a path whose trailing components may not exist yet, so symlinks in existing ancestors are followed.
 function realpathOfExistingPrefix(path: string): string {
   let current = path
   const missing: string[] = []
-  while (!exists(current) && dirname(current) !== current) {
+  while (!pathEntryExists(current) && dirname(current) !== current) {
     missing.unshift(basename(current))
     current = dirname(current)
   }
