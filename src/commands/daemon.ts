@@ -39,6 +39,8 @@ export async function daemonCommand(
     return
   }
 
+  const schedule = config.schedule
+
   if (!config.dryRun && !config.skipConfirmation) {
     logger.error('Live daemon runs require --yes so scheduled cleanups never block on confirmation.')
     process.exitCode = 1
@@ -60,19 +62,19 @@ export async function daemonCommand(
     try {
       if (!config.json) {
         logger.info(
-          `Running scheduled cleanup (${config.schedule?.interval}, ${config.dryRun ? 'dry-run' : 'live'})`,
+          `Running scheduled cleanup (${schedule.interval}, ${config.dryRun ? 'dry-run' : 'live'})`,
         )
       }
 
       const result = await cleanCommand(config, cwd)
 
-      if (config.schedule?.logFile) {
+      if (schedule.logFile) {
         try {
-          writeScheduleLog(config.schedule.logFile, result, cwd)
-          if (!config.json) logger.info(`Appended cleanup log to ${config.schedule.logFile}`)
+          writeScheduleLog(schedule.logFile, result, cwd)
+          if (!config.json) logger.info(`Appended cleanup log to ${schedule.logFile}`)
         } catch (error: unknown) {
           if (!config.json) {
-            logger.warn(`Failed to append cleanup log to ${config.schedule.logFile}: ${errorMessage(error)}`)
+            logger.warn(`Failed to append cleanup log to ${schedule.logFile}: ${errorMessage(error)}`)
           }
         }
       }
@@ -92,9 +94,9 @@ export async function daemonCommand(
 
   void runCycle().catch(reportCycleError)
 
-  const intervalMs = intervalToMs(config.schedule.interval)
+  const intervalMs = intervalToMs(schedule.interval)
   if (!config.json) {
-    logger.info(`Daemon mode active; next cleanup runs every ${config.schedule.interval}.`)
+    logger.info(`Daemon mode active; next cleanup runs every ${schedule.interval}.`)
   }
 
   const stopTimer = startRepeatingTimer(intervalMs, () => {
