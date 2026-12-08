@@ -30,33 +30,27 @@ function getParentCommand(cmd: Command): Command {
   return parent
 }
 
+function explicitGlobalOption<K extends keyof Omit<GlobalOptions, 'repo'>>(
+  cmd: Command,
+  name: K,
+): GlobalOptions[K] | undefined {
+  const parent = getParentCommand(cmd)
+  return parent.getOptionValueSource(name) === 'default'
+    ? undefined
+    : parent.opts<GlobalOptions>()[name]
+}
+
 function readGlobalOverrides(
   cmd: Command,
 ): Partial<Omit<GlobalOptions, 'repo'>> & Pick<GlobalOptions, 'repo'> {
-  const parent = getParentCommand(cmd)
-  const opts = parent.opts<GlobalOptions>()
-  const explicit = <K extends 'dryRun' | 'yes' | 'aggressive' | 'verbose'>(name: K) =>
-    parent.getOptionValueSource(name) === 'default' ? undefined : opts[name]
-
   return {
-    repo: opts.repo,
-    dryRun: explicit('dryRun'),
-    yes: explicit('yes'),
-    aggressive: explicit('aggressive'),
-    verbose: explicit('verbose'),
+    repo: getParentCommand(cmd).opts<GlobalOptions>().repo,
+    dryRun: explicitGlobalOption(cmd, 'dryRun'),
+    yes: explicitGlobalOption(cmd, 'yes'),
+    aggressive: explicitGlobalOption(cmd, 'aggressive'),
+    verbose: explicitGlobalOption(cmd, 'verbose'),
+    json: explicitGlobalOption(cmd, 'json'),
   }
-}
-
-function maybeOverrideGlobalFlag(
-  cmd: Command,
-  optionName: 'json',
-): Partial<Pick<GlobalOptions, 'json'>> {
-  const parent = getParentCommand(cmd)
-  const optionValue = parent.opts<GlobalOptions>()[optionName]
-
-  return parent.getOptionValueSource(optionName) === 'default' || optionValue === undefined
-    ? {}
-    : { [optionName]: optionValue }
 }
 
 export function createProgram(): Command {
@@ -190,7 +184,7 @@ async function loadCommandContext(cmd: Command, extra: Partial<BroomConfig> = {}
     skipConfirmation: parentOpts.yes,
     aggressive: parentOpts.aggressive,
     verbose: parentOpts.verbose,
-    ...maybeOverrideGlobalFlag(cmd, 'json'),
+    json: parentOpts.json,
     ...extra,
   })
   await ensureGitRepo(parentOpts.repo)
