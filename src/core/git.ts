@@ -108,7 +108,8 @@ export async function getMergedBranches(cwd?: string): Promise<string[]> {
   return output
     .split('\n')
     .map((b) => b.trim().replace(/^[*+]\s+/, ''))
-    .filter(Boolean)
+    // A detached HEAD appears as a pseudo-entry such as `(HEAD detached at abc123)`, not a branch.
+    .filter((b) => b && !/^\((HEAD detached|no branch)/.test(b))
 }
 
 async function listRemoteHeads(remote: string, cwd?: string): Promise<Map<string, string> | null> {

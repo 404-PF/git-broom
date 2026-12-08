@@ -90,6 +90,12 @@ describe('getMergedBranches', () => {
     expect(await getMergedBranches('/repo')).toEqual(['main', 'feature/in-worktree', 'feature/merged'])
   })
 
+  it('ignores the detached HEAD pseudo-entry in merged branch output', async () => {
+    vi.mocked(execa).mockResolvedValue({ stdout: '* (HEAD detached at b35b641)\n  feature\n  master\n  old' } as any)
+
+    expect(await getMergedBranches('/repo')).toEqual(['feature', 'master', 'old'])
+  })
+
   it('returns [] and skips branch --merged when HEAD is unborn (empty repo)', async () => {
     vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
       if (args[0] === 'rev-parse') throw Object.assign(new Error('fatal: Needed a single revision'), { exitCode: 1 })
