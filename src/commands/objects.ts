@@ -44,24 +44,20 @@ export async function objectsCommand(
 
   for (const obj of objects) report.byType[obj.type]++
 
-  if (fsckError !== undefined) {
-    report.fsckError = fsckError
-    process.exitCode = 1
-    if (config.json) {
-      logger.json(report)
-    } else {
-      logger.error(`Could not check for dangling objects: ${fsckError}`)
-    }
+  const finish = (renderHuman?: () => void): ObjectsReport => {
+    if (config.json) logger.json(report)
+    else renderHuman?.()
     return report
   }
 
+  if (fsckError !== undefined) {
+    report.fsckError = fsckError
+    process.exitCode = 1
+    return finish(() => logger.error(`Could not check for dangling objects: ${fsckError}`))
+  }
+
   if (objects.length === 0) {
-    if (config.json) {
-      logger.json(report)
-    } else {
-      logger.success('No dangling objects found.')
-    }
-    return report
+    return finish(() => logger.success('No dangling objects found.'))
   }
 
   if (config.json) {
@@ -71,8 +67,7 @@ export async function objectsCommand(
       report.pruned = await pruneDanglingObjects(config, objects.length, cwd)
     }
 
-    logger.json(report)
-    return report
+    return finish()
   }
 
   logger.header(`Dangling Objects (${objects.length})`)
