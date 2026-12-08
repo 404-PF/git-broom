@@ -97,9 +97,17 @@ jobs:
       - run: npm ci --ignore-scripts
 
       - name: Publish to npm
-        run: npm publish --access public --provenance --registry https://registry.npmjs.org/
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          npm_registry=https://registry.npmjs.org/
+          package_spec="$(node -p "require('./package.json').name + '@' + require('./package.json').version")"
+          # The checked-in .npmrc maps @404-pf to GitHub Packages, so the scope must be overridden per command.
+          if [ -n "$(npm view "$package_spec" version --@404-pf:registry="$npm_registry" 2>/dev/null)" ]; then
+            echo "$package_spec already exists on npm; skipping."
+          else
+            npm publish --access public --provenance --registry "$npm_registry" --@404-pf:registry="$npm_registry"
+          fi
 
       - uses: actions/setup-node@v4
         with:
@@ -108,6 +116,13 @@ jobs:
           scope: "@404-pf"
 
       - name: Publish to GitHub Packages
-        run: npm publish --registry https://npm.pkg.github.com/
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          github_registry=https://npm.pkg.github.com/
+          package_spec="$(node -p "require('./package.json').name + '@' + require('./package.json').version")"
+          if [ -n "$(npm view "$package_spec" version --@404-pf:registry="$github_registry" 2>/dev/null)" ]; then
+            echo "$package_spec already exists on GitHub Packages; skipping."
+          else
+            npm publish --registry "$github_registry" --@404-pf:registry="$github_registry"
+          fi
