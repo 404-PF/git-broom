@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { readFileSync, existsSync } from 'fs'
-import { join, dirname } from 'path'
+import { join, dirname, resolve } from 'path'
 import { logger } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
 import type { BranchNamingConfig, BroomConfig } from '../types/index.js'
@@ -223,7 +223,7 @@ function createDefaultConfig(): BroomConfig {
 }
 
 function findConfigFile(startDir: string): string | null {
-  let current = startDir
+  let current = resolve(startDir)
   while (true) {
     const candidate = join(current, '.gitbroomrc')
     if (existsSync(candidate)) return candidate

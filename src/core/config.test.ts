@@ -1,5 +1,5 @@
 import { createHash } from 'crypto'
-import { mkdtempSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -135,6 +135,22 @@ describe('resolveConfig', () => {
       expect.any(String),
       expect.stringContaining(`Ignoring invalid config file at ${configPath}`)
     )
+  })
+
+  it('finds .gitbroomrc above the cwd when the repo path is relative', () => {
+    const root = makeTempDir()
+    writeFileSync(join(root, '.gitbroomrc'), JSON.stringify({ staleDays: 42 }))
+    const repoDir = join(root, 'a', 'b', 'repo')
+    mkdirSync(repoDir, { recursive: true })
+
+    const originalCwd = process.cwd()
+    process.chdir(join(root, 'a'))
+    try {
+      const config = resolveConfig(join('b', 'repo'), {})
+      expect(config.staleDays).toBe(42)
+    } finally {
+      process.chdir(originalCwd)
+    }
   })
 
   it('uses valid config values without warning', () => {
