@@ -181,12 +181,13 @@ function buildBranchesReport(
     author?: string
   },
 ): BranchesReport {
-  const allBranches = [
-    ...classified.merged.map((branch) => ({ ...branch, category: 'merged' as const })),
-    ...classified.stale.map((branch) => ({ ...branch, category: 'stale' as const })),
-    ...classified.active.map((branch) => ({ ...branch, category: 'active' as const })),
-    ...classified.protected.map((branch) => ({ ...branch, category: 'protected' as const })),
-  ].map((branch) => ({ ...branch, author: input.authors.get(branch.name) }))
+  const allBranches = (Object.keys(classified) as BranchCategory[]).flatMap((category) =>
+    classified[category].map((branch) => ({
+      ...branch,
+      category,
+      author: input.authors.get(branch.name),
+    })),
+  )
 
   const report: BranchesReport = {
     staleDays: input.staleDays,
