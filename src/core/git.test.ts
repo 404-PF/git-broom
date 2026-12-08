@@ -1,12 +1,14 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { resolve } from 'path'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join, resolve } from 'path'
 
 vi.mock('execa', () => ({
   execa: vi.fn(),
 }))
 
 import { execa } from 'execa'
-import { garbageCollect, getBranchAuthors, getDanglingObjects, getGitPath, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState } from './git.js'
+import { garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState } from './git.js'
 
 describe('getUpstreamSyncedBranches', () => {
   const forEachRef = [
@@ -203,6 +205,32 @@ describe('getGitPath', () => {
 
     const result = await getGitPath('objects/pack')
     expect(result).toBe(resolve(process.cwd(), relativePath))
+  })
+})
+
+describe('getGitDirSize', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('sizes the directory resolved from a relative --git-common-dir', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'git-broom-'))
+    try {
+      const commonDir = join(root, 'repo', '.git')
+      const worktree = join(root, 'worktree')
+      mkdirSync(join(commonDir, 'objects'), { recursive: true })
+      mkdirSync(worktree)
+      writeFileSync(join(commonDir, 'HEAD'), '0123456789')
+      writeFileSync(join(commonDir, 'objects', 'pack'), '12345')
+      vi.mocked(execa).mockResolvedValue({ stdout: '../repo/.git' } as any)
+
+      const size = await getGitDirSize(worktree)
+
+      expect(size).toBe(15)
+      expect(execa).toHaveBeenCalledWith('git', ['rev-parse', '--git-common-dir'], { cwd: worktree })
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })
 describe('getDanglingObjects', () => {
