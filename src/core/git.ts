@@ -286,8 +286,18 @@ function dirSize(dir: string): number {
 }
 
 // Compare-and-delete: git refuses the update if the branch tip no longer equals expectedSha.
+// `update-ref -d` skips git's checked-out checks, so revalidate those at deletion time.
 export async function deleteBranch(branch: string, expectedSha: string, cwd?: string): Promise<void> {
+  const [currentBranch, worktreeBranches] = await Promise.all([
+    getCurrentBranch(cwd),
+    getWorktreeBranches(cwd),
+  ])
+  if (currentBranch === branch || worktreeBranches.includes(branch)) {
+    throw new Error('branch is checked out in a worktree')
+  }
   await git(['update-ref', '-d', `refs/heads/${branch}`, expectedSha], cwd)
+  // Mirror `git branch -D`, which also removes the branch's config section; ignore when absent.
+  await git(['config', '--remove-section', `branch.${branch}`], cwd).catch(() => undefined)
 }
 
 export async function pruneRemote(remote: string, cwd?: string): Promise<void> {
