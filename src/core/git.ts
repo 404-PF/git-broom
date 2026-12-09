@@ -61,6 +61,7 @@ export async function getLocalBranches(cwd?: string): Promise<GitBranch[]> {
   if (!output) return []
 
   return output.split('\n').map((line) => {
+    // The subject is optional: `git().trim()` strips the trailing separator when the subject is empty.
     const match = line.match(/^(\S+)\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+[+-]\d{4})\s+(\S+)\s+(\S+)(?:\s+(.*))?$/)
     if (!match) {
       return {
@@ -286,7 +287,8 @@ export async function deleteBranch(branch: string, expectedSha: string, cwd?: st
   if (currentBranch === branch || worktreeBranches.includes(branch)) {
     throw new Error('branch is checked out in a worktree')
   }
-  await git(['update-ref', '-d', `refs/heads/${branch}`, expectedSha], cwd)
+  // --no-deref keeps a symbolic branch from resolving to, and deleting, its target.
+  await git(['update-ref', '--no-deref', '-d', `refs/heads/${branch}`, expectedSha], cwd)
   // Mirror `git branch -D`, which also removes the branch's config section; ignore when absent.
   await git(['config', '--remove-section', `branch.${branch}`], cwd).catch(() => undefined)
 }
