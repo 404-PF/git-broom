@@ -61,6 +61,7 @@ function makeBranch(
     name,
     lastCommitDate: date,
     lastCommitHash: `${name}-hash`,
+    tipSha: `${name}-sha`,
     lastCommitSubject: subject,
   }
 }

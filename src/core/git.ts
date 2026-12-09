@@ -56,13 +56,13 @@ export async function getCurrentBranch(cwd?: string): Promise<string | null> {
 
 async function parseBranchRefs(refNamespace: string, cwd?: string): Promise<GitBranch[]> {
   const output = await git(
-    ['for-each-ref', '--format=%(refname) %(committerdate:iso8601) %(objectname:short) %(subject)', refNamespace],
+    ['for-each-ref', '--format=%(refname) %(committerdate:iso8601) %(objectname:short) %(objectname) %(subject)', refNamespace],
     cwd,
   )
   if (!output) return []
 
   return output.split('\n').map((line) => {
-    const match = line.match(/^(\S+)\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+[+-]\d{4})\s+(\S+)\s+(.*)$/)
+    const match = line.match(/^(\S+)\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+[+-]\d{4})\s+(\S+)\s+(\S+)\s+(.*)$/)
     if (!match) {
       return {
         name: stripRefPrefix(line.split(' ')[0] ?? '', refNamespace),
@@ -75,7 +75,8 @@ async function parseBranchRefs(refNamespace: string, cwd?: string): Promise<GitB
       name: stripRefPrefix(match[1]!, refNamespace),
       lastCommitDate: new Date(match[2]!),
       lastCommitHash: match[3]!,
-      lastCommitSubject: match[4]!,
+      tipSha: match[4]!,
+      lastCommitSubject: match[5]!,
     }
   })
 }
@@ -284,8 +285,9 @@ function dirSize(dir: string): number {
   return size
 }
 
-export async function deleteBranch(branch: string, cwd?: string): Promise<void> {
-  await git(['branch', '-D', branch], cwd)
+// Compare-and-delete: git refuses the update if the branch tip no longer equals expectedSha.
+export async function deleteBranch(branch: string, expectedSha: string, cwd?: string): Promise<void> {
+  await git(['update-ref', '-d', `refs/heads/${branch}`, expectedSha], cwd)
 }
 
 export async function pruneRemote(remote: string, cwd?: string): Promise<void> {
