@@ -165,6 +165,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
     return result
   }
 
+  const out = humanLog(config)
   if (mutatingRun) {
     const message =
       safe.length > 0
@@ -175,7 +176,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
       if (config.json) {
         logger.json(result)
       } else {
-        logger.info('Aborted.')
+        out.info('Aborted.')
       }
       return result
     }
@@ -192,7 +193,6 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
 
   await pruneRemotes(remotes, config, result, cwd)
 
-  const out = humanLog(config)
   if (!config.dryRun) {
     out.info('Running garbage collection...')
     await garbageCollect(config.aggressive, cwd)
@@ -207,7 +207,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
   if (config.json) {
     logger.json(result)
   } else {
-    logger.summary(
+    out.summary(
       result.deletedBranches.length,
       result.spaceReclaimed,
       result.failedBranches.length + result.failedRemotes.length,
