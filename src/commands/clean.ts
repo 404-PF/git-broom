@@ -16,7 +16,7 @@ import {
   dryRunWarning,
   requireYesForJsonMutation,
 } from '../core/safety.js'
-import { logger, formatBytes } from '../utils/logger.js'
+import { logger, formatBytes, humanLog } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
 
 type CleanupCandidate = { branch: GitBranch; reason: 'merged' | 'stale' }
@@ -55,23 +55,20 @@ async function buildCleanupPlan(config: BroomConfig, cwd?: string) {
 }
 
 function printCleanupPlan(config: BroomConfig, plan: CleanupPlan, result: CleanResult) {
-  if (!config.json) {
-    logger.header('Git Broom Cleanup')
-    if (config.dryRun) {
-      dryRunWarning()
-    }
+  const out = humanLog(config)
+  out.header('Git Broom Cleanup')
+  if (config.dryRun && !config.json) {
+    dryRunWarning()
   }
 
-  if (!config.json) {
-    logger.info(`Found ${plan.safe.length} branches to clean:`)
-    for (const branch of result.candidateBranches) {
-      const reason = branch.reason === 'merged' ? 'merged' : `stale (>${config.staleDays}d)`
-      logger.info(`  - ${branch.name} (${reason})`)
-    }
-    if (plan.skipped.length > 0) {
-      logger.info(`Skipped ${plan.skipped.length} branches:`)
-      for (const skippedBranch of plan.skipped) logger.info(`  - ${skippedBranch}`)
-    }
+  out.info(`Found ${plan.safe.length} branches to clean:`)
+  for (const branch of result.candidateBranches) {
+    const reason = branch.reason === 'merged' ? 'merged' : `stale (>${config.staleDays}d)`
+    out.info(`  - ${branch.name} (${reason})`)
+  }
+  if (plan.skipped.length > 0) {
+    out.info(`Skipped ${plan.skipped.length} branches:`)
+    for (const skippedBranch of plan.skipped) out.info(`  - ${skippedBranch}`)
   }
 }
 
@@ -85,20 +82,21 @@ interface PerItemOps<T> {
 }
 
 async function runPerItem<T>(items: T[], config: BroomConfig, ops: PerItemOps<T>) {
+  const out = humanLog(config)
   for (const item of items) {
     if (config.dryRun) {
-      if (!config.json) logger.info(ops.dryRunMessage(item))
+      out.info(ops.dryRunMessage(item))
       continue
     }
     try {
       await ops.run(item)
       ops.onSuccess(item)
-      if (!config.json) logger.success(ops.successMessage(item))
+      out.success(ops.successMessage(item))
     } catch (error) {
       const message = errorMessage(error)
       ops.onFailure(item, message)
       process.exitCode = 1
-      if (!config.json) logger.error(ops.failureMessage(item, message))
+      out.error(ops.failureMessage(item, message))
     }
   }
 }
@@ -194,12 +192,13 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
 
   await pruneRemotes(remotes, config, result, cwd)
 
+  const out = humanLog(config)
   if (!config.dryRun) {
-    if (!config.json) logger.info('Running garbage collection...')
+    out.info('Running garbage collection...')
     await garbageCollect(config.aggressive, cwd)
     result.garbageCollectionRun = true
   } else {
-    if (!config.json) logger.info('[dry-run] Would run garbage collection')
+    out.info('[dry-run] Would run garbage collection')
   }
 
   result.afterSize = await getGitDirSize(cwd)

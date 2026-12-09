@@ -12,7 +12,7 @@ import {
   dryRunWarning,
   requireYesForJsonMutation,
 } from "../core/safety.js";
-import { logger } from "../utils/logger.js";
+import { logger, humanLog } from "../utils/logger.js";
 
 export async function hooksInstallCommand(
   config: BroomConfig,
@@ -64,9 +64,7 @@ export async function hooksCheckCommand(
   if (isHookName(options.hook)) {
     hook = options.hook;
   } else {
-    if (!config.json) {
-      logger.warn(`Unknown hook name "${options.hook}", falling back to "pre-commit"`);
-    }
+    humanLog(config).warn(`Unknown hook name "${options.hook}", falling back to "pre-commit"`);
     hook = "pre-commit";
   }
   const branch = await getCurrentBranch(cwd);

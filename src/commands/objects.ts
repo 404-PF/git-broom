@@ -5,7 +5,7 @@ import {
   type ObjectsReport,
 } from '../types/index.js'
 import { getDanglingObjectsResult, garbageCollect } from '../core/git.js'
-import { logger } from '../utils/logger.js'
+import { logger, humanLog } from '../utils/logger.js'
 import { confirmAction, dryRunWarning, requireYesForJsonMutation } from '../core/safety.js'
 
 async function pruneDanglingObjects(
@@ -19,7 +19,7 @@ async function pruneDanglingObjects(
   )
   if (!confirmed) return false
 
-  if (!config.json) logger.info('Running garbage collection...')
+  humanLog(config).info('Running garbage collection...')
   await garbageCollect(config.aggressive, cwd, { pruneNow: true })
   return true
 }

@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, realpathSync } from 'fs'
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'path'
 import type { BroomConfig, CleanResult } from '../types/index.js'
-import { logger } from '../utils/logger.js'
+import { logger, humanLog } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
 import { pathEntryExists } from '../utils/fs.js'
 import { cleanCommand } from './clean.js'
@@ -64,32 +64,27 @@ function createCycleRunner(
   let cycleInFlight = false
 
   return async () => {
+    const out = humanLog(config)
     if (cycleInFlight) {
-      if (!config.json) {
-        logger.warn('Skipping scheduled cleanup because the previous cycle is still running.')
-      }
+      out.warn('Skipping scheduled cleanup because the previous cycle is still running.')
       return
     }
 
     cycleInFlight = true
 
     try {
-      if (!config.json) {
-        logger.info(
-          `Running scheduled cleanup (${schedule.interval}, ${config.dryRun ? 'dry-run' : 'live'})`,
-        )
-      }
+      out.info(
+        `Running scheduled cleanup (${schedule.interval}, ${config.dryRun ? 'dry-run' : 'live'})`,
+      )
 
       const result = await cleanCommand(config, cwd)
 
       if (schedule.logFile) {
         try {
           writeScheduleLog(schedule.logFile, result, cwd)
-          if (!config.json) logger.info(`Appended cleanup log to ${schedule.logFile}`)
+          out.info(`Appended cleanup log to ${schedule.logFile}`)
         } catch (error: unknown) {
-          if (!config.json) {
-            logger.warn(`Failed to append cleanup log to ${schedule.logFile}: ${errorMessage(error)}`)
-          }
+          out.warn(`Failed to append cleanup log to ${schedule.logFile}: ${errorMessage(error)}`)
         }
       }
     } finally {
@@ -101,9 +96,7 @@ function createCycleRunner(
 function installShutdownHandlers(stopTimer: () => void, config: BroomConfig) {
   const shutdown = (signal: NodeJS.Signals) => {
     stopTimer()
-    if (!config.json) {
-      logger.info(`Received ${signal}; shutting down daemon.`)
-    }
+    humanLog(config).info(`Received ${signal}; shutting down daemon.`)
     process.exit(0)
   }
 
@@ -143,9 +136,7 @@ export async function daemonCommand(
   void runCycle().catch(reportCycleError)
 
   const intervalMs = intervalToMs(schedule.interval)
-  if (!config.json) {
-    logger.info(`Daemon mode active; next cleanup runs every ${schedule.interval}.`)
-  }
+  humanLog(config).info(`Daemon mode active; next cleanup runs every ${schedule.interval}.`)
 
   const stopTimer = startRepeatingTimer(intervalMs, () => {
     void runCycle().catch(reportCycleError)
