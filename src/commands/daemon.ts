@@ -25,7 +25,7 @@ function formatLogLine(result: CleanResult): string {
 
 function isInside(root: string, target: string): boolean {
   const rel = relative(root, target)
-  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !rel.startsWith('../') && !isAbsolute(rel)
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
 }
 
 // Canonicalizes a path whose trailing components may not exist yet, so symlinks in existing ancestors are followed.
