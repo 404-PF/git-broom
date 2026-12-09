@@ -17,7 +17,12 @@ async function gitNetwork(args: string[], cwd?: string) {
   const { stdout } = await execa('git', args, {
     cwd,
     timeout: NETWORK_TIMEOUT_MS,
-    env: { GIT_TERMINAL_PROMPT: '0' },
+    env: {
+      GIT_TERMINAL_PROMPT: '0',
+      GIT_ASKPASS: '',
+      SSH_ASKPASS: '',
+      GIT_SSH_COMMAND: `${process.env.GIT_SSH_COMMAND ?? 'ssh'} -o BatchMode=yes`,
+    },
   })
   return stdout.trim()
 }

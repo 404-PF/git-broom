@@ -15,7 +15,7 @@ describe('network git calls', () => {
     vi.clearAllMocks()
   })
 
-  it('bounds remote prune with a timeout and disables terminal credential prompts', async () => {
+  it('bounds remote prune with a timeout and disables credential and SSH prompts', async () => {
     vi.mocked(execa).mockResolvedValue({ stdout: '' } as any)
 
     await pruneRemote('origin', '/repo')
@@ -23,7 +23,16 @@ describe('network git calls', () => {
     expect(execa).toHaveBeenCalledWith(
       'git',
       ['remote', 'prune', 'origin'],
-      expect.objectContaining({ cwd: '/repo', timeout: expect.any(Number), env: { GIT_TERMINAL_PROMPT: '0' } }),
+      expect.objectContaining({
+        cwd: '/repo',
+        timeout: expect.any(Number),
+        env: expect.objectContaining({
+          GIT_TERMINAL_PROMPT: '0',
+          GIT_ASKPASS: '',
+          SSH_ASKPASS: '',
+          GIT_SSH_COMMAND: expect.stringContaining('-o BatchMode=yes'),
+        }),
+      }),
     )
   })
 })
