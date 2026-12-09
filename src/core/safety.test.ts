@@ -53,4 +53,15 @@ describe('filterSafeToDelete', () => {
     expect(safe.map((b) => b.name)).toEqual(['feature-y'])
     expect(skipped).toEqual(['feature-x (checked out in a worktree)'])
   })
+
+  it('treats regex metacharacters in wildcard protection patterns literally', () => {
+    const protectedConfig = { ...config, protectedBranches: ['release-1.0*'] }
+    const { safe, skipped } = filterSafeToDelete(
+      [branch('release-1.0-rc'), branch('release-1X0-rc')],
+      'main',
+      protectedConfig,
+    )
+    expect(safe.map((b) => b.name)).toEqual(['release-1X0-rc'])
+    expect(skipped).toEqual(['release-1.0-rc (protected)'])
+  })
 })
