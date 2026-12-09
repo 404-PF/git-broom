@@ -10,6 +10,23 @@ export async function git(args: string[], cwd?: string) {
   return stdout.trim()
 }
 
+// Bounds network git calls so a stalled remote cannot wedge a scheduled cycle.
+const NETWORK_TIMEOUT_MS = 60_000
+
+async function gitNetwork(args: string[], cwd?: string) {
+  const { stdout } = await execa('git', args, {
+    cwd,
+    timeout: NETWORK_TIMEOUT_MS,
+    env: {
+      GIT_TERMINAL_PROMPT: '0',
+      GIT_ASKPASS: '',
+      SSH_ASKPASS: '',
+      GIT_SSH_COMMAND: `${process.env.GIT_SSH_COMMAND ?? 'ssh'} -o BatchMode=yes`,
+    },
+  })
+  return stdout.trim()
+}
+
 function stripRefPrefix(ref: string, namespace: string): string {
   return ref.startsWith(namespace) ? ref.slice(namespace.length) : ref
 }
@@ -114,7 +131,7 @@ export async function getMergedBranches(cwd?: string): Promise<string[]> {
 
 async function listRemoteHeads(remote: string, cwd?: string): Promise<Map<string, string> | null> {
   try {
-    const output = await git(['ls-remote', '--heads', remote], cwd)
+    const output = await gitNetwork(['ls-remote', '--heads', remote], cwd)
     const heads = new Map<string, string>()
     for (const line of output.split('\n')) {
       const [sha = '', ref = ''] = line.split('\t')
@@ -272,7 +289,7 @@ export async function deleteBranch(branch: string, cwd?: string): Promise<void> 
 }
 
 export async function pruneRemote(remote: string, cwd?: string): Promise<void> {
-  await git(['remote', 'prune', remote], cwd)
+  await gitNetwork(['remote', 'prune', remote], cwd)
 }
 
 export async function garbageCollect(

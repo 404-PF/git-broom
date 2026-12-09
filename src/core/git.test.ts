@@ -8,7 +8,34 @@ vi.mock('execa', () => ({
 }))
 
 import { execa } from 'execa'
-import { garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState } from './git.js'
+import { garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
+
+describe('network git calls', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('bounds remote prune with a timeout and disables credential and SSH prompts', async () => {
+    vi.mocked(execa).mockResolvedValue({ stdout: '' } as any)
+
+    await pruneRemote('origin', '/repo')
+
+    expect(execa).toHaveBeenCalledWith(
+      'git',
+      ['remote', 'prune', 'origin'],
+      expect.objectContaining({
+        cwd: '/repo',
+        timeout: expect.any(Number),
+        env: expect.objectContaining({
+          GIT_TERMINAL_PROMPT: '0',
+          GIT_ASKPASS: '',
+          SSH_ASKPASS: '',
+          GIT_SSH_COMMAND: expect.stringContaining('-o BatchMode=yes'),
+        }),
+      }),
+    )
+  })
+})
 
 describe('getUpstreamSyncedBranches', () => {
   const forEachRef = [
