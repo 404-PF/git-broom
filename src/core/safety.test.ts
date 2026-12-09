@@ -4,7 +4,7 @@ const confirmMock = vi.hoisted(() => vi.fn())
 
 vi.mock('@inquirer/prompts', () => ({ confirm: confirmMock }))
 
-import { confirmAction, filterSafeToDelete } from './safety.js'
+import { confirmAction, filterSafeToDelete, isProtectedBranch } from './safety.js'
 import type { BroomConfig, GitBranch } from '../types/index.js'
 
 describe('confirmAction', () => {
@@ -31,6 +31,20 @@ describe('confirmAction', () => {
     confirmMock.mockRejectedValue(new Error('boom'))
 
     await expect(confirmAction('about to delete', false)).rejects.toThrow('boom')
+  })
+})
+
+describe('isProtectedBranch', () => {
+  const config = { protectedBranches: ['hotfix-?', 'rel-*'], staleDays: 90, dryRun: true, aggressive: false, skipConfirmation: false, verbose: false, json: false } satisfies BroomConfig
+
+  it('treats ? as a literal character in protected patterns', () => {
+    expect(isProtectedBranch('hotfix-?', config)).toBe(true)
+    expect(isProtectedBranch('hotfix-1', config)).toBe(false)
+  })
+
+  it('supports * wildcards in protected patterns', () => {
+    expect(isProtectedBranch('rel-2024/x', config)).toBe(true)
+    expect(isProtectedBranch('feature/rel-x', config)).toBe(false)
   })
 })
 
