@@ -56,28 +56,14 @@ function writeScheduleLog(logFile: string, result: CleanResult, cwd?: string) {
   appendFileSync(resolvedPath, formatLogLine(result), 'utf8')
 }
 
-export async function daemonCommand(
-  config: BroomConfig,
-  options: DaemonOptions = {},
+function createCycleRunner(
+  config: BroomConfig & { schedule: NonNullable<BroomConfig['schedule']> },
   cwd?: string,
-): Promise<void> {
-  if (!config.schedule) {
-    logger.error('Scheduled cleanup requires a schedule entry in .gitbroomrc.')
-    process.exitCode = 1
-    return
-  }
-
+) {
   const schedule = config.schedule
-
-  if (!config.dryRun && !config.skipConfirmation) {
-    logger.error('Live daemon runs require --yes so scheduled cleanups never block on confirmation.')
-    process.exitCode = 1
-    return
-  }
-
   let cycleInFlight = false
 
-  const runCycle = async () => {
+  return async () => {
     if (cycleInFlight) {
       if (!config.json) {
         logger.warn('Skipping scheduled cleanup because the previous cycle is still running.')
@@ -110,6 +96,40 @@ export async function daemonCommand(
       cycleInFlight = false
     }
   }
+}
+
+function installShutdownHandlers(stopTimer: () => void, config: BroomConfig) {
+  const shutdown = (signal: NodeJS.Signals) => {
+    stopTimer()
+    if (!config.json) {
+      logger.info(`Received ${signal}; shutting down daemon.`)
+    }
+    process.exit(0)
+  }
+
+  process.once('SIGINT', shutdown)
+  process.once('SIGTERM', shutdown)
+}
+
+export async function daemonCommand(
+  config: BroomConfig,
+  options: DaemonOptions = {},
+  cwd?: string,
+): Promise<void> {
+  if (!config.schedule) {
+    logger.error('Scheduled cleanup requires a schedule entry in .gitbroomrc.')
+    process.exitCode = 1
+    return
+  }
+
+  if (!config.dryRun && !config.skipConfirmation) {
+    logger.error('Live daemon runs require --yes so scheduled cleanups never block on confirmation.')
+    process.exitCode = 1
+    return
+  }
+
+  const schedule = config.schedule
+  const runCycle = createCycleRunner({ ...config, schedule }, cwd)
 
   if (options.runOnce) {
     await runCycle()
@@ -131,14 +151,5 @@ export async function daemonCommand(
     void runCycle().catch(reportCycleError)
   })
 
-  const shutdown = (signal: NodeJS.Signals) => {
-    stopTimer()
-    if (!config.json) {
-      logger.info(`Received ${signal}; shutting down daemon.`)
-    }
-    process.exit(0)
-  }
-
-  process.once('SIGINT', shutdown)
-  process.once('SIGTERM', shutdown)
+  installShutdownHandlers(stopTimer, config)
 }
