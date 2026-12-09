@@ -259,9 +259,19 @@ function definedEntries(overrides: Partial<BroomConfig>): Partial<BroomConfig> {
   ) as Partial<BroomConfig>
 }
 
+// Repository-supplied files must not be able to enable live mutation or skip prompts;
+// these settings are only honored from explicit CLI flags.
+const CLI_ONLY_SAFETY_KEYS = ['dryRun', 'skipConfirmation'] as const
+
 export function resolveConfig(cwd: string, cliOverrides: Partial<BroomConfig>): BroomConfig {
   const configFile = findConfigFile(cwd)
   const fileConfig = configFile ? parseConfigFile(configFile) : {}
+
+  for (const key of CLI_ONLY_SAFETY_KEYS) {
+    if (fileConfig[key] === undefined) continue
+    logger.warn(`Ignoring "${key}" in ${configFile}: set it with a CLI flag instead`)
+    delete fileConfig[key]
+  }
 
   return {
     ...createDefaultConfig(),

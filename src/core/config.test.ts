@@ -164,6 +164,31 @@ describe('resolveConfig', () => {
     expect(warnSpy).not.toHaveBeenCalled()
   })
 
+  it('ignores repo-local dryRun and skipConfirmation so they cannot enable mutation', () => {
+    const cwd = makeTempDir()
+    const configPath = join(cwd, '.gitbroomrc')
+    writeFileSync(configPath, JSON.stringify({ dryRun: false, skipConfirmation: true, staleDays: 30 }))
+
+    const config = resolveConfig(cwd, {})
+
+    expect(config.dryRun).toBe(true)
+    expect(config.skipConfirmation).toBe(false)
+    expect(config.staleDays).toBe(30)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining(`Ignoring "dryRun" in ${configPath}`)
+    )
+  })
+
+  it('still honors explicit CLI overrides for dryRun', () => {
+    const cwd = makeTempDir()
+    writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ dryRun: true }))
+
+    const config = resolveConfig(cwd, { dryRun: false })
+
+    expect(config.dryRun).toBe(false)
+  })
+
   it('does not share default branch naming state between resolutions', () => {
     const cwd = makeTempDir()
     const firstConfig = resolveConfig(cwd, {})
