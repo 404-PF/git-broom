@@ -150,10 +150,9 @@ describe("cleanCommand unmerged stale branches", () => {
   it("deletes each branch against its planned tip SHA", async () => {
     await cleanCommand(baseConfig, "/repo");
 
-    expect(gitMocks.deleteBranch).toHaveBeenCalledWith(
-      "feature/merged",
-      "feature/merged-sha",
-      "/repo",
-    );
+    expect(gitMocks.deleteBranch.mock.calls).toEqual([
+      ["feature/merged", "feature/merged-sha", "/repo"],
+      ["feature/pushed", "feature/pushed-sha", "/repo"],
+    ]);
   });
 });
