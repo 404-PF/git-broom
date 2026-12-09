@@ -9,6 +9,8 @@ export interface GitBranch {
   lastCommitHash: string
   lastCommitSubject: string
   author?: BranchAuthor
+  // Full tip SHA at read time; used as the expected value when deleting so a moved tip is never removed.
+  tipSha?: string
 }
 
 export const DANGLING_OBJECT_TYPES = ['commit', 'tree', 'blob', 'tag'] as const
