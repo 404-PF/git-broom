@@ -112,15 +112,13 @@ git-broom objects --prune --aggressive  # Aggressive cleanup
 
 ## Configuration
 
-Create a `.gitbroomrc` file in your repository or home directory:
+Create a `.gitbroomrc` file in your repository or home directory. `dryRun` and `skipConfirmation` are only honored from CLI flags (`--no-dry-run`, `--yes`); values for them in `.gitbroomrc` are ignored with a warning.
 
 ```json
 {
   "protectedBranches": ["main", "master", "develop", "release-*"],
   "staleDays": 60,
-  "dryRun": true,
   "aggressive": false,
-  "skipConfirmation": false,
   "verbose": false
 }
 ```

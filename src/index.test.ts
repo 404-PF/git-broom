@@ -84,7 +84,7 @@ describe('CLI JSON wiring', () => {
     )
   })
 
-  it('applies config-backed dryRun and verbose when global flags are omitted', async () => {
+  it('applies config-backed verbose but keeps dry-run when global flags are omitted', async () => {
     const repo = makeTempDir()
     writeFileSync(join(repo, '.gitbroomrc'), JSON.stringify({ dryRun: false, verbose: true }))
     const program = createProgram()
@@ -93,7 +93,7 @@ describe('CLI JSON wiring', () => {
 
     expect(commandMocks.statusCommand).toHaveBeenCalledTimes(1)
     expect(commandMocks.statusCommand).toHaveBeenCalledWith(
-      expect.objectContaining({ dryRun: false, verbose: true }),
+      expect.objectContaining({ dryRun: true, verbose: true }),
       repo,
       { showAuthors: undefined },
     )
