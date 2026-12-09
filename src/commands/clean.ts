@@ -16,7 +16,7 @@ import {
   dryRunWarning,
   requireYesForJsonMutation,
 } from '../core/safety.js'
-import { logger, formatBytes, humanLog } from '../utils/logger.js'
+import { logger, humanLog } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
 
 type CleanupCandidate = { branch: GitBranch; reason: 'merged' | 'stale' }
