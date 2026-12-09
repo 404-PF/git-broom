@@ -55,6 +55,16 @@ export async function hooksInstallCommand(
   }
 }
 
+// Git passes "1" as the last post-checkout argument for branch checkouts (0 for file checkouts).
+function isBranchCheckoutEvent(hook: HookName, hookArgs?: string[]): boolean {
+  return (
+    hook !== "post-checkout" ||
+    !hookArgs ||
+    hookArgs.length === 0 ||
+    hookArgs.at(-1) === "1"
+  );
+}
+
 export async function hooksCheckCommand(
   config: BroomConfig,
   options: { hook: string; force?: boolean; hookArgs?: string[] },
@@ -70,13 +80,8 @@ export async function hooksCheckCommand(
     hook = "pre-commit";
   }
   const branch = await getCurrentBranch(cwd);
-  const isBranchCheckout =
-    hook !== "post-checkout" ||
-    !options.hookArgs ||
-    options.hookArgs.length === 0 ||
-    options.hookArgs.at(-1) === "1";
   const warnings =
-    options.force || !isBranchCheckout
+    options.force || !isBranchCheckoutEvent(hook, options.hookArgs)
       ? []
       : getBranchNamingWarnings(branch, config);
   const result: HookCheckResult = {
