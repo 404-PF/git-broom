@@ -58,6 +58,24 @@ export const logger = {
   },
 }
 
+type HumanLogger = Omit<typeof logger, 'json'>
+
+const noop = () => {}
+const silentHumanLogger: HumanLogger = {
+  info: noop,
+  success: noop,
+  warn: noop,
+  error: noop,
+  debug: noop,
+  header: noop,
+  table: noop,
+  summary: noop,
+}
+
+export function humanLog(config: { json: boolean }): HumanLogger {
+  return config.json ? silentHumanLogger : logger
+}
+
 const ANSI_PATTERN = /\u001b\[[0-9;]*m/g
 
 function visibleLength(text: string): number {
