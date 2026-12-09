@@ -11,6 +11,7 @@ import { DEFAULT_BRANCH_NAMING, isSafeTicketPattern } from "./config.js";
 import { getGitPath } from "./git.js";
 import { isProtectedBranch } from "./safety.js";
 import { pathEntryExists } from "../utils/fs.js";
+import { matchesGlob } from "../utils/glob.js";
 
 export const HOOK_MARKER = "# git-broom managed hook";
 const BACKUP_SUFFIX = ".git-broom-backup";
@@ -33,33 +34,6 @@ export interface HookCheckResult {
   branch: string | null;
   warnings: BranchNamingWarning[];
   bypassed: boolean;
-}
-
-function matchesPattern(value: string, pattern: string): boolean {
-  let valueIndex = 0;
-  let patternIndex = 0;
-  let starIndex = -1;
-  let starMatchIndex = 0;
-
-  while (valueIndex < value.length) {
-    const patternCharacter = pattern[patternIndex];
-    if (patternCharacter === "?" || patternCharacter === value[valueIndex]) {
-      valueIndex++;
-      patternIndex++;
-    } else if (patternCharacter === "*") {
-      starIndex = patternIndex++;
-      starMatchIndex = valueIndex;
-    } else if (starIndex !== -1) {
-      patternIndex = starIndex + 1;
-      starMatchIndex += 1;
-      valueIndex = starMatchIndex;
-    } else {
-      return false;
-    }
-  }
-
-  while (pattern[patternIndex] === "*") patternIndex++;
-  return patternIndex === pattern.length;
 }
 
 function compileTicketPattern(pattern: string): RegExp | null {
@@ -104,7 +78,7 @@ export function getBranchNamingWarnings(
 ): BranchNamingWarning[] {
   if (!branch || isProtectedBranch(branch, config)) return [];
   const rules = config.branchNaming ?? DEFAULT_BRANCH_NAMING;
-  if (rules.ignorePatterns.some((pattern) => matchesPattern(branch, pattern))) {
+  if (rules.ignorePatterns.some((pattern) => matchesGlob(branch, pattern, { singleCharWildcard: true }))) {
     return [];
   }
 

@@ -1,19 +1,18 @@
 import { confirm } from '@inquirer/prompts'
 import type { BroomConfig, GitBranch } from '../types/index.js'
 import { logger } from '../utils/logger.js'
+import { matchesGlob } from '../utils/glob.js'
 
 const PROTECTED_PATTERNS = ['main', 'master', 'develop', 'release', 'production']
 
+function getAllProtectedPatterns(config: BroomConfig): string[] {
+  return [...new Set([...config.protectedBranches, ...PROTECTED_PATTERNS])]
+}
+
 export function isProtectedBranch(branch: string, config: BroomConfig): boolean {
-  const allProtected = [...new Set([...config.protectedBranches, ...PROTECTED_PATTERNS])]
-  return allProtected.some((pattern) => {
-    if (pattern.includes('*')) {
-      const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-      const regex = new RegExp(`^${escaped.replace(/\*/g, '.*')}$`)
-      return regex.test(branch)
-    }
-    return pattern === branch
-  })
+  return getAllProtectedPatterns(config).some((pattern) =>
+    matchesGlob(branch, pattern, { singleCharWildcard: false }),
+  )
 }
 
 export function filterSafeToDelete(
