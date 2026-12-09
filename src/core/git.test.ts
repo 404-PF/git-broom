@@ -8,7 +8,7 @@ vi.mock('execa', () => ({
 }))
 
 import { execa } from 'execa'
-import { garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
+import { garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getLocalBranches, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
 
 describe('network git calls', () => {
   beforeEach(() => {
@@ -171,6 +171,21 @@ describe('getWorktreeBranches', () => {
     vi.mocked(execa).mockResolvedValue({ stdout } as any)
 
     expect(await getWorktreeBranches('/repo')).toEqual(['main', 'feature/x'])
+  })
+})
+
+describe('getLocalBranches', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('keeps the full tip SHA when the commit subject is empty', async () => {
+    const sha = 'a'.repeat(40)
+    const stdout = `refs/heads/old 2020-01-01 00:00:00 +0000 aaaaaaa ${sha}`
+    vi.mocked(execa).mockResolvedValue({ stdout } as any)
+
+    const [branch] = await getLocalBranches('/repo')
+    expect(branch).toMatchObject({ name: 'old', lastCommitHash: 'aaaaaaa', tipSha: sha, lastCommitSubject: '' })
   })
 })
 

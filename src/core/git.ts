@@ -62,7 +62,8 @@ async function parseBranchRefs(refNamespace: string, cwd?: string): Promise<GitB
   if (!output) return []
 
   return output.split('\n').map((line) => {
-    const match = line.match(/^(\S+)\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+[+-]\d{4})\s+(\S+)\s+(\S+)\s+(.*)$/)
+    // The subject is optional: `git().trim()` strips the trailing separator when the subject is empty.
+    const match = line.match(/^(\S+)\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+[+-]\d{4})\s+(\S+)\s+(\S+)(?:\s+(.*))?$/)
     if (!match) {
       return {
         name: stripRefPrefix(line.split(' ')[0] ?? '', refNamespace),
@@ -76,7 +77,7 @@ async function parseBranchRefs(refNamespace: string, cwd?: string): Promise<GitB
       lastCommitDate: new Date(match[2]!),
       lastCommitHash: match[3]!,
       tipSha: match[4]!,
-      lastCommitSubject: match[5]!,
+      lastCommitSubject: match[5] ?? '',
     }
   })
 }
@@ -295,7 +296,8 @@ export async function deleteBranch(branch: string, expectedSha: string, cwd?: st
   if (currentBranch === branch || worktreeBranches.includes(branch)) {
     throw new Error('branch is checked out in a worktree')
   }
-  await git(['update-ref', '-d', `refs/heads/${branch}`, expectedSha], cwd)
+  // --no-deref keeps a symbolic branch from resolving to, and deleting, its target.
+  await git(['update-ref', '--no-deref', '-d', `refs/heads/${branch}`, expectedSha], cwd)
   // Mirror `git branch -D`, which also removes the branch's config section; ignore when absent.
   await git(['config', '--remove-section', `branch.${branch}`], cwd).catch(() => undefined)
 }
