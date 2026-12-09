@@ -46,6 +46,13 @@ describe('isProtectedBranch', () => {
     expect(isProtectedBranch('rel-2024/x', config)).toBe(true)
     expect(isProtectedBranch('feature/rel-x', config)).toBe(false)
   })
+
+  it('reflects later changes to protectedBranches', () => {
+    const mutable = { ...config, protectedBranches: ['old'] }
+    expect(isProtectedBranch('new-branch', mutable)).toBe(false)
+    mutable.protectedBranches.push('new-branch')
+    expect(isProtectedBranch('new-branch', mutable)).toBe(true)
+  })
 })
 
 describe('filterSafeToDelete', () => {

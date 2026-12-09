@@ -5,15 +5,8 @@ import { matchesGlob } from '../utils/glob.js'
 
 const PROTECTED_PATTERNS = ['main', 'master', 'develop', 'release', 'production']
 
-const allProtectedByConfig = new WeakMap<BroomConfig, string[]>()
-
 function getAllProtectedPatterns(config: BroomConfig): string[] {
-  let allProtected = allProtectedByConfig.get(config)
-  if (!allProtected) {
-    allProtected = [...new Set([...config.protectedBranches, ...PROTECTED_PATTERNS])]
-    allProtectedByConfig.set(config, allProtected)
-  }
-  return allProtected
+  return [...new Set([...config.protectedBranches, ...PROTECTED_PATTERNS])]
 }
 
 export function isProtectedBranch(branch: string, config: BroomConfig): boolean {
