@@ -74,6 +74,13 @@ function readCharacterClass(value: string, start: number): { end: number; broad:
   return null
 }
 
+// `{n}` yields max = n, `{n,}` yields null (unbounded), `{n,m}` yields m.
+function parseBraceMax(bounds: RegExpExecArray): number | null {
+  if (bounds[2] === undefined) return Number(bounds[1])
+  if (bounds[2] === '') return null
+  return Number(bounds[2])
+}
+
 // Splits a ticket pattern into atoms, hyphens and quantifiers. Returns null for any
 // syntax outside the supported subset.
 function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
@@ -111,9 +118,12 @@ function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
       if (!bounds || [bounds[1], bounds[2]].some((bound) => Number(bound) > MAX_QUANTIFIER_BOUND)) {
         return null
       }
-      const min = Number(bounds[1])
-      const max = bounds[2] === undefined ? min : bounds[2] === '' ? null : Number(bounds[2])
-      tokens.push({ type: 'quantifier', text: '{}', min, max })
+      tokens.push({
+        type: 'quantifier',
+        text: '{}',
+        min: Number(bounds[1]),
+        max: parseBraceMax(bounds),
+      })
       index = end
     } else {
       tokens.push({ type: 'atom', kind: 'literal', broad: false })
@@ -169,6 +179,16 @@ export function isSafeTicketPattern(value: string): boolean {
   return tokens.filter((token) => token.type === 'quantifier').length <= 2
 }
 
+function hasBalancedBrackets(pattern: string): boolean {
+  let depth = 0
+  for (const char of pattern) {
+    if (char === '[') depth++
+    else if (char === ']') depth--
+    if (depth < 0) return false
+  }
+  return depth === 0
+}
+
 function cloneDefaultBranchNaming(): BranchNamingConfig {
   return structuredClone(DEFAULT_BRANCH_NAMING)
 }
@@ -189,15 +209,7 @@ const branchNamingSchema = z.object({
   allowedPrefixes: z.array(z.string().min(1)).default([...DEFAULT_BRANCH_NAMING.allowedPrefixes]),
   ignorePatterns: z.array(z.string().min(1))
     .refine(
-      (patterns) => patterns.every((pattern) => {
-        let depth = 0
-        for (const char of pattern) {
-          if (char === '[') depth++
-          else if (char === ']') depth--
-          if (depth < 0) return false
-        }
-        return depth === 0
-      }),
+      (patterns) => patterns.every(hasBalancedBrackets),
       'ignorePatterns contain unmatched brackets (glob uses *, ?, not [...])',
     )
     .default([...DEFAULT_BRANCH_NAMING.ignorePatterns]),
