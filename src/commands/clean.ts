@@ -111,7 +111,11 @@ async function deleteCandidates(
 ) {
   await runPerItem(candidates, config, {
     dryRunMessage: (branch) => `[dry-run] Would delete: ${branch.name}`,
-    run: (branch) => deleteBranch(branch.name, cwd),
+    run: (branch) => {
+      // Fail closed: without the planned tip SHA the deletion cannot be verified.
+      if (!branch.tipSha) throw new Error('missing planned tip SHA')
+      return deleteBranch(branch.name, branch.tipSha, cwd)
+    },
     onSuccess: (branch) => result.deletedBranches.push(branch.name),
     successMessage: (branch) => `Deleted: ${branch.name}`,
     onFailure: (branch, message) =>
