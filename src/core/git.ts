@@ -1,21 +1,24 @@
-import { execa } from 'execa'
+import { execa, type Options } from 'execa'
 import { statSync, readdirSync } from 'fs'
 import { isAbsolute, join, resolve } from 'path'
 import { isDanglingObjectType, type BranchAuthor, type GitBranch, type DanglingObject } from '../types/index.js'
 import { errorMessage } from '../utils/errors.js'
 import { logger } from '../utils/logger.js'
 
-export async function git(args: string[], cwd?: string) {
-  const { stdout } = await execa('git', args, { cwd })
+async function runGit(args: string[], cwd: string | undefined, options: Pick<Options, 'timeout' | 'env'> = {}) {
+  const { stdout } = await execa('git', args, { cwd, timeout: options.timeout, env: options.env })
   return stdout.trim()
+}
+
+export async function git(args: string[], cwd?: string) {
+  return runGit(args, cwd)
 }
 
 // Bounds network git calls so a stalled remote cannot wedge a scheduled cycle.
 const NETWORK_TIMEOUT_MS = 60_000
 
 async function gitNetwork(args: string[], cwd?: string) {
-  const { stdout } = await execa('git', args, {
-    cwd,
+  return runGit(args, cwd, {
     timeout: NETWORK_TIMEOUT_MS,
     env: {
       GIT_TERMINAL_PROMPT: '0',
@@ -24,7 +27,6 @@ async function gitNetwork(args: string[], cwd?: string) {
       GIT_SSH_COMMAND: `${process.env.GIT_SSH_COMMAND ?? 'ssh'} -o BatchMode=yes`,
     },
   })
-  return stdout.trim()
 }
 
 function stripRefPrefix(ref: string, namespace: string): string {
