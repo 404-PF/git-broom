@@ -4,6 +4,7 @@ import { join, dirname, resolve } from 'path'
 import { logger } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
 import type { BranchNamingConfig, BroomConfig } from '../types/index.js'
+import { BUILT_IN_PROTECTED_BRANCHES } from './safety.js'
 
 export const DEFAULT_BRANCH_NAMING: BranchNamingConfig = {
   requireTicket: true,
@@ -14,7 +15,7 @@ export const DEFAULT_BRANCH_NAMING: BranchNamingConfig = {
 }
 
 const DEFAULT_CONFIG: Omit<BroomConfig, 'schedule'> = {
-  protectedBranches: ['main', 'master', 'develop'],
+  protectedBranches: [...BUILT_IN_PROTECTED_BRANCHES],
   staleDays: 90,
   dryRun: true,
   aggressive: false,
@@ -216,7 +217,7 @@ const branchNamingSchema = z.object({
 })
 
 const configSchema = z.object({
-  protectedBranches: z.array(z.string()).default([...DEFAULT_CONFIG.protectedBranches]),
+  protectedBranches: z.array(z.string()).default([...BUILT_IN_PROTECTED_BRANCHES]),
   staleDays: z.number().int().min(1).default(DEFAULT_CONFIG.staleDays),
   dryRun: z.boolean().default(DEFAULT_CONFIG.dryRun),
   aggressive: z.boolean().default(DEFAULT_CONFIG.aggressive),

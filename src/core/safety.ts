@@ -3,10 +3,10 @@ import type { BroomConfig, GitBranch } from '../types/index.js'
 import { logger } from '../utils/logger.js'
 import { matchesGlob } from '../utils/glob.js'
 
-const PROTECTED_PATTERNS = ['main', 'master', 'develop', 'release', 'production']
+export const BUILT_IN_PROTECTED_BRANCHES = ['main', 'master', 'develop', 'release', 'production'] as const
 
 function getAllProtectedPatterns(config: BroomConfig): string[] {
-  return [...new Set([...config.protectedBranches, ...PROTECTED_PATTERNS])]
+  return [...new Set([...config.protectedBranches, ...BUILT_IN_PROTECTED_BRANCHES])]
 }
 
 export function isProtectedBranch(branch: string, config: BroomConfig): boolean {
