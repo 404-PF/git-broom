@@ -13,6 +13,10 @@ export const logger = {
     console.log(chalk.yellow('⚠'), msg)
   },
 
+  warnStderr(msg: string) {
+    console.error(chalk.yellow('⚠'), msg)
+  },
+
   error(msg: string) {
     console.error(chalk.red('✗'), msg)
   },
@@ -65,6 +69,7 @@ const silentHumanLogger: HumanLogger = {
   info: noop,
   success: noop,
   warn: noop,
+  warnStderr: noop,
   error: noop,
   debug: noop,
   header: noop,
