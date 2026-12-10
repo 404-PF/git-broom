@@ -12,6 +12,7 @@ import { DEFAULT_BRANCH_NAMING, isSafeTicketPattern } from "./config.js";
 import { getGitPath } from "./git.js";
 import { isProtectedBranch } from "./safety.js";
 import { pathEntryExists } from "../utils/fs.js";
+import { errorMessage } from "../utils/errors.js";
 import { matchesGlob } from "../utils/glob.js";
 
 export const HOOK_MARKER = "# git-broom managed hook";
@@ -28,6 +29,18 @@ export interface HookInstallResult {
   hooksDirectory: string;
   installed: HookName[];
   alreadyInstalled: HookName[];
+}
+
+// rolledBack is false when hooks may still be partially changed after a failed install.
+export class HookInstallError extends Error {
+  constructor(
+    message: string,
+    readonly rolledBack: boolean,
+    options?: { cause?: unknown },
+  ) {
+    super(message, options);
+    this.name = "HookInstallError";
+  }
 }
 
 export interface HookCheckResult {
@@ -174,29 +187,33 @@ export async function installHooks(
       });
     }
   } catch (error: unknown) {
-    rollbackHookInstall(applied);
-    throw error;
+    const rolledBack = rollbackHookInstall(applied);
+    throw new HookInstallError(errorMessage(error), rolledBack, { cause: error });
   }
 
   return { hooksDirectory, installed, alreadyInstalled };
 }
 
-// Best-effort: restores hooks changed before a failed install so no partial state is left behind.
-function rollbackHookInstall(applied: { hookPath: string; backedUp: boolean }[]): void {
+// Best-effort: restores hooks changed before a failed install. Returns false if any step failed.
+function rollbackHookInstall(applied: { hookPath: string; backedUp: boolean }[]): boolean {
+  let restored = true;
   for (const { hookPath, backedUp } of applied.reverse()) {
     try {
       unlinkSync(hookPath);
-    } catch {
-      // The hook was never written; nothing to remove.
+    } catch (error: unknown) {
+      // A hook that was never written has nothing to remove.
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") restored = false;
     }
     if (backedUp) {
       try {
         renameSync(`${hookPath}${BACKUP_SUFFIX}`, hookPath);
       } catch {
         // Leave the backup in place so the user can restore it manually.
+        restored = false;
       }
     }
   }
+  return restored;
 }
 
 export function isHookName(value: string): value is HookName {

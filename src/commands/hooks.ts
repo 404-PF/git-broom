@@ -1,6 +1,7 @@
 import type { BroomConfig } from "../types/index.js";
 import {
   getBranchNamingWarnings,
+  HookInstallError,
   installHooks,
   isHookName,
   type HookCheckResult,
@@ -24,7 +25,12 @@ export async function hooksInstallCommand(
   } catch (error: unknown) {
     const message = errorMessage(error);
     if (config.json) {
-      logger.json({ error: message, applied: false });
+      const partial = error instanceof HookInstallError && !error.rolledBack;
+      logger.json(
+        partial
+          ? { error: message, partial: true }
+          : { error: message, applied: false },
+      );
     } else {
       logger.error(message);
     }
