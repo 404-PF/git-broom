@@ -188,7 +188,13 @@ export async function installHooks(
     }
   } catch (error: unknown) {
     const rolledBack = rollbackHookInstall(applied);
-    throw new HookInstallError(errorMessage(error), rolledBack, { cause: error });
+    const backups = applied
+      .filter((entry) => entry.backedUp)
+      .map((entry) => `${entry.hookPath}${BACKUP_SUFFIX}`);
+    const message = rolledBack
+      ? errorMessage(error)
+      : `${errorMessage(error)}; hooks may be partially installed. Restore manually from backups if needed:\n  ${backups.join("\n  ")}`;
+    throw new HookInstallError(message, rolledBack, { cause: error });
   }
 
   return { hooksDirectory, installed, alreadyInstalled };

@@ -19,7 +19,31 @@ const gitMocks = vi.hoisted(() => ({
   getGitPath: vi.fn(),
 }));
 
+const fsFaults = vi.hoisted(() => ({
+  failWriteTo: null as string | null,
+  failBackupRestore: false,
+}));
+
 vi.mock("./git.js", () => gitMocks);
+
+vi.mock("fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("fs")>();
+  return {
+    ...actual,
+    writeFileSync: (path: Parameters<typeof actual.writeFileSync>[0], ...rest: unknown[]) => {
+      if (fsFaults.failWriteTo && String(path) === fsFaults.failWriteTo) {
+        throw new Error("simulated write failure");
+      }
+      return (actual.writeFileSync as (...args: unknown[]) => void)(path, ...rest);
+    },
+    renameSync: (from: Parameters<typeof actual.renameSync>[0], to: Parameters<typeof actual.renameSync>[1]) => {
+      if (fsFaults.failBackupRestore && String(from).endsWith(".git-broom-backup")) {
+        throw new Error("simulated rename failure");
+      }
+      return actual.renameSync(from, to);
+    },
+  };
+});
 
 import { getBranchNamingWarnings, HOOK_MARKER, installHooks } from "./hooks.js";
 
@@ -47,6 +71,8 @@ function makeTempDir() {
 describe("branch naming hooks", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    fsFaults.failWriteTo = null;
+    fsFaults.failBackupRestore = false;
   });
 
   it("warns when a branch has no recognized prefix or ticket", () => {
@@ -199,6 +225,44 @@ describe("branch naming hooks", () => {
       expect(existsSync(danglingTarget)).toBe(false);
     },
   );
+
+  it("rolls back earlier hooks and backups when a mid-install write fails", async () => {
+    const cwd = makeTempDir();
+    const hooksDirectory = join(cwd, "hooks");
+    mkdirSync(hooksDirectory);
+    writeFileSync(join(hooksDirectory, "pre-commit"), "# existing hook\n");
+    writeFileSync(join(hooksDirectory, "pre-push"), "# other hook\n");
+    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+    fsFaults.failWriteTo = join(hooksDirectory, "pre-push");
+
+    const error = await installHooks(cwd).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ name: "HookInstallError", rolledBack: true });
+    expect(existsSync(join(hooksDirectory, "post-checkout"))).toBe(false);
+    expect(readFileSync(join(hooksDirectory, "pre-commit"), "utf8")).toBe("# existing hook\n");
+    expect(readFileSync(join(hooksDirectory, "pre-push"), "utf8")).toBe("# other hook\n");
+    expect(existsSync(join(hooksDirectory, "pre-commit.git-broom-backup"))).toBe(false);
+    expect(existsSync(join(hooksDirectory, "pre-push.git-broom-backup"))).toBe(false);
+  });
+
+  it("tells the user where backups are when rollback fails", async () => {
+    const cwd = makeTempDir();
+    const hooksDirectory = join(cwd, "hooks");
+    mkdirSync(hooksDirectory);
+    writeFileSync(join(hooksDirectory, "pre-commit"), "# existing hook\n");
+    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+    fsFaults.failWriteTo = join(hooksDirectory, "pre-push");
+    fsFaults.failBackupRestore = true;
+
+    const error = await installHooks(cwd).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ name: "HookInstallError", rolledBack: false });
+    expect((error as Error).message).toContain("hooks may be partially installed");
+    expect((error as Error).message).toContain(
+      join(hooksDirectory, "pre-commit.git-broom-backup"),
+    );
+    expect(existsSync(join(hooksDirectory, "pre-commit.git-broom-backup"))).toBe(true);
+  });
 
   it("refuses all installs without writing when any backup path conflicts", async () => {
     const cwd = makeTempDir();
