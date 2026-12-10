@@ -3,6 +3,7 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
+  unlinkSync,
   writeFileSync,
 } from "fs";
 import { join } from "path";
@@ -158,18 +159,44 @@ export async function installHooks(
   }
 
   mkdirSync(hooksDirectory, { recursive: true });
-  for (const hook of installed) {
-    const hookPath = hookPathFor(hooksDirectory, hook);
-    if (pathEntryExists(hookPath)) {
-      renameSync(hookPath, `${hookPath}${BACKUP_SUFFIX}`);
+  const applied: { hookPath: string; backedUp: boolean }[] = [];
+  try {
+    for (const hook of installed) {
+      const hookPath = hookPathFor(hooksDirectory, hook);
+      const backedUp = pathEntryExists(hookPath);
+      if (backedUp) {
+        renameSync(hookPath, `${hookPath}${BACKUP_SUFFIX}`);
+      }
+      applied.push({ hookPath, backedUp });
+      writeFileSync(hookPath, renderHookScript(hook), {
+        encoding: "utf8",
+        mode: 0o755,
+      });
     }
-    writeFileSync(hookPath, renderHookScript(hook), {
-      encoding: "utf8",
-      mode: 0o755,
-    });
+  } catch (error: unknown) {
+    rollbackHookInstall(applied);
+    throw error;
   }
 
   return { hooksDirectory, installed, alreadyInstalled };
+}
+
+// Best-effort: restores hooks changed before a failed install so no partial state is left behind.
+function rollbackHookInstall(applied: { hookPath: string; backedUp: boolean }[]): void {
+  for (const { hookPath, backedUp } of applied.reverse()) {
+    try {
+      unlinkSync(hookPath);
+    } catch {
+      // The hook was never written; nothing to remove.
+    }
+    if (backedUp) {
+      try {
+        renameSync(`${hookPath}${BACKUP_SUFFIX}`, hookPath);
+      } catch {
+        // Leave the backup in place so the user can restore it manually.
+      }
+    }
+  }
 }
 
 export function isHookName(value: string): value is HookName {
