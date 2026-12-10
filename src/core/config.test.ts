@@ -86,13 +86,26 @@ describe('isSafeTicketPattern characterization', () => {
 
 describe('resolveConfig', () => {
   let warnSpy: ReturnType<typeof vi.spyOn>
+  let stdoutSpy: ReturnType<typeof vi.spyOn>
 
   beforeEach(() => {
-    warnSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    warnSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    stdoutSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
   })
 
   afterEach(() => {
     warnSpy.mockRestore()
+    stdoutSpy.mockRestore()
+  })
+
+  it('writes config warnings to stderr so stdout stays clean for --json output', () => {
+    const cwd = makeTempDir()
+    writeFileSync(join(cwd, '.gitbroomrc'), '{ invalid json')
+
+    resolveConfig(cwd, {})
+
+    expect(stdoutSpy).not.toHaveBeenCalled()
+    expect(warnSpy).toHaveBeenCalled()
   })
 
   it('warns and falls back to defaults when .gitbroomrc contains invalid JSON', () => {

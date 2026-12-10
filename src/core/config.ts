@@ -260,7 +260,7 @@ function parseConfigFile(path: string): Partial<BroomConfig> {
     const parsed = JSON.parse(raw)
     return configSchema.partial().parse(parsed)
   } catch (error) {
-    logger.warn(`Ignoring invalid config file at ${path}: ${formatConfigError(error)}`)
+    logger.warnStderr(`Ignoring invalid config file at ${path}: ${formatConfigError(error)}`)
     return {}
   }
 }
@@ -281,7 +281,7 @@ export function resolveConfig(cwd: string, cliOverrides: Partial<BroomConfig>): 
 
   for (const key of CLI_ONLY_SAFETY_KEYS) {
     if (fileConfig[key] === undefined) continue
-    logger.warn(`Ignoring "${key}" in ${configFile}: set it with a CLI flag instead`)
+    logger.warnStderr(`Ignoring "${key}" in ${configFile}: set it with a CLI flag instead`)
     delete fileConfig[key]
   }
 
