@@ -62,7 +62,7 @@ async function parseBranchRefs(refNamespace: string, cwd?: string): Promise<GitB
   if (!output) return []
 
   return output.split('\n').map((line) => {
-    const match = line.match(/^(\S+)\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+[+-]\d{4})\s+(\S+)\s+(.*)$/)
+    const match = line.match(/^(\S+)\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+[+-]\d{4})\s+(\S+)(?:\s+(.*))?$/)
     if (!match) {
       return {
         name: stripRefPrefix(line.split(' ')[0] ?? '', refNamespace),
@@ -75,7 +75,7 @@ async function parseBranchRefs(refNamespace: string, cwd?: string): Promise<GitB
       name: stripRefPrefix(match[1]!, refNamespace),
       lastCommitDate: new Date(match[2]!),
       lastCommitHash: match[3]!,
-      lastCommitSubject: match[4]!,
+      lastCommitSubject: match[4] ?? '',
     }
   })
 }

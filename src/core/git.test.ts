@@ -8,7 +8,7 @@ vi.mock('execa', () => ({
 }))
 
 import { execa } from 'execa'
-import { garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
+import { garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getLocalBranches, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
 
 describe('network git calls', () => {
   beforeEach(() => {
@@ -67,6 +67,33 @@ describe('getUpstreamSyncedBranches', () => {
   })
 })
 
+
+describe('getLocalBranches', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('parses a last-sorting ref with an empty subject instead of falling back to epoch', async () => {
+    vi.mocked(execa).mockResolvedValue({
+      stdout: [
+        'refs/heads/aaa 2026-01-01 10:00:00 +0000 1111111 fix things',
+        'refs/heads/zz-empty 2026-02-02 10:00:00 +0000 2222222 ',
+      ].join('\n'),
+    } as any)
+
+    const branches = await getLocalBranches('/repo')
+
+    expect(branches).toEqual([
+      expect.objectContaining({ name: 'aaa', lastCommitSubject: 'fix things' }),
+      {
+        name: 'zz-empty',
+        lastCommitDate: new Date('2026-02-02 10:00:00 +0000'),
+        lastCommitHash: '2222222',
+        lastCommitSubject: '',
+      },
+    ])
+  })
+})
 
 describe('loadBranchState', () => {
   beforeEach(() => {
