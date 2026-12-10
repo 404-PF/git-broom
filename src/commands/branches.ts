@@ -26,7 +26,7 @@ function ageInDays(date: Date, now: Date): number {
 }
 
 function formatDate(date: Date): string {
-  const diffDays = ageInDays(date, new Date())
+  const diffDays = Math.max(0, ageInDays(date, new Date()))
   if (diffDays === 0) return 'today'
   if (diffDays === 1) return '1 day ago'
   if (diffDays < 30) return `${diffDays} days ago`
