@@ -13,11 +13,26 @@ import {
   requireYesForJsonMutation,
 } from "../core/safety.js";
 import { logger, humanLog } from "../utils/logger.js";
+import { errorMessage } from "../utils/errors.js";
 
 export async function hooksInstallCommand(
   config: BroomConfig,
   cwd?: string,
 ): Promise<void> {
+  try {
+    await runHooksInstall(config, cwd);
+  } catch (error: unknown) {
+    const message = errorMessage(error);
+    if (config.json) {
+      logger.json({ error: message, applied: false });
+    } else {
+      logger.error(message);
+    }
+    process.exitCode = 1;
+  }
+}
+
+async function runHooksInstall(config: BroomConfig, cwd?: string): Promise<void> {
   const plan = await installHooks(cwd, { dryRun: true });
 
   if (config.json) {
