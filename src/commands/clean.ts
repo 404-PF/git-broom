@@ -195,8 +195,14 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
 
   if (!config.dryRun) {
     out.info('Running garbage collection...')
-    await garbageCollect(config.aggressive, cwd)
-    result.garbageCollectionRun = true
+    try {
+      await garbageCollect(config.aggressive, cwd)
+      result.garbageCollectionRun = true
+    } catch (error) {
+      result.gcError = errorMessage(error)
+      process.exitCode = 1
+      out.error(`Garbage collection failed: ${result.gcError}`)
+    }
   } else {
     out.info('[dry-run] Would run garbage collection')
   }

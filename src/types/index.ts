@@ -53,6 +53,7 @@ export interface CleanResult {
   prunedRemotes: string[]
   failedRemotes: Array<{ remote: string; error: string }>
   garbageCollectionRun: boolean
+  gcError?: string
   beforeSize: number
   afterSize: number
   spaceReclaimed: number
