@@ -33,7 +33,6 @@ async function buildStatusReport(
   const dangling = await getDanglingObjectsResult(cwd)
   const danglingObjects = dangling.error !== undefined ? null : dangling.objects.length
   const danglingError = dangling.error
-  if (danglingError !== undefined) process.exitCode = 1
   const remotes = await getRemotes(cwd)
   const gitDirSize = await getGitDirSize(cwd)
 
@@ -94,6 +93,7 @@ export async function statusCommand(
   options: { showAuthors?: boolean } = {},
 ): Promise<RepoStatus> {
   const report = await buildStatusReport(config, cwd, options)
+  if (report.danglingError !== undefined) process.exitCode = 1
 
   if (config.json) {
     logger.json(report)
