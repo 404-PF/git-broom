@@ -21,10 +21,6 @@ export const logger = {
     console.error(chalk.red('✗'), msg)
   },
 
-  debug(msg: string) {
-    console.log(chalk.gray('▸'), msg)
-  },
-
   header(title: string) {
     console.log()
     console.log(chalk.bold.cyan(`🧹 ${title}`))
@@ -71,7 +67,6 @@ const silentHumanLogger: HumanLogger = {
   warn: noop,
   warnStderr: noop,
   error: noop,
-  debug: noop,
   header: noop,
   table: noop,
   summary: noop,
