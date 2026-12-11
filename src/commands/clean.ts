@@ -216,7 +216,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
     out.summary(
       result.deletedBranches.length,
       result.spaceReclaimed,
-      result.failedBranches.length + result.failedRemotes.length,
+      result.failedBranches.length + result.failedRemotes.length + (result.gcError ? 1 : 0),
     )
   }
 
