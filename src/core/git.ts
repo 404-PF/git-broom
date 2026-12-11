@@ -5,20 +5,16 @@ import { isDanglingObjectType, type BranchAuthor, type GitBranch, type DanglingO
 import { errorMessage } from '../utils/errors.js'
 import { logger } from '../utils/logger.js'
 
-async function runGit(args: string[], cwd: string | undefined, options: Pick<Options, 'timeout' | 'env'> = {}) {
+async function git(args: string[], cwd: string | undefined, options: Pick<Options, 'timeout' | 'env'> = {}) {
   const { stdout } = await execa('git', args, { cwd, timeout: options.timeout, env: options.env })
   return stdout.trim()
-}
-
-export async function git(args: string[], cwd?: string) {
-  return runGit(args, cwd)
 }
 
 // Bounds network git calls so a stalled remote cannot wedge a scheduled cycle.
 const NETWORK_TIMEOUT_MS = 60_000
 
 async function gitNetwork(args: string[], cwd?: string) {
-  return runGit(args, cwd, {
+  return git(args, cwd, {
     timeout: NETWORK_TIMEOUT_MS,
     env: {
       GIT_TERMINAL_PROMPT: '0',
