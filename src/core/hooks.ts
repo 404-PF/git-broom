@@ -129,23 +129,25 @@ function hookPathFor(hooksDirectory: string, hook: HookName): string {
   return join(hooksDirectory, hook);
 }
 
+function backupPathFor(hookPath: string): string {
+  return `${hookPath}${BACKUP_SUFFIX}`;
+}
+
 // Uses lstat so dangling symlinks count as existing entries and are backed up, not followed.
 function isManagedHook(hookPath: string): boolean {
   const stats = lstatSync(hookPath);
   return stats.isFile() && readFileSync(hookPath, "utf8").includes(HOOK_MARKER);
 }
 
-export async function installHooks(
-  cwd?: string,
-  options: { dryRun?: boolean } = {},
-): Promise<HookInstallResult> {
-  const hooksDirectory = await getGitPath("hooks", cwd);
-
+// Preflight every hook before touching the filesystem so a conflict cannot leave a partial install.
+function planHookInstall(hooksDirectory: string): {
+  installed: HookName[];
+  alreadyInstalled: HookName[];
+} {
   const installed: HookName[] = [];
   const alreadyInstalled: HookName[] = [];
   const conflicts: string[] = [];
 
-  // Preflight every hook before touching the filesystem so a conflict cannot leave a partial install.
   for (const hook of HOOK_NAMES) {
     const hookPath = hookPathFor(hooksDirectory, hook);
     if (!pathEntryExists(hookPath)) {
@@ -153,7 +155,7 @@ export async function installHooks(
     } else if (isManagedHook(hookPath)) {
       alreadyInstalled.push(hook);
     } else {
-      const backupPath = `${hookPath}${BACKUP_SUFFIX}`;
+      const backupPath = backupPathFor(hookPath);
       if (pathEntryExists(backupPath)) {
         conflicts.push(`${hookPath} (backup already exists at ${backupPath})`);
       }
@@ -167,10 +169,10 @@ export async function installHooks(
     );
   }
 
-  if (options.dryRun) {
-    return { hooksDirectory, installed, alreadyInstalled };
-  }
+  return { installed, alreadyInstalled };
+}
 
+function applyHookInstall(hooksDirectory: string, installed: HookName[]): void {
   mkdirSync(hooksDirectory, { recursive: true });
   const applied: { hookPath: string; backedUp: boolean }[] = [];
   try {
@@ -178,7 +180,7 @@ export async function installHooks(
       const hookPath = hookPathFor(hooksDirectory, hook);
       const backedUp = pathEntryExists(hookPath);
       if (backedUp) {
-        renameSync(hookPath, `${hookPath}${BACKUP_SUFFIX}`);
+        renameSync(hookPath, backupPathFor(hookPath));
       }
       applied.push({ hookPath, backedUp });
       writeFileSync(hookPath, renderHookScript(hook), {
@@ -190,11 +192,23 @@ export async function installHooks(
     const rolledBack = rollbackHookInstall(applied);
     const backups = applied
       .filter((entry) => entry.backedUp)
-      .map((entry) => `${entry.hookPath}${BACKUP_SUFFIX}`);
+      .map((entry) => backupPathFor(entry.hookPath));
     const message = rolledBack
       ? errorMessage(error)
       : `${errorMessage(error)}; hooks may be partially installed. Restore manually from backups if needed:\n  ${backups.join("\n  ")}`;
     throw new HookInstallError(message, rolledBack, { cause: error });
+  }
+}
+
+export async function installHooks(
+  cwd?: string,
+  options: { dryRun?: boolean } = {},
+): Promise<HookInstallResult> {
+  const hooksDirectory = await getGitPath("hooks", cwd);
+  const { installed, alreadyInstalled } = planHookInstall(hooksDirectory);
+
+  if (!options.dryRun) {
+    applyHookInstall(hooksDirectory, installed);
   }
 
   return { hooksDirectory, installed, alreadyInstalled };
@@ -212,7 +226,7 @@ function rollbackHookInstall(applied: { hookPath: string; backedUp: boolean }[])
     }
     if (backedUp) {
       try {
-        renameSync(`${hookPath}${BACKUP_SUFFIX}`, hookPath);
+        renameSync(backupPathFor(hookPath), hookPath);
       } catch {
         // Leave the backup in place so the user can restore it manually.
         restored = false;
