@@ -56,9 +56,10 @@ export async function getCurrentBranch(cwd?: string): Promise<string | null> {
   }
 }
 
-async function parseBranchRefs(refNamespace: string, cwd?: string): Promise<GitBranch[]> {
+export async function getLocalBranches(cwd?: string): Promise<GitBranch[]> {
+  const namespace = 'refs/heads/'
   const output = await git(
-    ['for-each-ref', '--format=%(refname) %(committerdate:iso8601) %(objectname:short) %(subject)', refNamespace],
+    ['for-each-ref', '--format=%(refname) %(committerdate:iso8601) %(objectname:short) %(subject)', namespace],
     cwd,
   )
   if (!output) return []
@@ -67,27 +68,19 @@ async function parseBranchRefs(refNamespace: string, cwd?: string): Promise<GitB
     const match = line.match(/^(\S+)\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+[+-]\d{4})\s+(\S+)(?:\s+(.*))?$/)
     if (!match) {
       return {
-        name: stripRefPrefix(line.split(' ')[0] ?? '', refNamespace),
+        name: stripRefPrefix(line.split(' ')[0] ?? '', namespace),
         lastCommitDate: new Date(0),
         lastCommitHash: '',
         lastCommitSubject: '',
       }
     }
     return {
-      name: stripRefPrefix(match[1]!, refNamespace),
+      name: stripRefPrefix(match[1]!, namespace),
       lastCommitDate: new Date(match[2]!),
       lastCommitHash: match[3]!,
       lastCommitSubject: match[4] ?? '',
     }
   })
-}
-
-export async function getLocalBranches(cwd?: string): Promise<GitBranch[]> {
-  return parseBranchRefs('refs/heads/', cwd)
-}
-
-export async function getRemoteBranches(cwd?: string): Promise<GitBranch[]> {
-  return parseBranchRefs('refs/remotes/', cwd)
 }
 
 // Each record's first field is the ref with `namespace` stripped; remaining fields follow the format order.
