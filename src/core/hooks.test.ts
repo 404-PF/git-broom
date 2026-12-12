@@ -89,6 +89,23 @@ describe("branch naming hooks", () => {
     ]);
   });
 
+  it("rejects a bare branch name equal to an allowed prefix", () => {
+    expect(
+      getBranchNamingWarnings("fix", {
+        ...baseConfig,
+        branchNaming: {
+          ...baseConfig.branchNaming!,
+          requireTicket: false,
+        },
+      }),
+    ).toEqual([
+      {
+        branch: "fix",
+        reasons: ["missing a recognized prefix (feature, fix)"],
+      },
+    ]);
+  });
+
   it("accepts a branch with a configured prefix and ticket", () => {
     expect(
       getBranchNamingWarnings("feature/PROJ-42-cleanup", baseConfig),

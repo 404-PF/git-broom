@@ -66,8 +66,9 @@ function getBranchNamingReasons(
   const reasons: string[] = [];
 
   if (rules.requirePrefix) {
-    const prefix = branch.split("/")[0];
-    if (!rules.allowedPrefixes.includes(prefix)) {
+    const slash = branch.indexOf("/");
+    const prefix = slash === -1 ? undefined : branch.slice(0, slash);
+    if (prefix === undefined || !rules.allowedPrefixes.includes(prefix)) {
       reasons.push(
         `missing a recognized prefix (${rules.allowedPrefixes.join(", ")})`,
       );
