@@ -7,20 +7,28 @@ import {
 import { getDanglingObjectsResult, garbageCollect } from '../core/git.js'
 import { logger, humanLog } from '../utils/logger.js'
 import { confirmAction, dryRunWarning, requireYesForJsonMutation } from '../core/safety.js'
+import { errorMessage } from '../utils/errors.js'
 
 async function pruneDanglingObjects(
   config: BroomConfig,
-  count: number,
+  report: ObjectsReport,
   cwd?: string,
 ): Promise<boolean> {
   const confirmed = await confirmAction(
-    `Prune ${count} dangling objects?`,
+    `Prune ${report.total} dangling objects?`,
     config.skipConfirmation,
   )
   if (!confirmed) return false
 
   humanLog(config).info('Running garbage collection...')
-  await garbageCollect(config.aggressive, cwd, { pruneNow: true })
+  try {
+    await garbageCollect(config.aggressive, cwd, { pruneNow: true })
+  } catch (error) {
+    report.gcError = errorMessage(error)
+    process.exitCode = 1
+    humanLog(config).error(`Garbage collection failed: ${report.gcError}`)
+    return false
+  }
   return true
 }
 
@@ -64,7 +72,7 @@ export async function objectsCommand(
     if (options.prune && !config.dryRun) {
       if (!requireYesForJsonMutation(config, 'object prune runs')) return report
 
-      report.pruned = await pruneDanglingObjects(config, objects.length, cwd)
+      report.pruned = await pruneDanglingObjects(config, report, cwd)
     }
 
     return finish()
@@ -86,8 +94,8 @@ export async function objectsCommand(
       return report
     }
 
-    if (!(await pruneDanglingObjects(config, objects.length, cwd))) {
-      logger.info('Aborted.')
+    if (!(await pruneDanglingObjects(config, report, cwd))) {
+      if (!report.gcError) logger.info('Aborted.')
       return report
     }
 

@@ -125,4 +125,5 @@ export interface ObjectsReport {
   objects: DanglingObject[]
   pruned: boolean
   fsckError?: string
+  gcError?: string
 }

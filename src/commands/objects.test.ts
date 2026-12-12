@@ -111,4 +111,22 @@ describe('objectsCommand prune', () => {
     expect(report.pruned).toBe(true)
     expect(JSON.parse(logSpy.mock.calls[0]?.[0] as string).pruned).toBe(true)
   })
+
+  it('emits JSON with gcError and exit code 1 when garbage collection fails', async () => {
+    safetyMocks.confirmAction.mockResolvedValue(true)
+    gitMocks.garbageCollect.mockRejectedValueOnce(new Error('gc.pid exists'))
+
+    const report = await objectsCommand(
+      { ...baseConfig, json: true, skipConfirmation: true },
+      { prune: true },
+      '/repo',
+    )
+
+    expect(report.pruned).toBe(false)
+    expect(report.gcError).toBe('gc.pid exists')
+    expect(process.exitCode).toBe(1)
+    const emitted = JSON.parse(logSpy.mock.calls[0]?.[0] as string)
+    expect(emitted.pruned).toBe(false)
+    expect(emitted.gcError).toBe('gc.pid exists')
+  })
 })
