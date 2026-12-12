@@ -49,6 +49,12 @@ async function buildCleanupPlan(config: BroomConfig, cwd?: string) {
     worktreeBranches,
   )
   skipped.push(...staleUnmerged.map((b) => `${b.name} (unmerged)`))
+  // Protected branches are excluded from classification, so report the ones that would otherwise have been cleaned.
+  skipped.push(
+    ...classified.protected
+      .filter((b) => mergedNames.has(b.name) || staleNames.has(b.name))
+      .map((b) => `${b.name} (protected)`),
+  )
 
   const safeSet = new Set(safe)
   const safeCandidates = allCandidates.filter((c) => safeSet.has(c.branch))
