@@ -10,7 +10,7 @@ import type {
   GitBranch,
 } from '../types/index.js'
 import { getBranchAuthors, loadBranchState } from '../core/git.js'
-import { isProtectedBranch } from '../core/safety.js'
+import { classifyBranches, type ClassifiedBranches } from '../core/classify.js'
 import { logger } from '../utils/logger.js'
 
 const AGE_BUCKETS: readonly BranchAgeBucket[] = [
@@ -134,36 +134,6 @@ function renderBranchAgeHistogram(histogram: BranchAgeHistogramEntry[]): void {
     const row = `${entry.bucket.padEnd(7)} ${bar} ${entry.count}`
     console.log(colorHistogramRow(entry.bucket, row))
   }
-}
-
-interface ClassifiedBranches {
-  merged: GitBranch[]
-  stale: GitBranch[]
-  active: GitBranch[]
-  protected: GitBranch[]
-}
-
-function classifyBranches(
-  localBranches: GitBranch[],
-  mergedNames: Set<string>,
-  staleNames: Set<string>,
-  config: BroomConfig,
-): ClassifiedBranches {
-  const classified: ClassifiedBranches = { merged: [], stale: [], active: [], protected: [] }
-
-  for (const branch of localBranches) {
-    if (isProtectedBranch(branch.name, config)) {
-      classified.protected.push(branch)
-    } else if (mergedNames.has(branch.name)) {
-      classified.merged.push(branch)
-    } else if (staleNames.has(branch.name)) {
-      classified.stale.push(branch)
-    } else {
-      classified.active.push(branch)
-    }
-  }
-
-  return classified
 }
 
 function buildBranchesReport(

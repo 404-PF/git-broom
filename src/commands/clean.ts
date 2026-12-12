@@ -10,6 +10,7 @@ import {
   garbageCollect,
   getGitDirSize,
 } from '../core/git.js'
+import { classifyBranches } from '../core/classify.js'
 import {
   filterSafeToDelete,
   confirmAction,
@@ -28,8 +29,9 @@ async function buildCleanupPlan(config: BroomConfig, cwd?: string) {
   const worktreeBranches = await getWorktreeBranches(cwd)
   const remotes = await getRemotes(cwd)
 
-  const mergedBranches = localBranches.filter((b) => mergedNames.has(b.name))
-  const staleOnly = localBranches.filter((b) => staleNames.has(b.name) && !mergedNames.has(b.name))
+  const classified = classifyBranches(localBranches, mergedNames, staleNames, config)
+  const mergedBranches = classified.merged
+  const staleOnly = classified.stale
   const syncedNames =
     staleOnly.length > 0 ? await getUpstreamSyncedBranches(cwd) : new Set<string>()
   // Stale branches are only deletable when no commit would be lost: fully pushed to upstream.

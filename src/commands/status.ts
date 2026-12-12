@@ -8,6 +8,7 @@ import {
   getRemotes,
   getGitDirSize,
 } from '../core/git.js'
+import { classifyBranches } from '../core/classify.js'
 import { logger, formatBytes } from '../utils/logger.js'
 
 export function countBranchesByAuthor(
@@ -30,6 +31,7 @@ async function buildStatusReport(
 ): Promise<RepoStatus> {
   const currentBranch = await getCurrentBranch(cwd)
   const { localBranches, mergedNames, staleNames } = await loadBranchState(config.staleDays, cwd)
+  const classified = classifyBranches(localBranches, mergedNames, staleNames, config)
   const dangling = await getDanglingObjectsResult(cwd)
   const danglingObjects = dangling.error !== undefined ? null : dangling.objects.length
   const danglingError = dangling.error
@@ -40,7 +42,7 @@ async function buildStatusReport(
     currentBranch,
     totalBranches: localBranches.length,
     mergedBranches: mergedNames.size,
-    staleBranches: staleNames.size,
+    staleBranches: classified.stale.length,
     danglingObjects,
     gitDirSize,
     remotes,
