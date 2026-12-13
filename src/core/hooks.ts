@@ -151,17 +151,16 @@ function planHookInstall(hooksDirectory: string): {
 
   for (const hook of HOOK_NAMES) {
     const hookPath = hookPathFor(hooksDirectory, hook);
-    if (!pathEntryExists(hookPath)) {
-      installed.push(hook);
-    } else if (isManagedHook(hookPath)) {
+    if (pathEntryExists(hookPath) && isManagedHook(hookPath)) {
       alreadyInstalled.push(hook);
-    } else {
-      const backupPath = backupPathFor(hookPath);
-      if (pathEntryExists(backupPath)) {
-        conflicts.push(`${hookPath} (backup already exists at ${backupPath})`);
-      }
-      installed.push(hook);
+      continue;
     }
+    // A leftover backup would be executed by the new wrapper, so it must be refused even when the hook is missing.
+    const backupPath = backupPathFor(hookPath);
+    if (pathEntryExists(backupPath)) {
+      conflicts.push(`${hookPath} (backup already exists at ${backupPath})`);
+    }
+    installed.push(hook);
   }
 
   if (conflicts.length > 0) {

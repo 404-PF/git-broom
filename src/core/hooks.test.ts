@@ -294,6 +294,18 @@ describe("branch naming hooks", () => {
     expect(readFileSync(join(hooksDirectory, "pre-push"), "utf8")).toBe("# existing\n");
   });
 
+  it("refuses installs when a backup remains for a missing hook", async () => {
+    const cwd = makeTempDir();
+    const hooksDirectory = join(cwd, "hooks");
+    mkdirSync(hooksDirectory);
+    writeFileSync(join(hooksDirectory, "pre-commit.git-broom-backup"), "#!/bin/sh\necho old\n", { mode: 0o755 });
+    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+
+    await expect(installHooks(cwd)).rejects.toThrow("no hooks were changed");
+    expect(existsSync(join(hooksDirectory, "pre-commit"))).toBe(false);
+    expect(existsSync(join(hooksDirectory, "pre-push"))).toBe(false);
+  });
+
   it("reports planned installs without writing in dry-run mode", async () => {
     const cwd = makeTempDir();
     const hooksDirectory = join(cwd, "hooks");
