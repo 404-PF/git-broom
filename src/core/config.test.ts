@@ -383,7 +383,7 @@ describe('resolveConfig', () => {
       JSON.stringify({
         protectedBranches: ['staging', 'hotfix/*'],
         staleDays: 30,
-        branchNaming: { ticketPattern: '(a|b)+' },
+        branchNaming: { ticketPattern: '(a|b)+', requireTicket: false },
       }),
     )
 
@@ -392,6 +392,10 @@ describe('resolveConfig', () => {
     expect(config.protectedBranches).toEqual(['staging', 'hotfix/*'])
     expect(config.staleDays).toBe(30)
     expect(config.branchNaming?.ticketPattern).toBe(DEFAULT_BRANCH_NAMING.ticketPattern)
-    expect(warnSpy).toHaveBeenCalled()
+    expect(config.branchNaming?.requireTicket).toBe(false)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining('branchNaming.ticketPattern'),
+    )
   })
 })

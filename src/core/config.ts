@@ -255,6 +255,36 @@ function formatConfigError(error: unknown): string {
   return errorMessage(error)
 }
 
+function issueDetails(prefix: string, issues: z.ZodIssue[]): string[] {
+  return issues.map((issue) => `${[prefix, ...issue.path].join('.')}: ${issue.message}`)
+}
+
+function warnInvalidConfig(configPath: string, details: string[]): void {
+  logger.warnStderr(`Ignoring invalid config file at ${configPath}: ${details.join('; ')}`)
+}
+
+// Each subfield falls back to its own default so valid siblings are kept.
+function parseBranchNaming(value: unknown, configPath: string): BranchNamingConfig | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    warnInvalidConfig(configPath, ['branchNaming: expected an object'])
+    return undefined
+  }
+
+  const naming: Record<string, unknown> = {}
+  const details: string[] = []
+  for (const [subKey, subSchema] of Object.entries(branchNamingSchema.shape)) {
+    const fieldResult = subSchema.safeParse((value as Record<string, unknown>)[subKey])
+    if (fieldResult.success) {
+      naming[subKey] = fieldResult.data
+    } else {
+      details.push(...issueDetails(`branchNaming.${subKey}`, fieldResult.error.issues))
+      naming[subKey] = subSchema.parse(undefined)
+    }
+  }
+  if (details.length > 0) warnInvalidConfig(configPath, details)
+  return naming as unknown as BranchNamingConfig
+}
+
 function parseConfigFile(path: string): Partial<BroomConfig> {
   let parsed: unknown
   try {
@@ -273,11 +303,16 @@ function parseConfigFile(path: string): Partial<BroomConfig> {
   const result: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(parsed)) {
     if (!Object.hasOwn(configSchema.shape, key)) continue
+    if (key === 'branchNaming') {
+      const naming = parseBranchNaming(value, path)
+      if (naming !== undefined) result[key] = naming
+      continue
+    }
     const fieldResult = configSchema.shape[key as keyof typeof configSchema.shape].safeParse(value)
     if (fieldResult.success) {
       result[key] = fieldResult.data
     } else {
-      logger.warnStderr(`Ignoring invalid config file at ${path}: ${key}: ${formatConfigError(fieldResult.error)}`)
+      warnInvalidConfig(path, issueDetails(key, fieldResult.error.issues))
     }
   }
   return result as Partial<BroomConfig>
