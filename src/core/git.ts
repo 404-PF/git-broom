@@ -52,7 +52,7 @@ export async function getCurrentBranch(cwd?: string): Promise<string | null> {
   }
 }
 
-// Malformed lines fall back to an epoch date and no `tipSha`; deleteBranch relies on the missing tipSha to fail closed.
+// Malformed lines fall back to an epoch date and no `tipSha`; the clean command relies on the missing tipSha to fail closed.
 export function parseLocalBranchLine(line: string, namespace: string): GitBranch {
   // The subject is optional: `git().trim()` strips the trailing separator when the subject is empty.
   const match = line.match(/^(\S+)\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+[+-]\d{4})\s+(\S+)\s+(\S+)(?:\s+(.*))?$/)
