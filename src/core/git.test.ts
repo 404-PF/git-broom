@@ -8,7 +8,7 @@ vi.mock('execa', () => ({
 }))
 
 import { execa } from 'execa'
-import { garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getLocalBranches, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
+import { deleteBranch, garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getLocalBranches, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
 
 describe('network git calls', () => {
   beforeEach(() => {
@@ -76,19 +76,20 @@ describe('getLocalBranches', () => {
   it('parses a last-sorting ref with an empty subject instead of falling back to epoch', async () => {
     vi.mocked(execa).mockResolvedValue({
       stdout: [
-        'refs/heads/aaa 2026-01-01 10:00:00 +0000 1111111 fix things',
-        'refs/heads/zz-empty 2026-02-02 10:00:00 +0000 2222222 ',
+        `refs/heads/aaa 2026-01-01 10:00:00 +0000 1111111 ${'c'.repeat(40)} fix things`,
+        `refs/heads/zz-empty 2026-02-02 10:00:00 +0000 2222222 ${'d'.repeat(40)} `,
       ].join('\n'),
     } as any)
 
     const branches = await getLocalBranches('/repo')
 
     expect(branches).toEqual([
-      expect.objectContaining({ name: 'aaa', lastCommitSubject: 'fix things' }),
+      expect.objectContaining({ name: 'aaa', lastCommitSubject: 'fix things', tipSha: 'c'.repeat(40) }),
       {
         name: 'zz-empty',
         lastCommitDate: new Date('2026-02-02 10:00:00 +0000'),
         lastCommitHash: '2222222',
+        tipSha: 'd'.repeat(40),
         lastCommitSubject: '',
       },
     ])
@@ -351,5 +352,54 @@ describe('garbageCollect', () => {
   it('uses plain gc by default', async () => {
     await garbageCollect(false, '/repo')
     expect(lastGitArgs()).toEqual(['gc'])
+  })
+})
+
+describe('deleteBranch', () => {
+  function mockGit(options: { current?: string; worktrees?: string[]; configFails?: boolean } = {}) {
+    vi.mocked(execa).mockImplementation((async (_file: string, args: string[]) => {
+      const key = args.join(' ')
+      if (key === 'branch --show-current') return { stdout: options.current ?? 'main' }
+      if (key === 'worktree list --porcelain') {
+        return { stdout: options.worktrees?.map((b) => `worktree /w\nbranch refs/heads/${b}\n`).join('\n') ?? '' }
+      }
+      if (key.startsWith('config --remove-section') && options.configFails) throw new Error('no such section')
+      return { stdout: '' }
+    }) as any)
+  }
+
+  const gitCalls = () => vi.mocked(execa).mock.calls.map(([, args]) => (args as string[]).join(' '))
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('rejects a branch checked out in a worktree without updating refs', async () => {
+    mockGit({ worktrees: ['feature/x'] })
+
+    await expect(deleteBranch('feature/x', 'abc123', '/repo')).rejects.toThrow('checked out')
+    expect(gitCalls().some((call) => call.startsWith('update-ref'))).toBe(false)
+  })
+
+  it('rejects the currently checked-out branch', async () => {
+    mockGit({ current: 'feature/y' })
+
+    await expect(deleteBranch('feature/y', 'abc123', '/repo')).rejects.toThrow('checked out')
+    expect(gitCalls().some((call) => call.startsWith('update-ref'))).toBe(false)
+  })
+
+  it('deletes with --no-deref and compare-and-delete against the expected SHA, then removes the branch config section', async () => {
+    mockGit()
+
+    await deleteBranch('feature/z', 'abc123', '/repo')
+
+    expect(gitCalls()).toContain('update-ref --no-deref -d refs/heads/feature/z abc123')
+    expect(gitCalls()).toContain('config --remove-section branch.feature/z')
+  })
+
+  it('still succeeds when the branch has no config section to remove', async () => {
+    mockGit({ configFails: true })
+
+    await expect(deleteBranch('feature/z', 'abc123', '/repo')).resolves.toBeUndefined()
   })
 })
