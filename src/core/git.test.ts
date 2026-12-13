@@ -8,7 +8,43 @@ vi.mock('execa', () => ({
 }))
 
 import { execa } from 'execa'
-import { deleteBranch, garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getLocalBranches, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
+import { deleteBranch, garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getLocalBranches, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, parseLocalBranchLine, pruneRemote } from './git.js'
+
+describe('parseLocalBranchLine', () => {
+  it('parses a normal for-each-ref line', () => {
+    const line = 'refs/heads/feature/x 2024-01-02 03:04:05 +0000 abc1234 abc1234567890abcdef1234567890abcdef123456 Add thing'
+
+    expect(parseLocalBranchLine(line, 'refs/heads/')).toEqual({
+      name: 'feature/x',
+      lastCommitDate: new Date('2024-01-02 03:04:05 +0000'),
+      lastCommitHash: 'abc1234',
+      tipSha: 'abc1234567890abcdef1234567890abcdef123456',
+      lastCommitSubject: 'Add thing',
+    })
+  })
+
+  it('keeps an empty subject as an empty string', () => {
+    const line = 'refs/heads/main 2024-01-02 03:04:05 +0000 abc1234 abc1234567890abcdef1234567890abcdef123456'
+
+    expect(parseLocalBranchLine(line, 'refs/heads/')).toMatchObject({
+      name: 'main',
+      lastCommitSubject: '',
+      tipSha: 'abc1234567890abcdef1234567890abcdef123456',
+    })
+  })
+
+  it('falls back to epoch date and omits tipSha for a malformed line', () => {
+    const result = parseLocalBranchLine('refs/heads/broken not-a-date', 'refs/heads/')
+
+    expect(result).toEqual({
+      name: 'broken',
+      lastCommitDate: new Date(0),
+      lastCommitHash: '',
+      lastCommitSubject: '',
+    })
+    expect(result).not.toHaveProperty('tipSha')
+  })
+})
 
 describe('network git calls', () => {
   beforeEach(() => {
