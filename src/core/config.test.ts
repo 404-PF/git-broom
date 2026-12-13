@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isSafeTicketPattern, resolveConfig } from './config.js'
+import { DEFAULT_BRANCH_NAMING, isSafeTicketPattern, resolveConfig } from './config.js'
 
 function makeTempDir() {
   return mkdtempSync(join(tmpdir(), 'git-broom-config-'))
@@ -374,5 +374,24 @@ describe('resolveConfig', () => {
 
     expect(config.staleDays).toBe(90)
     expect(config.dryRun).toBe(false)
+  })
+
+  it('keeps protectedBranches and staleDays when branchNaming is invalid', () => {
+    const cwd = makeTempDir()
+    writeFileSync(
+      join(cwd, '.gitbroomrc'),
+      JSON.stringify({
+        protectedBranches: ['staging', 'hotfix/*'],
+        staleDays: 30,
+        branchNaming: { ticketPattern: '(a|b)+' },
+      }),
+    )
+
+    const config = resolveConfig(cwd, {})
+
+    expect(config.protectedBranches).toEqual(['staging', 'hotfix/*'])
+    expect(config.staleDays).toBe(30)
+    expect(config.branchNaming?.ticketPattern).toBe(DEFAULT_BRANCH_NAMING.ticketPattern)
+    expect(warnSpy).toHaveBeenCalled()
   })
 })

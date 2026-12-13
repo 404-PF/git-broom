@@ -256,14 +256,31 @@ function formatConfigError(error: unknown): string {
 }
 
 function parseConfigFile(path: string): Partial<BroomConfig> {
+  let parsed: unknown
   try {
-    const raw = readFileSync(path, 'utf-8')
-    const parsed = JSON.parse(raw)
-    return configSchema.partial().parse(parsed)
+    parsed = JSON.parse(readFileSync(path, 'utf-8'))
   } catch (error) {
     logger.warnStderr(`Ignoring invalid config file at ${path}: ${formatConfigError(error)}`)
     return {}
   }
+
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    logger.warnStderr(`Ignoring invalid config file at ${path}: root: expected an object`)
+    return {}
+  }
+
+  // Validate each key independently so one invalid field only drops itself, not the whole file.
+  const result: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(parsed)) {
+    if (!Object.hasOwn(configSchema.shape, key)) continue
+    const fieldResult = configSchema.shape[key as keyof typeof configSchema.shape].safeParse(value)
+    if (fieldResult.success) {
+      result[key] = fieldResult.data
+    } else {
+      logger.warnStderr(`Ignoring invalid config file at ${path}: ${key}: ${formatConfigError(fieldResult.error)}`)
+    }
+  }
+  return result as Partial<BroomConfig>
 }
 
 function definedEntries(overrides: Partial<BroomConfig>): Partial<BroomConfig> {
