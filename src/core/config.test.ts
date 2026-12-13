@@ -136,6 +136,28 @@ describe('resolveConfig', () => {
     )
   })
 
+  it('keeps valid siblings and reports invalid branchNaming fields and top-level keys in stderr', () => {
+    const cwd = makeTempDir()
+    const configPath = join(cwd, '.gitbroomrc')
+    writeFileSync(
+      configPath,
+      JSON.stringify({ staleDays: 1.5, branchNaming: { requireTicket: 'yes', requirePrefix: true } })
+    )
+
+    const config = resolveConfig(cwd, {})
+
+    expect(config.staleDays).toBe(90)
+    expect(config.branchNaming?.requirePrefix).toBe(true)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.any(String),
+      `Ignoring invalid config file at ${configPath}: staleDays: Expected integer, received float`
+    )
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining(`Ignoring invalid config file at ${configPath}: branchNaming.requireTicket:`)
+    )
+  })
+
   it('warns and falls back to defaults when staleDays is fractional', () => {
     const cwd = makeTempDir()
     const configPath = join(cwd, '.gitbroomrc')
