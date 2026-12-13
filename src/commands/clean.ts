@@ -62,7 +62,7 @@ async function buildCleanupPlan(config: BroomConfig, cwd?: string) {
   return { currentBranch, remotes, safe: safeCandidates, skipped }
 }
 
-function printCleanupPlan(config: BroomConfig, plan: CleanupPlan, result: CleanResult) {
+function printCleanupPlan(config: BroomConfig, plan: CleanupPlan) {
   const out = humanLog(config)
   out.header('Git Broom Cleanup')
   if (config.dryRun && !config.json) {
@@ -70,8 +70,8 @@ function printCleanupPlan(config: BroomConfig, plan: CleanupPlan, result: CleanR
   }
 
   out.info(`Found ${plan.safe.length} branches to clean:`)
-  for (const branch of result.candidateBranches) {
-    const reason = branch.reason === 'merged' ? 'merged' : `stale (>${config.staleDays}d)`
+  for (const { branch, reason: rawReason } of plan.safe) {
+    const reason = rawReason === 'merged' ? 'merged' : `stale (>${config.staleDays}d)`
     out.info(`  - ${branch.name} (${reason})`)
   }
   if (plan.skipped.length > 0) {
@@ -171,7 +171,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
 
   const mutatingRun = !config.dryRun
 
-  printCleanupPlan(config, plan, result)
+  printCleanupPlan(config, plan)
 
   if (mutatingRun && !requireYesForJsonMutation(config, 'clean runs')) {
     return result
