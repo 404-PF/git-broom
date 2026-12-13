@@ -263,6 +263,26 @@ function warnInvalidConfig(configPath: string, details: string[]): void {
   logger.warnStderr(`Ignoring invalid config file at ${configPath}: ${details.join('; ')}`)
 }
 
+// Returns the valid fields in `data` and collects issue details for the invalid ones.
+function validateFields(
+  shape: Record<string, z.ZodType>,
+  value: Record<string, unknown>,
+  keyPrefix: string,
+): { data: Record<string, unknown>; details: string[] } {
+  const data: Record<string, unknown> = {}
+  const details: string[] = []
+  for (const [key, schema] of Object.entries(shape)) {
+    const fieldResult = schema.safeParse(value[key])
+    const fieldPath = keyPrefix ? `${keyPrefix}.${key}` : key
+    if (fieldResult.success) {
+      data[key] = fieldResult.data
+    } else {
+      details.push(...issueDetails(fieldPath, fieldResult.error.issues))
+    }
+  }
+  return { data, details }
+}
+
 // Each subfield falls back to its own default so valid siblings are kept.
 function parseBranchNaming(value: unknown, configPath: string): BranchNamingConfig | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -270,18 +290,18 @@ function parseBranchNaming(value: unknown, configPath: string): BranchNamingConf
     return undefined
   }
 
-  const naming: Record<string, unknown> = {}
-  const details: string[] = []
-  for (const [subKey, subSchema] of Object.entries(branchNamingSchema.shape)) {
-    const fieldResult = subSchema.safeParse((value as Record<string, unknown>)[subKey])
-    if (fieldResult.success) {
-      naming[subKey] = fieldResult.data
-    } else {
-      details.push(...issueDetails(`branchNaming.${subKey}`, fieldResult.error.issues))
-      naming[subKey] = subSchema.parse(undefined)
-    }
-  }
+  const { data, details } = validateFields(
+    branchNamingSchema.shape,
+    value as Record<string, unknown>,
+    'branchNaming',
+  )
   if (details.length > 0) warnInvalidConfig(configPath, details)
+  const naming = Object.fromEntries(
+    Object.entries(branchNamingSchema.shape).map(([subKey, subSchema]) => [
+      subKey,
+      subKey in data ? data[subKey] : subSchema.parse(undefined),
+    ]),
+  )
   return naming as unknown as BranchNamingConfig
 }
 
@@ -290,12 +310,12 @@ function parseConfigFile(path: string): Partial<BroomConfig> {
   try {
     parsed = JSON.parse(readFileSync(path, 'utf-8'))
   } catch (error) {
-    logger.warnStderr(`Ignoring invalid config file at ${path}: ${formatConfigError(error)}`)
+    warnInvalidConfig(path, [formatConfigError(error)])
     return {}
   }
 
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    logger.warnStderr(`Ignoring invalid config file at ${path}: root: expected an object`)
+    warnInvalidConfig(path, ['root: expected an object'])
     return {}
   }
 
@@ -308,11 +328,15 @@ function parseConfigFile(path: string): Partial<BroomConfig> {
       if (naming !== undefined) result[key] = naming
       continue
     }
-    const fieldResult = configSchema.shape[key as keyof typeof configSchema.shape].safeParse(value)
-    if (fieldResult.success) {
-      result[key] = fieldResult.data
+    const { data, details } = validateFields(
+      { [key]: configSchema.shape[key as keyof typeof configSchema.shape] },
+      parsed as Record<string, unknown>,
+      '',
+    )
+    if (details.length > 0) {
+      warnInvalidConfig(path, details)
     } else {
-      warnInvalidConfig(path, issueDetails(key, fieldResult.error.issues))
+      result[key] = data[key]
     }
   }
   return result as Partial<BroomConfig>
