@@ -103,6 +103,7 @@ describe("cleanCommand unmerged stale branches", () => {
     name,
     lastCommitDate: new Date(0),
     lastCommitHash: "abc",
+    tipSha: `${name}-sha`,
     lastCommitSubject: "work",
   });
 
@@ -144,5 +145,14 @@ describe("cleanCommand unmerged stale branches", () => {
     ]);
     expect(result.skippedBranches).toContain("feature/unmerged (unmerged)");
     expect(gitMocks.garbageCollect).toHaveBeenCalledWith(false, "/repo");
+  });
+
+  it("deletes each branch against its planned tip SHA", async () => {
+    await cleanCommand(baseConfig, "/repo");
+
+    expect(gitMocks.deleteBranch.mock.calls).toEqual([
+      ["feature/merged", "feature/merged-sha", "/repo"],
+      ["feature/pushed", "feature/pushed-sha", "/repo"],
+    ]);
   });
 });
