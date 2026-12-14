@@ -235,11 +235,16 @@ describe('resolveConfig', () => {
     mkdirSync(cwd, { recursive: true })
     writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ aggressive: true }))
     const previousHome = process.env.HOME
+    const previousUserProfile = process.env.USERPROFILE
     process.env.HOME = home
+    process.env.USERPROFILE = home
     try {
       expect(resolveConfig(cwd, {}).aggressive).toBe(true)
     } finally {
-      process.env.HOME = previousHome
+      if (previousHome === undefined) delete process.env.HOME
+      else process.env.HOME = previousHome
+      if (previousUserProfile === undefined) delete process.env.USERPROFILE
+      else process.env.USERPROFILE = previousUserProfile
     }
   })
 
