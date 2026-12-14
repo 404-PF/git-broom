@@ -41,7 +41,7 @@ export async function buildStatusReport(
   const report: RepoStatus = {
     currentBranch,
     totalBranches: localBranches.length,
-    mergedBranches: classified.merged.length,
+    mergedBranches: classified.merged.filter((branch) => branch.name !== currentBranch).length,
     staleBranches: classified.stale.length,
     danglingObjects,
     gitDirSize,

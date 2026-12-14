@@ -100,7 +100,7 @@ describe('JSON command output', () => {
     expect(JSON.parse(logSpy.mock.calls[0]?.[0] as string)).toEqual({
       currentBranch: 'main',
       totalBranches: 1,
-      mergedBranches: 1,
+      mergedBranches: 0,
       staleBranches: 0,
       danglingObjects: 1,
       gitDirSize: 1024,

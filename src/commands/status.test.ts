@@ -27,7 +27,7 @@ describe('buildStatusReport merged count', () => {
     ] as GitBranch[]
     vi.mocked(git.loadBranchState).mockResolvedValue({
       localBranches: branches,
-      mergedNames: new Set(['main', 'done-1', 'done-2']),
+      mergedNames: new Set(['main', 'feature', 'done-1', 'done-2']),
       staleNames: new Set(),
     } as Awaited<ReturnType<typeof git.loadBranchState>>)
 
