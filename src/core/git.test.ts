@@ -46,6 +46,18 @@ describe('parseLocalBranchLine', () => {
   })
 })
 
+describe('control character sanitization', () => {
+  it('strips escape sequences from commit subjects', () => {
+    const line = 'refs/heads/evil 2024-01-01 00:00:00 +0000 abc1234 abc1234def safe\u001b]0;PWNED\u0007 \u001b[2J evil'
+    expect(parseLocalBranchLine(line, 'refs/heads/').lastCommitSubject).toBe('safe]0;PWNED [2J evil')
+  })
+
+  it('keeps word breaks when a subject contains tabs', () => {
+    const line = 'refs/heads/feat 2024-01-01 00:00:00 +0000 abc1234 abc1234def fix\tparser'
+    expect(parseLocalBranchLine(line, 'refs/heads/').lastCommitSubject).toBe('fix parser')
+  })
+})
+
 describe('network git calls', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -278,6 +290,14 @@ describe('getBranchAuthors', () => {
     expect(authors.get('main')).toEqual({ name: 'Alice', email: 'alice@example.com' })
     expect(authors.get('dev')).toEqual({ name: 'Bob', email: 'bob@example.com' })
     expect(authors.size).toBe(3)
+  })
+
+  it('strips control characters from author name and email', async () => {
+    const stdout = 'refs/heads/evil\0Ev\u001b[2Jil\u0007\0<ev\u001b]0;PWNED\u0007il@example.com>\0'
+    vi.mocked(execa).mockResolvedValue({ stdout } as any)
+
+    const authors = await getBranchAuthors('/repo')
+    expect(authors.get('evil')).toEqual({ name: 'Ev[2Jil', email: 'ev]0;PWNEDil@example.com' })
   })
 })
 
