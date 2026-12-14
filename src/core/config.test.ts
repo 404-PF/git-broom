@@ -215,6 +215,48 @@ describe('resolveConfig', () => {
     )
   })
 
+  it('ignores repo-local aggressive so it cannot force gc --prune=now', () => {
+    const cwd = makeTempDir()
+    const configPath = join(cwd, '.gitbroomrc')
+    writeFileSync(configPath, JSON.stringify({ aggressive: true }))
+
+    const config = resolveConfig(cwd, {})
+
+    expect(config.aggressive).toBe(false)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining(`Ignoring "aggressive" in ${configPath}`)
+    )
+  })
+
+  it('still honors aggressive from a home-level config', () => {
+    const home = makeTempDir()
+    const cwd = join(home, 'work', 'repo')
+    mkdirSync(cwd, { recursive: true })
+    writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ aggressive: true }))
+    const previousHome = process.env.HOME
+    const previousUserProfile = process.env.USERPROFILE
+    process.env.HOME = home
+    process.env.USERPROFILE = home
+    try {
+      expect(resolveConfig(cwd, {}).aggressive).toBe(true)
+    } finally {
+      if (previousHome === undefined) delete process.env.HOME
+      else process.env.HOME = previousHome
+      if (previousUserProfile === undefined) delete process.env.USERPROFILE
+      else process.env.USERPROFILE = previousUserProfile
+    }
+  })
+
+  it('still honors explicit CLI overrides for aggressive', () => {
+    const cwd = makeTempDir()
+    writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ aggressive: true }))
+
+    const config = resolveConfig(cwd, { aggressive: true })
+
+    expect(config.aggressive).toBe(true)
+  })
+
   it('still honors explicit CLI overrides for dryRun', () => {
     const cwd = makeTempDir()
     writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ dryRun: true }))
