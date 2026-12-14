@@ -1,16 +1,13 @@
 import type { BroomConfig, CleanResult, GitBranch } from '../types/index.js'
 import {
-  getCurrentBranch,
-  loadBranchState,
   getUpstreamSyncedBranches,
-  getWorktreeBranches,
   getRemotes,
   deleteBranch,
   pruneRemote,
   garbageCollect,
   getGitDirSize,
 } from '../core/git.js'
-import { classifyBranches } from '../core/classify.js'
+import { loadCleanupState } from '../core/classify.js'
 import {
   filterSafeToDelete,
   confirmAction,
@@ -24,12 +21,10 @@ type CleanupCandidate = { branch: GitBranch; reason: 'merged' | 'stale' }
 type CleanupPlan = Awaited<ReturnType<typeof buildCleanupPlan>>
 
 async function buildCleanupPlan(config: BroomConfig, cwd?: string) {
-  const currentBranch = await getCurrentBranch(cwd)
-  const { localBranches, mergedNames, staleNames } = await loadBranchState(config.staleDays, cwd)
-  const worktreeBranches = await getWorktreeBranches(cwd)
+  const { currentBranch, mergedNames, staleNames, classified, worktreeBranches } =
+    await loadCleanupState(config, cwd)
   const remotes = await getRemotes(cwd)
 
-  const classified = classifyBranches(localBranches, mergedNames, staleNames, config)
   const mergedBranches = classified.merged
   const staleOnly = classified.stale
   const syncedNames =

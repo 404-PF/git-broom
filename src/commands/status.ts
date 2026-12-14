@@ -2,15 +2,11 @@ import type { BroomConfig, BranchAuthor, RepoStatus } from '../types/index.js'
 
 import {
   getBranchAuthors,
-  getCurrentBranch,
-  loadBranchState,
   getDanglingObjectsResult,
   getRemotes,
   getGitDirSize,
-  getWorktreeBranches,
 } from '../core/git.js'
-import { classifyBranches } from '../core/classify.js'
-import { filterSafeToDelete } from '../core/safety.js'
+import { getDeletableMerged, loadCleanupState } from '../core/classify.js'
 import { logger, formatBytes } from '../utils/logger.js'
 
 export function countBranchesByAuthor(
@@ -31,17 +27,8 @@ export async function buildStatusReport(
   cwd?: string,
   options: { showAuthors?: boolean } = {},
 ): Promise<RepoStatus> {
-  const currentBranch = await getCurrentBranch(cwd)
-  const { localBranches, mergedNames, staleNames } = await loadBranchState(config.staleDays, cwd)
-  const classified = classifyBranches(localBranches, mergedNames, staleNames, config)
-  const worktreeBranches = await getWorktreeBranches(cwd)
-  // Same filter `clean` applies, so this count matches what would be deleted.
-  const mergedDeletable = filterSafeToDelete(
-    classified.merged,
-    currentBranch,
-    config,
-    worktreeBranches,
-  ).safe
+  const state = await loadCleanupState(config, cwd)
+  const mergedDeletable = getDeletableMerged(state, config)
   const dangling = await getDanglingObjectsResult(cwd)
   const danglingObjects = dangling.error !== undefined ? null : dangling.objects.length
   const danglingError = dangling.error
@@ -49,10 +36,10 @@ export async function buildStatusReport(
   const gitDirSize = await getGitDirSize(cwd)
 
   const report: RepoStatus = {
-    currentBranch,
-    totalBranches: localBranches.length,
+    currentBranch: state.currentBranch,
+    totalBranches: state.localBranches.length,
     mergedBranches: mergedDeletable.length,
-    staleBranches: classified.stale.length,
+    staleBranches: state.classified.stale.length,
     danglingObjects,
     gitDirSize,
     remotes,
