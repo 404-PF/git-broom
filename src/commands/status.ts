@@ -24,7 +24,7 @@ export function countBranchesByAuthor(
   return [...counts.values()].sort((a, b) => b.branches - a.branches)
 }
 
-async function buildStatusReport(
+export async function buildStatusReport(
   config: BroomConfig,
   cwd?: string,
   options: { showAuthors?: boolean } = {},
@@ -41,7 +41,7 @@ async function buildStatusReport(
   const report: RepoStatus = {
     currentBranch,
     totalBranches: localBranches.length,
-    mergedBranches: mergedNames.size,
+    mergedBranches: classified.merged.length,
     staleBranches: classified.stale.length,
     danglingObjects,
     gitDirSize,
