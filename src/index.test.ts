@@ -2,7 +2,7 @@ import { mkdtempSync, symlinkSync, writeFileSync } from 'fs'
 import { spawnSync } from 'child_process'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const gitMocks = vi.hoisted(() => ({
   isGitRepo: vi.fn(),
@@ -239,5 +239,32 @@ describe('CLI entrypoint through a symlink', () => {
 
     expect(result.status).toBe(0)
     expect(result.stdout).toContain('Usage')
+  })
+
+  describe('built bin', () => {
+    beforeAll(() => {
+      const build = spawnSync('npm', ['run', 'build'], {
+        cwd: process.cwd(),
+        encoding: 'utf8',
+        shell: process.platform === 'win32',
+      })
+      if (build.status !== 0) {
+        throw new Error(`build failed: ${build.stderr}`)
+      }
+    }, 180_000)
+
+    it.skipIf(process.platform === 'win32')('runs dist/index.js with node without tsx', () => {
+      const dir = makeTempDir()
+      const link = join(dir, 'git-broom')
+      symlinkSync(join(process.cwd(), 'dist', 'index.js'), link)
+
+      const result = spawnSync(process.execPath, [link, '--help'], {
+        cwd: process.cwd(),
+        encoding: 'utf8',
+      })
+
+      expect(result.status).toBe(0)
+      expect(result.stdout).toContain('Usage')
+    })
   })
 })
