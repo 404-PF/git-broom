@@ -33,7 +33,7 @@ function stripRefPrefix(ref: string, namespace: string): string {
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/g
 
 function sanitizeDisplayText(text: string): string {
-  return text.replace(CONTROL_CHARS, '')
+  return text.replace(/\t/g, ' ').replace(CONTROL_CHARS, '')
 }
 
 export async function isGitRepo(cwd?: string): Promise<boolean> {

@@ -51,6 +51,11 @@ describe('control character sanitization', () => {
     const line = 'refs/heads/evil 2024-01-01 00:00:00 +0000 abc1234 abc1234def safe\u001b]0;PWNED\u0007 \u001b[2J evil'
     expect(parseLocalBranchLine(line, 'refs/heads/').lastCommitSubject).toBe('safe]0;PWNED [2J evil')
   })
+
+  it('keeps word breaks when a subject contains tabs', () => {
+    const line = 'refs/heads/feat 2024-01-01 00:00:00 +0000 abc1234 abc1234def fix\tparser'
+    expect(parseLocalBranchLine(line, 'refs/heads/').lastCommitSubject).toBe('fix parser')
+  })
 })
 
 describe('network git calls', () => {
