@@ -1,5 +1,5 @@
 import { Command } from 'commander'
-import { readFileSync } from 'fs'
+import { readFileSync, realpathSync } from 'fs'
 import { pathToFileURL } from 'url'
 import { resolveConfig } from './core/config.js'
 import { isGitRepo } from './core/git.js'
@@ -211,6 +211,18 @@ async function main() {
   await createProgram().parseAsync()
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+// npm installs Unix bins as symlinks; resolve them so argv[1] matches the real module path.
+function isEntrypoint(entry: string | undefined): boolean {
+  if (!entry) return false
+  let resolved = entry
+  try {
+    resolved = realpathSync(entry)
+  } catch {
+    // Fall back to the raw path if it cannot be resolved.
+  }
+  return import.meta.url === pathToFileURL(resolved).href
+}
+
+if (isEntrypoint(process.argv[1])) {
   await main()
 }

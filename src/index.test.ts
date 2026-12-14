@@ -1,4 +1,5 @@
-import { mkdtempSync, writeFileSync } from 'fs'
+import { mkdtempSync, symlinkSync, writeFileSync } from 'fs'
+import { spawnSync } from 'child_process'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -222,5 +223,21 @@ describe('CLI JSON wiring', () => {
     await program.parseAsync(['node', 'git-broom', '--repo', repo, 'hooks', 'install'])
 
     expect(commandMocks.hooksInstallCommand).toHaveBeenCalledWith(expect.objectContaining({ dryRun: true }), repo)
+  })
+})
+
+describe('CLI entrypoint through a symlink', () => {
+  it('runs main when the bin is invoked via a symlink', () => {
+    const dir = makeTempDir()
+    const link = join(dir, 'git-broom')
+    symlinkSync(join(process.cwd(), 'src', 'index.ts'), link)
+
+    const result = spawnSync(process.execPath, ['--import', 'tsx', link, '--help'], {
+      cwd: process.cwd(),
+      encoding: 'utf8',
+    })
+
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain('Usage')
   })
 })
