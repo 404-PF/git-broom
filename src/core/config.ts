@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { readFileSync, existsSync } from 'fs'
-import { join, dirname, resolve } from 'path'
+import { join, dirname, resolve, sep } from 'path'
+import { homedir } from 'os'
 import { logger } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
 import type { BranchNamingConfig, BroomConfig } from '../types/index.js'
@@ -350,13 +351,25 @@ function definedEntries(overrides: Partial<BroomConfig>): Partial<BroomConfig> {
 
 // Repository-supplied files must not be able to enable live mutation or skip prompts;
 // these settings are only honored from explicit CLI flags.
-const CLI_ONLY_SAFETY_KEYS = ['dryRun', 'skipConfirmation', 'aggressive'] as const
+const CLI_ONLY_SAFETY_KEYS = ['dryRun', 'skipConfirmation'] as const
+// `aggressive` is also CLI-only when set in a repo-local file, but a user's home-level
+// .gitbroomrc is trusted and may still set it.
+const REPO_LOCAL_CLI_ONLY_KEYS = ['aggressive'] as const
+
+function isHomeLevelConfig(configFile: string): boolean {
+  const home = resolve(homedir())
+  const configDir = resolve(dirname(configFile))
+  return home === configDir || home.startsWith(configDir.endsWith(sep) ? configDir : configDir + sep)
+}
 
 export function resolveConfig(cwd: string, cliOverrides: Partial<BroomConfig>): BroomConfig {
   const configFile = findConfigFile(cwd)
   const fileConfig = configFile ? parseConfigFile(configFile) : {}
+  const keysToIgnore = configFile && !isHomeLevelConfig(configFile)
+    ? [...CLI_ONLY_SAFETY_KEYS, ...REPO_LOCAL_CLI_ONLY_KEYS]
+    : CLI_ONLY_SAFETY_KEYS
 
-  for (const key of CLI_ONLY_SAFETY_KEYS) {
+  for (const key of keysToIgnore) {
     if (fileConfig[key] === undefined) continue
     logger.warnStderr(`Ignoring "${key}" in ${configFile}: set it with a CLI flag instead`)
     delete fileConfig[key]

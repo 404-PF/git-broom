@@ -229,6 +229,20 @@ describe('resolveConfig', () => {
     )
   })
 
+  it('still honors aggressive from a home-level config', () => {
+    const home = makeTempDir()
+    const cwd = join(home, 'work', 'repo')
+    mkdirSync(cwd, { recursive: true })
+    writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ aggressive: true }))
+    const previousHome = process.env.HOME
+    process.env.HOME = home
+    try {
+      expect(resolveConfig(cwd, {}).aggressive).toBe(true)
+    } finally {
+      process.env.HOME = previousHome
+    }
+  })
+
   it('still honors explicit CLI overrides for aggressive', () => {
     const cwd = makeTempDir()
     writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ aggressive: true }))
