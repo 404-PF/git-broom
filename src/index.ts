@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'url'
 import { resolveConfig } from './core/config.js'
 import { isGitRepo } from './core/git.js'
 import type { BroomConfig } from './types/index.js'
+import { errorMessage } from './utils/errors.js'
 import { logger } from './utils/logger.js'
 import { statusCommand } from './commands/status.js'
 import { cleanCommand } from './commands/clean.js'
@@ -209,7 +210,18 @@ async function ensureGitRepo(repoPath: string) {
 }
 
 async function main() {
-  await createProgram().parseAsync()
+  const program = createProgram()
+  try {
+    await program.parseAsync()
+  } catch (error) {
+    const message = errorMessage(error)
+    if (program.opts<GlobalOptions>().json) {
+      logger.json({ error: message })
+    } else {
+      logger.error(message)
+    }
+    process.exitCode = 1
+  }
 }
 
 // npm installs Unix bins as symlinks; resolve them so argv[1] matches the real module path.
