@@ -215,6 +215,29 @@ describe('resolveConfig', () => {
     )
   })
 
+  it('ignores repo-local aggressive so it cannot force gc --prune=now', () => {
+    const cwd = makeTempDir()
+    const configPath = join(cwd, '.gitbroomrc')
+    writeFileSync(configPath, JSON.stringify({ aggressive: true }))
+
+    const config = resolveConfig(cwd, {})
+
+    expect(config.aggressive).toBe(false)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining(`Ignoring "aggressive" in ${configPath}`)
+    )
+  })
+
+  it('still honors explicit CLI overrides for aggressive', () => {
+    const cwd = makeTempDir()
+    writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ aggressive: true }))
+
+    const config = resolveConfig(cwd, { aggressive: true })
+
+    expect(config.aggressive).toBe(true)
+  })
+
   it('still honors explicit CLI overrides for dryRun', () => {
     const cwd = makeTempDir()
     writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ dryRun: true }))
