@@ -71,9 +71,11 @@ describe('JSON command output', () => {
   let errorSpy: ReturnType<typeof vi.spyOn>
   let originalExitCode: string | number | null | undefined
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks()
     gitMocks.getUpstreamSyncedBranches.mockResolvedValue(new Set())
+    const actualSafety = await vi.importActual<typeof import('../core/safety.js')>('../core/safety.js')
+    safetyMocks.filterSafeToDelete.mockImplementation(actualSafety.filterSafeToDelete)
     logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     originalExitCode = process.exitCode
@@ -100,7 +102,7 @@ describe('JSON command output', () => {
     expect(JSON.parse(logSpy.mock.calls[0]?.[0] as string)).toEqual({
       currentBranch: 'main',
       totalBranches: 1,
-      mergedBranches: 1,
+      mergedBranches: 0,
       staleBranches: 0,
       danglingObjects: 1,
       gitDirSize: 1024,

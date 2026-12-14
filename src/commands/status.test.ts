@@ -1,9 +1,73 @@
-import { describe, expect, it } from 'vitest'
-import type { BranchAuthor } from '../types/index.js'
-import { countBranchesByAuthor } from './status.js'
+import { describe, expect, it, vi } from 'vitest'
+import type { BranchAuthor, BroomConfig, GitBranch } from '../types/index.js'
+import { buildStatusReport, countBranchesByAuthor } from './status.js'
+
+vi.mock('../core/git.js', () => ({
+  getAllBranches: vi.fn(),
+  getBranchAuthors: vi.fn(),
+  getCurrentBranch: vi.fn(async () => 'feature'),
+  loadBranchState: vi.fn(),
+  getDanglingObjectsResult: vi.fn(async () => ({ objects: [] })),
+  getRemotes: vi.fn(async () => []),
+  getGitDirSize: vi.fn(async () => 0),
+  getWorktreeBranches: vi.fn(async () => []),
+}))
 
 const alice: BranchAuthor = { name: 'Alice', email: 'alice@example.com' }
 const bob: BranchAuthor = { name: 'Bob', email: 'bob@example.com' }
+
+describe('buildStatusReport merged count', () => {
+  it('excludes protected and current branches from the merged count', async () => {
+    const git = await import('../core/git.js')
+    const branches = [
+      { name: 'main' },
+      { name: 'feature' },
+      { name: 'done-1' },
+      { name: 'done-2' },
+      { name: 'active' },
+    ] as GitBranch[]
+    vi.mocked(git.loadBranchState).mockResolvedValue({
+      localBranches: branches,
+      mergedNames: new Set(['main', 'feature', 'done-1', 'done-2']),
+      staleNames: new Set(),
+    } as Awaited<ReturnType<typeof git.loadBranchState>>)
+
+    const config = {
+      protectedBranches: ['main'],
+      staleDays: 90,
+      dryRun: true,
+      aggressive: false,
+      skipConfirmation: false,
+      verbose: false,
+    } as BroomConfig
+
+    const report = await buildStatusReport(config)
+    expect(report.mergedBranches).toBe(2)
+  })
+
+  it('excludes merged branches checked out in other worktrees', async () => {
+    const git = await import('../core/git.js')
+    vi.mocked(git.loadBranchState).mockResolvedValue({
+      localBranches: [{ name: 'done-1' }, { name: 'done-2' }] as GitBranch[],
+      mergedNames: new Set(['done-1', 'done-2']),
+      staleNames: new Set(),
+    } as Awaited<ReturnType<typeof git.loadBranchState>>)
+    vi.mocked(git.getWorktreeBranches).mockResolvedValueOnce(['done-2'])
+
+    const config = {
+      protectedBranches: [],
+      staleDays: 90,
+      dryRun: true,
+      aggressive: false,
+      skipConfirmation: false,
+      verbose: false,
+      json: false,
+    } as BroomConfig
+
+    const report = await buildStatusReport(config)
+    expect(report.mergedBranches).toBe(1)
+  })
+})
 
 describe('countBranchesByAuthor', () => {
   it('groups branches by name and email and sorts by count descending', () => {
