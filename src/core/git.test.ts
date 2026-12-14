@@ -286,6 +286,14 @@ describe('getBranchAuthors', () => {
     expect(authors.get('dev')).toEqual({ name: 'Bob', email: 'bob@example.com' })
     expect(authors.size).toBe(3)
   })
+
+  it('strips control characters from author name and email', async () => {
+    const stdout = 'refs/heads/evil\0Ev\u001b[2Jil\u0007\0<ev\u001b]0;PWNED\u0007il@example.com>\0'
+    vi.mocked(execa).mockResolvedValue({ stdout } as any)
+
+    const authors = await getBranchAuthors('/repo')
+    expect(authors.get('evil')).toEqual({ name: 'Ev[2Jil', email: 'ev]0;PWNEDil@example.com' })
+  })
 })
 
 describe('getGitPath', () => {
