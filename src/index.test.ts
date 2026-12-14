@@ -2,7 +2,7 @@ import { mkdtempSync, symlinkSync, writeFileSync } from 'fs'
 import { spawnSync } from 'child_process'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 
 const gitMocks = vi.hoisted(() => ({
   isGitRepo: vi.fn(),
@@ -29,11 +29,55 @@ vi.mock('./commands/hooks.js', () => ({
   hooksCheckCommand: commandMocks.hooksCheckCommand,
 }))
 
-import { createProgram } from './index.js'
+import { createProgram, main } from './index.js'
+import { logger } from './utils/logger.js'
 
 function makeTempDir() {
   return mkdtempSync(join(tmpdir(), 'git-broom-cli-'))
 }
+
+describe('CLI top-level error handling', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    gitMocks.isGitRepo.mockResolvedValue(true)
+    commandMocks.statusCommand.mockRejectedValue(new Error('boom'))
+    vi.spyOn(logger, 'json').mockImplementation(() => {})
+    vi.spyOn(logger, 'error').mockImplementation(() => {})
+    process.exitCode = undefined
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    process.exitCode = undefined
+  })
+
+  it('logs human errors and sets exit code 1 by default', async () => {
+    await main(['node', 'git-broom', '--repo', makeTempDir(), 'status'])
+
+    expect(logger.error).toHaveBeenCalledWith('boom')
+    expect(logger.json).not.toHaveBeenCalled()
+    expect(process.exitCode).toBe(1)
+  })
+
+  it('emits a JSON error for --json', async () => {
+    await main(['node', 'git-broom', '--repo', makeTempDir(), '--json', 'status'])
+
+    expect(logger.json).toHaveBeenCalledWith({ error: 'boom' })
+    expect(logger.error).not.toHaveBeenCalled()
+    expect(process.exitCode).toBe(1)
+  })
+
+  it('emits a JSON error for config-backed json', async () => {
+    const repo = makeTempDir()
+    writeFileSync(join(repo, '.gitbroomrc'), JSON.stringify({ json: true }))
+
+    await main(['node', 'git-broom', '--repo', repo, 'status'])
+
+    expect(logger.json).toHaveBeenCalledWith({ error: 'boom' })
+    expect(logger.error).not.toHaveBeenCalled()
+    expect(process.exitCode).toBe(1)
+  })
+})
 
 describe('CLI JSON wiring', () => {
   beforeEach(() => {
