@@ -227,7 +227,7 @@ describe('CLI JSON wiring', () => {
 })
 
 describe('CLI entrypoint through a symlink', () => {
-  it('runs main when the bin is invoked via a symlink', () => {
+  it.skipIf(process.platform === 'win32')('runs main when the bin is invoked via a symlink', () => {
     const dir = makeTempDir()
     const link = join(dir, 'git-broom')
     symlinkSync(join(process.cwd(), 'src', 'index.ts'), link)
