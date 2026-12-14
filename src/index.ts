@@ -209,13 +209,14 @@ async function ensureGitRepo(repoPath: string) {
   }
 }
 
-async function main() {
+export async function main(argv?: string[]) {
   const program = createProgram()
   try {
-    await program.parseAsync()
+    await program.parseAsync(argv)
   } catch (error) {
     const message = errorMessage(error)
-    if (program.opts<GlobalOptions>().json) {
+    const { repo, json } = program.opts<GlobalOptions>()
+    if (resolveConfig(repo, { json }).json) {
       logger.json({ error: message })
     } else {
       logger.error(message)
