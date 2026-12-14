@@ -10,6 +10,7 @@ vi.mock('../core/git.js', () => ({
   getDanglingObjectsResult: vi.fn(async () => ({ objects: [] })),
   getRemotes: vi.fn(async () => []),
   getGitDirSize: vi.fn(async () => 0),
+  getWorktreeBranches: vi.fn(async () => []),
 }))
 
 const alice: BranchAuthor = { name: 'Alice', email: 'alice@example.com' }
@@ -42,6 +43,29 @@ describe('buildStatusReport merged count', () => {
 
     const report = await buildStatusReport(config)
     expect(report.mergedBranches).toBe(2)
+  })
+
+  it('excludes merged branches checked out in other worktrees', async () => {
+    const git = await import('../core/git.js')
+    vi.mocked(git.loadBranchState).mockResolvedValue({
+      localBranches: [{ name: 'done-1' }, { name: 'done-2' }] as GitBranch[],
+      mergedNames: new Set(['done-1', 'done-2']),
+      staleNames: new Set(),
+    } as Awaited<ReturnType<typeof git.loadBranchState>>)
+    vi.mocked(git.getWorktreeBranches).mockResolvedValueOnce(['done-2'])
+
+    const config = {
+      protectedBranches: [],
+      staleDays: 90,
+      dryRun: true,
+      aggressive: false,
+      skipConfirmation: false,
+      verbose: false,
+      json: false,
+    } as BroomConfig
+
+    const report = await buildStatusReport(config)
+    expect(report.mergedBranches).toBe(1)
   })
 })
 
