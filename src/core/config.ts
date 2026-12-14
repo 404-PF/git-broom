@@ -264,6 +264,17 @@ function warnInvalidConfig(configPath: string, details: string[]): void {
   logger.warnStderr(`Ignoring invalid config file at ${configPath}: ${details.join('; ')}`)
 }
 
+// Parses one field; `details` is non-empty only when validation failed.
+function validateField(
+  schema: z.ZodType,
+  value: unknown,
+  path: string,
+): { data: unknown; details: string[] } {
+  const result = schema.safeParse(value)
+  if (result.success) return { data: result.data, details: [] }
+  return { data: undefined, details: issueDetails(path, result.error.issues) }
+}
+
 // Returns the valid fields in `data` and collects issue details for the invalid ones.
 function validateFields(
   shape: Record<string, z.ZodType>,
@@ -273,12 +284,12 @@ function validateFields(
   const data: Record<string, unknown> = {}
   const details: string[] = []
   for (const [key, schema] of Object.entries(shape)) {
-    const fieldResult = schema.safeParse(value[key])
     const fieldPath = keyPrefix ? `${keyPrefix}.${key}` : key
-    if (fieldResult.success) {
-      data[key] = fieldResult.data
+    const field = validateField(schema, value[key], fieldPath)
+    if (field.details.length === 0) {
+      data[key] = field.data
     } else {
-      details.push(...issueDetails(fieldPath, fieldResult.error.issues))
+      details.push(...field.details)
     }
   }
   return { data, details }
@@ -329,15 +340,15 @@ function parseConfigFile(path: string): Partial<BroomConfig> {
       if (naming !== undefined) result[key] = naming
       continue
     }
-    const { data, details } = validateFields(
-      { [key]: configSchema.shape[key as keyof typeof configSchema.shape] },
-      parsed as Record<string, unknown>,
-      '',
+    const field = validateField(
+      configSchema.shape[key as keyof typeof configSchema.shape],
+      value,
+      key,
     )
-    if (details.length > 0) {
-      warnInvalidConfig(path, details)
+    if (field.details.length > 0) {
+      warnInvalidConfig(path, field.details)
     } else {
-      result[key] = data[key]
+      result[key] = field.data
     }
   }
   return result as Partial<BroomConfig>
