@@ -29,6 +29,13 @@ function stripRefPrefix(ref: string, namespace: string): string {
   return ref.startsWith(namespace) ? ref.slice(namespace.length) : ref
 }
 
+// Commit metadata is attacker-controlled; drop C0/C1 controls and DEL so it cannot inject terminal escape sequences.
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/g
+
+function sanitizeDisplayText(text: string): string {
+  return text.replace(CONTROL_CHARS, '')
+}
+
 export async function isGitRepo(cwd?: string): Promise<boolean> {
   try {
     await git(['rev-parse', '--git-dir'], cwd)
@@ -69,7 +76,7 @@ export function parseLocalBranchLine(line: string, namespace: string): GitBranch
     lastCommitDate: new Date(match[2]!),
     lastCommitHash: match[3]!,
     tipSha: match[4]!,
-    lastCommitSubject: match[5] ?? '',
+    lastCommitSubject: sanitizeDisplayText(match[5] ?? ''),
   }
 }
 
@@ -102,8 +109,8 @@ export async function getBranchAuthors(cwd?: string): Promise<Map<string, Branch
 
   for (const [name = '', authorName = '', authorEmail = ''] of records) {
     authors.set(name, {
-      name: authorName,
-      email: authorEmail.replace(/^<|>$/g, ''),
+      name: sanitizeDisplayText(authorName),
+      email: sanitizeDisplayText(authorEmail.replace(/^<|>$/g, '')),
     })
   }
   return authors
