@@ -1,6 +1,6 @@
 import { Command } from 'commander'
-import { readFileSync } from 'fs'
-import { pathToFileURL } from 'url'
+import { readFileSync, realpathSync } from 'fs'
+import { fileURLToPath, pathToFileURL } from 'url'
 import { resolveConfig } from './core/config.js'
 import { isGitRepo } from './core/git.js'
 import type { BroomConfig } from './types/index.js'
@@ -55,7 +55,8 @@ function readGlobalOverrides(
 }
 
 function readPackageVersion(): string {
-  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+  const modulePath = realpathSync(fileURLToPath(import.meta.url))
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', pathToFileURL(modulePath)), 'utf8')) as {
     version: string
   }
   return pkg.version
@@ -211,6 +212,18 @@ async function main() {
   await createProgram().parseAsync()
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+// npm installs Unix bins as symlinks; resolve them so argv[1] matches the real module path.
+function isEntrypoint(entry: string | undefined): boolean {
+  if (!entry) return false
+  // With --preserve-symlinks-main, import.meta.url keeps the symlink path, so check the raw entry too.
+  if (import.meta.url === pathToFileURL(entry).href) return true
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href
+  } catch {
+    return false
+  }
+}
+
+if (isEntrypoint(process.argv[1])) {
   await main()
 }
