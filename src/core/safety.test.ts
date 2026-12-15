@@ -37,6 +37,16 @@ describe('confirmAction', () => {
 describe('isProtectedBranch', () => {
   const config = { protectedBranches: ['hotfix-?', 'rel-*'], staleDays: 90, dryRun: true, aggressive: false, skipConfirmation: false, verbose: false, json: false } satisfies BroomConfig
 
+  it('escapes every regex metacharacter except the wildcard', () => {
+    const metacharacters = ['.', '+', '?', '[', ']', '(', ')', '{', '}', '|', '^', '$', '\\']
+
+    for (const character of metacharacters) {
+      const patternConfig = { ...config, protectedBranches: [`release${character}suffix*`] }
+      expect(isProtectedBranch(`release${character}suffix/hotfix`, patternConfig), `literal ${character}`).toBe(true)
+      expect(isProtectedBranch('releaseXsuffix/hotfix', patternConfig), `lookalike for ${character}`).toBe(false)
+    }
+  })
+
   it('treats ? as a literal character in protected patterns', () => {
     expect(isProtectedBranch('hotfix-?', config)).toBe(true)
     expect(isProtectedBranch('hotfix-1', config)).toBe(false)
