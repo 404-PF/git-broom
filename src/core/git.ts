@@ -201,13 +201,14 @@ export async function getUpstreamSyncedBranches(cwd?: string): Promise<Set<strin
     if (!remoteHeads.has(remote)) remoteHeads.set(remote, await listRemoteHeads(remote, cwd))
   }
 
-  const resolved: { name: string; sha: string; remote: string; remoteSha: string }[] = []
+  const resolved: { name: string; sha: string; remote: string; remoteSha: string; missing: boolean }[] = []
   const missingByRemote = new Map<string, Set<string>>()
   for (const { name, sha, remote, remoteRef } of candidates) {
     const remoteSha = remoteHeads.get(remote)?.get(remoteRef)
     if (!remoteSha) continue
-    resolved.push({ name, sha, remote, remoteSha })
-    if (await hasCommit(remoteSha, cwd)) continue
+    const missing = !(await hasCommit(remoteSha, cwd))
+    resolved.push({ name, sha, remote, remoteSha, missing })
+    if (!missing) continue
     const refs = missingByRemote.get(remote) ?? new Set<string>()
     refs.add(remoteRef)
     missingByRemote.set(remote, refs)
@@ -218,8 +219,8 @@ export async function getUpstreamSyncedBranches(cwd?: string): Promise<Set<strin
     await fetchRemoteRefs(remote, [...refs], cwd)
   }
 
-  for (const { name, sha, remoteSha } of resolved) {
-    if (!(await hasCommit(remoteSha, cwd))) continue
+  for (const { name, sha, remoteSha, missing } of resolved) {
+    if (missing && !(await hasCommit(remoteSha, cwd))) continue
     if (await isAncestor(sha, remoteSha, cwd)) synced.add(name)
   }
   return synced
