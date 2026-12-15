@@ -370,9 +370,9 @@ const REPO_LOCAL_CLI_ONLY_KEYS = ['aggressive'] as const
 function isHomeLevelConfig(configFile: string): boolean {
   const home = resolve(homedir())
   const configDir = resolve(dirname(configFile))
-  if (home === configDir) return true
   // A filesystem root is an ancestor of every path, so it must never count as home-level.
   if (dirname(configDir) === configDir) return false
+  if (home === configDir) return true
   const rel = relative(configDir, home)
   const escapesConfigDir = rel === '..' || rel.startsWith(`..${sep}`)
   return rel !== '' && !escapesConfigDir && !isAbsolute(rel)

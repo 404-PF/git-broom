@@ -1,7 +1,7 @@
 import { createHash } from 'crypto'
 import { mkdirSync, mkdtempSync, writeFileSync, existsSync, readFileSync } from 'fs'
 import { homedir, tmpdir } from 'os'
-import { join } from 'path'
+import { join, resolve } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_BRANCH_NAMING, isSafeTicketPattern, resolveConfig } from './config.js'
 
@@ -261,14 +261,14 @@ describe('resolveConfig', () => {
   it('does not treat a filesystem-root .gitbroomrc as home-level', async () => {
     const actual = await vi.importActual<typeof import('fs')>('fs')
     const home = makeTempDir()
-    const rootConfig = join('/', '.gitbroomrc')
+    const rootConfig = resolve('/', '.gitbroomrc')
     vi.mocked(homedir).mockReturnValue(home)
     vi.mocked(existsSync).mockImplementation((path) => path === rootConfig || actual.existsSync(path))
     vi.mocked(readFileSync).mockImplementation((path, ...rest) =>
       path === rootConfig ? JSON.stringify({ aggressive: true }) : actual.readFileSync(path, ...rest),
     )
     try {
-      const config = resolveConfig(join('/', 'srv', 'repo'), {})
+      const config = resolveConfig(resolve('/', 'srv', 'repo'), {})
       expect(config.aggressive).toBe(false)
       expect(warnSpy).toHaveBeenCalledWith(
         expect.any(String),
