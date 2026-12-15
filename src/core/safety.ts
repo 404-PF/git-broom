@@ -1,9 +1,7 @@
 import { confirm } from '@inquirer/prompts'
 import type { BroomConfig, GitBranch } from '../types/index.js'
-import { logger, humanLog } from '../utils/logger.js'
+import { logger } from '../utils/logger.js'
 import { matchesGlob } from '../utils/glob.js'
-import { errorMessage } from '../utils/errors.js'
-import { garbageCollect } from './git.js'
 
 export const BUILT_IN_PROTECTED_BRANCHES = ['main', 'master', 'develop', 'release', 'production'] as const
 
@@ -69,22 +67,4 @@ export function requireYesForJsonMutation(config: BroomConfig, subject: string):
 
 export function dryRunWarning() {
   logger.warn('DRY RUN — no changes will be made. Use --no-dry-run to apply changes.')
-}
-
-export async function runGarbageCollection(
-  config: BroomConfig,
-  cwd?: string,
-  pruneNow = false,
-): Promise<string | undefined> {
-  humanLog(config).info('Running garbage collection...')
-  try {
-    if (pruneNow) await garbageCollect(config.aggressive, cwd, { pruneNow: true })
-    else await garbageCollect(config.aggressive, cwd)
-    return undefined
-  } catch (error) {
-    const message = errorMessage(error)
-    process.exitCode = 1
-    humanLog(config).error(`Garbage collection failed: ${message}`)
-    return message
-  }
 }

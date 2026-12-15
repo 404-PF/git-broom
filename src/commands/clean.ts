@@ -7,7 +7,13 @@ import {
   getGitDirSize,
 } from '../core/git.js'
 import { loadCleanupState } from '../core/classify.js'
-import { runGarbageCollection, filterSafeToDelete, confirmAction, dryRunWarning, requireYesForJsonMutation } from '../core/safety.js'
+import {
+  filterSafeToDelete,
+  confirmAction,
+  dryRunWarning,
+  requireYesForJsonMutation,
+} from '../core/safety.js'
+import { runGarbageCollection } from '../core/gc.js'
 import { logger, humanLog } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
 

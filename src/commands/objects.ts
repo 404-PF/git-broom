@@ -6,7 +6,8 @@ import {
 } from '../types/index.js'
 import { getDanglingObjectsResult } from '../core/git.js'
 import { logger } from '../utils/logger.js'
-import { confirmAction, dryRunWarning, requireYesForJsonMutation, runGarbageCollection } from '../core/safety.js'
+import { confirmAction, dryRunWarning, requireYesForJsonMutation } from '../core/safety.js'
+import { runGarbageCollection } from '../core/gc.js'
 
 async function pruneDanglingObjects(
   config: BroomConfig,
