@@ -100,6 +100,7 @@ describe('getUpstreamSyncedBranches', () => {
     vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
       if (args[0] === 'for-each-ref') return { stdout: forEachRef }
       if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed\nfff\trefs/heads/force-pushed' }
+      if (args[0] === 'cat-file') return { stdout: '' }
       if (args[0] === 'merge-base') {
         if (args[2] === 'aaa' && args[3] === 'ppp') return { stdout: '' }
         throw new Error('not an ancestor')
@@ -112,6 +113,95 @@ describe('getUpstreamSyncedBranches', () => {
     expect([...synced]).toEqual(['pushed'])
     const calls = vi.mocked(execa).mock.calls.map((c) => (c[1] as string[]).join(' '))
     expect(calls.some((c) => c.includes('ls-remote --heads .'))).toBe(false)
+  })
+
+  it('fetches a remote tip missing locally before checking ancestry', async () => {
+    let fetched = false
+    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      if (args[0] === 'for-each-ref') return { stdout: forEachRef }
+      if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed' }
+      if (args[0] === 'cat-file') {
+        if (fetched) return { stdout: '' }
+        throw new Error('missing object')
+      }
+      if (args[0] === 'fetch') {
+        expect(args).toEqual([
+          'fetch',
+          '--no-tags',
+          '--quiet',
+          '--refmap=',
+          '--no-write-fetch-head',
+          '--recurse-submodules=no',
+          'origin',
+          'refs/heads/pushed',
+        ])
+        fetched = true
+        return { stdout: '' }
+      }
+      if (args[0] === 'merge-base') {
+        if (fetched && args[2] === 'aaa' && args[3] === 'ppp') return { stdout: '' }
+        throw new Error('not an ancestor')
+      }
+      throw new Error(`unexpected git ${args.join(' ')}`)
+    }) as any)
+
+    const synced = await getUpstreamSyncedBranches('/repo')
+
+    expect([...synced]).toEqual(['pushed'])
+  })
+
+  it('batches missing remote tips for a remote into a single fetch', async () => {
+    let fetched = false
+    const fetchCalls: string[][] = []
+    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      if (args[0] === 'for-each-ref') return { stdout: forEachRef }
+      if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed\nfff\trefs/heads/force-pushed' }
+      if (args[0] === 'cat-file') {
+        if (fetched) return { stdout: '' }
+        throw new Error('missing object')
+      }
+      if (args[0] === 'fetch') {
+        fetchCalls.push(args)
+        fetched = true
+        return { stdout: '' }
+      }
+      if (args[0] === 'merge-base') {
+        if (fetched && args[2] === 'aaa' && args[3] === 'ppp') return { stdout: '' }
+        throw new Error('not an ancestor')
+      }
+      throw new Error(`unexpected git ${args.join(' ')}`)
+    }) as any)
+
+    const synced = await getUpstreamSyncedBranches('/repo')
+
+    expect([...synced]).toEqual(['pushed'])
+    expect(fetchCalls).toEqual([
+      [
+        'fetch',
+        '--no-tags',
+        '--quiet',
+        '--refmap=',
+        '--no-write-fetch-head',
+        '--recurse-submodules=no',
+        'origin',
+        'refs/heads/pushed',
+        'refs/heads/force-pushed',
+      ],
+    ])
+  })
+
+  it('fails closed when the remote tip cannot be fetched', async () => {
+    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      if (args[0] === 'for-each-ref') return { stdout: forEachRef }
+      if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed' }
+      if (args[0] === 'cat-file') throw new Error('missing object')
+      if (args[0] === 'fetch') throw new Error('network down')
+      throw new Error(`unexpected git ${args.join(' ')}`)
+    }) as any)
+
+    const synced = await getUpstreamSyncedBranches('/repo')
+
+    expect([...synced]).toEqual([])
   })
 })
 
