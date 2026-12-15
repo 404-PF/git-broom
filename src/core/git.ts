@@ -167,17 +167,16 @@ async function hasCommit(sha: string, cwd?: string): Promise<boolean> {
   }
 }
 
-// `ls-remote` reports SHAs without fetching them, so the live tip may be absent locally.
-// FETCH_HEAD is the only ref written, leaving local branches and remote-tracking refs untouched.
-async function ensureRemoteCommit(sha: string, remote: string, remoteRef: string, cwd?: string): Promise<boolean> {
-  if (await hasCommit(sha, cwd)) return true
+// `ls-remote` reports SHAs without fetching them, so live tips may be absent locally.
+// `--refmap=` keeps FETCH_HEAD as the only ref written, leaving remote-tracking refs untouched.
+async function fetchRemoteRefs(remote: string, remoteRefs: string[], cwd?: string): Promise<boolean> {
   try {
-    await gitNetwork(['fetch', '--no-tags', '--quiet', remote, remoteRef], cwd)
+    await gitNetwork(['fetch', '--no-tags', '--quiet', '--refmap=', remote, ...remoteRefs], cwd)
+    return true
   } catch (error) {
-    logger.error(`Could not fetch "${remoteRef}" from remote "${remote}": ${errorMessage(error)}`)
+    logger.error(`Could not fetch ${remoteRefs.join(', ')} from remote "${remote}": ${errorMessage(error)}`)
     return false
   }
-  return hasCommit(sha, cwd)
 }
 
 // Branches whose local tip is reachable from the live tip of their upstream on the remote.
@@ -198,11 +197,29 @@ export async function getUpstreamSyncedBranches(cwd?: string): Promise<Set<strin
   }
 
   const remoteHeads = new Map<string, Map<string, string> | null>()
-  for (const { name, sha, remote, remoteRef } of candidates) {
+  for (const { remote } of candidates) {
     if (!remoteHeads.has(remote)) remoteHeads.set(remote, await listRemoteHeads(remote, cwd))
+  }
+
+  const resolved: { name: string; sha: string; remote: string; remoteSha: string }[] = []
+  const missingByRemote = new Map<string, Set<string>>()
+  for (const { name, sha, remote, remoteRef } of candidates) {
     const remoteSha = remoteHeads.get(remote)?.get(remoteRef)
     if (!remoteSha) continue
-    if (!(await ensureRemoteCommit(remoteSha, remote, remoteRef, cwd))) continue
+    resolved.push({ name, sha, remote, remoteSha })
+    if (await hasCommit(remoteSha, cwd)) continue
+    const refs = missingByRemote.get(remote) ?? new Set<string>()
+    refs.add(remoteRef)
+    missingByRemote.set(remote, refs)
+  }
+
+  // One fetch per remote avoids a network round-trip (or timeout) per branch.
+  for (const [remote, refs] of missingByRemote) {
+    await fetchRemoteRefs(remote, [...refs], cwd)
+  }
+
+  for (const { name, sha, remoteSha } of resolved) {
+    if (!(await hasCommit(remoteSha, cwd))) continue
     if (await isAncestor(sha, remoteSha, cwd)) synced.add(name)
   }
   return synced
