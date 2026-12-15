@@ -158,6 +158,28 @@ async function isAncestor(ancestor: string, descendant: string, cwd?: string): P
   }
 }
 
+async function hasCommit(sha: string, cwd?: string): Promise<boolean> {
+  try {
+    await git(['cat-file', '-e', `${sha}^{commit}`], cwd)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// `ls-remote` reports SHAs without fetching them, so the live tip may be absent locally.
+// FETCH_HEAD is the only ref written, leaving local branches and remote-tracking refs untouched.
+async function ensureRemoteCommit(sha: string, remote: string, remoteRef: string, cwd?: string): Promise<boolean> {
+  if (await hasCommit(sha, cwd)) return true
+  try {
+    await gitNetwork(['fetch', '--no-tags', '--quiet', remote, remoteRef], cwd)
+  } catch (error) {
+    logger.error(`Could not fetch "${remoteRef}" from remote "${remote}": ${errorMessage(error)}`)
+    return false
+  }
+  return hasCommit(sha, cwd)
+}
+
 // Branches whose local tip is reachable from the live tip of their upstream on the remote.
 // Local upstreams (remote '.') are not pushed and are excluded.
 export async function getUpstreamSyncedBranches(cwd?: string): Promise<Set<string>> {
@@ -179,7 +201,9 @@ export async function getUpstreamSyncedBranches(cwd?: string): Promise<Set<strin
   for (const { name, sha, remote, remoteRef } of candidates) {
     if (!remoteHeads.has(remote)) remoteHeads.set(remote, await listRemoteHeads(remote, cwd))
     const remoteSha = remoteHeads.get(remote)?.get(remoteRef)
-    if (remoteSha && (await isAncestor(sha, remoteSha, cwd))) synced.add(name)
+    if (!remoteSha) continue
+    if (!(await ensureRemoteCommit(remoteSha, remote, remoteRef, cwd))) continue
+    if (await isAncestor(sha, remoteSha, cwd)) synced.add(name)
   }
   return synced
 }
