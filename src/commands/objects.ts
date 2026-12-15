@@ -4,10 +4,10 @@ import {
   type DanglingObjectType,
   type ObjectsReport,
 } from '../types/index.js'
-import { getDanglingObjectsResult, garbageCollect } from '../core/git.js'
-import { logger, humanLog } from '../utils/logger.js'
+import { getDanglingObjectsResult } from '../core/git.js'
+import { logger } from '../utils/logger.js'
 import { confirmAction, dryRunWarning, requireYesForJsonMutation } from '../core/safety.js'
-import { errorMessage } from '../utils/errors.js'
+import { runGarbageCollection } from '../core/gc.js'
 
 async function pruneDanglingObjects(
   config: BroomConfig,
@@ -20,16 +20,8 @@ async function pruneDanglingObjects(
   )
   if (!confirmed) return false
 
-  humanLog(config).info('Running garbage collection...')
-  try {
-    await garbageCollect(config.aggressive, cwd, { pruneNow: true })
-  } catch (error) {
-    report.gcError = errorMessage(error)
-    process.exitCode = 1
-    humanLog(config).error(`Garbage collection failed: ${report.gcError}`)
-    return false
-  }
-  return true
+  report.gcError = await runGarbageCollection(config, cwd, true)
+  return !report.gcError
 }
 
 export async function objectsCommand(

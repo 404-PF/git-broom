@@ -83,6 +83,18 @@ describe("cleanCommand remote prune failures", () => {
     expect(process.exitCode).toBe(1);
   });
 
+  it("records a GC failure without marking GC as run and sets a failing exit code", async () => {
+    gitMocks.pruneRemote.mockResolvedValue(undefined);
+    gitMocks.garbageCollect.mockRejectedValue(new Error("gc exploded"));
+
+    const result = await cleanCommand(baseConfig, "/repo");
+
+    expect(gitMocks.garbageCollect).toHaveBeenCalledTimes(1);
+    expect(result.gcError).toBe("gc exploded");
+    expect(result.garbageCollectionRun).toBe(false);
+    expect(process.exitCode).toBe(1);
+  });
+
   it("does not prune or run GC when the user declines with zero candidates", async () => {
     safetyMocks.confirmAction.mockResolvedValue(false);
 
