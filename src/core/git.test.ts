@@ -125,7 +125,16 @@ describe('getUpstreamSyncedBranches', () => {
         throw new Error('missing object')
       }
       if (args[0] === 'fetch') {
-        expect(args).toEqual(['fetch', '--no-tags', '--quiet', '--refmap=', 'origin', 'refs/heads/pushed'])
+        expect(args).toEqual([
+          'fetch',
+          '--no-tags',
+          '--quiet',
+          '--refmap=',
+          '--no-write-fetch-head',
+          '--recurse-submodules=no',
+          'origin',
+          'refs/heads/pushed',
+        ])
         fetched = true
         return { stdout: '' }
       }
@@ -167,7 +176,17 @@ describe('getUpstreamSyncedBranches', () => {
 
     expect([...synced]).toEqual(['pushed'])
     expect(fetchCalls).toEqual([
-      ['fetch', '--no-tags', '--quiet', '--refmap=', 'origin', 'refs/heads/pushed', 'refs/heads/force-pushed'],
+      [
+        'fetch',
+        '--no-tags',
+        '--quiet',
+        '--refmap=',
+        '--no-write-fetch-head',
+        '--recurse-submodules=no',
+        'origin',
+        'refs/heads/pushed',
+        'refs/heads/force-pushed',
+      ],
     ])
   })
 

@@ -167,11 +167,23 @@ async function hasCommit(sha: string, cwd?: string): Promise<boolean> {
   }
 }
 
-// `ls-remote` reports SHAs without fetching them, so live tips may be absent locally.
-// `--refmap=` keeps FETCH_HEAD as the only ref written, leaving remote-tracking refs untouched.
+// `--refmap=` leaves remote-tracking refs untouched; `--no-write-fetch-head` preserves the user's FETCH_HEAD;
+// `--recurse-submodules=no` stops submodules from being fetched during this dry-run-safe ancestry check.
 async function fetchRemoteRefs(remote: string, remoteRefs: string[], cwd?: string): Promise<boolean> {
   try {
-    await gitNetwork(['fetch', '--no-tags', '--quiet', '--refmap=', remote, ...remoteRefs], cwd)
+    await gitNetwork(
+      [
+        'fetch',
+        '--no-tags',
+        '--quiet',
+        '--refmap=',
+        '--no-write-fetch-head',
+        '--recurse-submodules=no',
+        remote,
+        ...remoteRefs,
+      ],
+      cwd,
+    )
     return true
   } catch (error) {
     logger.error(`Could not fetch ${remoteRefs.join(', ')} from remote "${remote}": ${errorMessage(error)}`)
