@@ -1,9 +1,19 @@
 import { createHash } from 'crypto'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs'
-import { tmpdir } from 'os'
+import { mkdirSync, mkdtempSync, writeFileSync, existsSync, readFileSync } from 'fs'
+import { homedir, tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_BRANCH_NAMING, isSafeTicketPattern, resolveConfig } from './config.js'
+
+vi.mock('fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs')>()
+  return { ...actual, existsSync: vi.fn(actual.existsSync), readFileSync: vi.fn(actual.readFileSync) }
+})
+
+vi.mock('os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('os')>()
+  return { ...actual, homedir: vi.fn(actual.homedir) }
+})
 
 function makeTempDir() {
   return mkdtempSync(join(tmpdir(), 'git-broom-config-'))
@@ -245,6 +255,29 @@ describe('resolveConfig', () => {
       else process.env.HOME = previousHome
       if (previousUserProfile === undefined) delete process.env.USERPROFILE
       else process.env.USERPROFILE = previousUserProfile
+    }
+  })
+
+  it('does not treat a filesystem-root .gitbroomrc as home-level', async () => {
+    const actual = await vi.importActual<typeof import('fs')>('fs')
+    const home = makeTempDir()
+    const rootConfig = join('/', '.gitbroomrc')
+    vi.mocked(homedir).mockReturnValue(home)
+    vi.mocked(existsSync).mockImplementation((path) => path === rootConfig || actual.existsSync(path))
+    vi.mocked(readFileSync).mockImplementation((path, ...rest) =>
+      path === rootConfig ? JSON.stringify({ aggressive: true }) : actual.readFileSync(path, ...rest),
+    )
+    try {
+      const config = resolveConfig(join('/', 'srv', 'repo'), {})
+      expect(config.aggressive).toBe(false)
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.stringContaining(`Ignoring "aggressive" in ${rootConfig}`),
+      )
+    } finally {
+      vi.mocked(homedir).mockRestore()
+      vi.mocked(existsSync).mockRestore()
+      vi.mocked(readFileSync).mockRestore()
     }
   })
 

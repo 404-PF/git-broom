@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { readFileSync, existsSync } from 'fs'
-import { join, dirname, resolve, sep } from 'path'
+import { join, dirname, resolve, sep, relative, isAbsolute } from 'path'
 import { homedir } from 'os'
 import { logger } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
@@ -370,7 +370,12 @@ const REPO_LOCAL_CLI_ONLY_KEYS = ['aggressive'] as const
 function isHomeLevelConfig(configFile: string): boolean {
   const home = resolve(homedir())
   const configDir = resolve(dirname(configFile))
-  return home === configDir || home.startsWith(configDir.endsWith(sep) ? configDir : configDir + sep)
+  if (home === configDir) return true
+  // A filesystem root is an ancestor of every path, so it must never count as home-level.
+  if (dirname(configDir) === configDir) return false
+  const rel = relative(configDir, home)
+  const escapesConfigDir = rel === '..' || rel.startsWith(`..${sep}`)
+  return rel !== '' && !escapesConfigDir && !isAbsolute(rel)
 }
 
 export function resolveConfig(cwd: string, cliOverrides: Partial<BroomConfig>): BroomConfig {
