@@ -4,16 +4,10 @@ import {
   getRemotes,
   deleteBranch,
   pruneRemote,
-  garbageCollect,
   getGitDirSize,
 } from '../core/git.js'
 import { loadCleanupState } from '../core/classify.js'
-import {
-  filterSafeToDelete,
-  confirmAction,
-  dryRunWarning,
-  requireYesForJsonMutation,
-} from '../core/safety.js'
+import { runGarbageCollection, filterSafeToDelete, confirmAction, dryRunWarning, requireYesForJsonMutation } from '../core/safety.js'
 import { logger, humanLog } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
 
@@ -201,15 +195,8 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
   await pruneRemotes(remotes, config, result, cwd)
 
   if (!config.dryRun) {
-    out.info('Running garbage collection...')
-    try {
-      await garbageCollect(config.aggressive, cwd)
-      result.garbageCollectionRun = true
-    } catch (error) {
-      result.gcError = errorMessage(error)
-      process.exitCode = 1
-      out.error(`Garbage collection failed: ${result.gcError}`)
-    }
+    result.gcError = await runGarbageCollection(config, cwd)
+    if (!result.gcError) result.garbageCollectionRun = true
   } else {
     out.info('[dry-run] Would run garbage collection')
   }
