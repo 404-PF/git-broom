@@ -58,36 +58,28 @@ export async function getCurrentBranch(cwd?: string): Promise<string | null> {
   }
 }
 
-// Malformed lines fall back to an epoch date and no `tipSha`; the clean command relies on the missing tipSha to fail closed.
-export function parseLocalBranchLine(line: string, namespace: string): GitBranch {
-  // The subject is optional: `git().trim()` strips the trailing separator when the subject is empty.
-  const match = line.match(/^(\S+)\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+[+-]\d{4})\s+(\S+)\s+(\S+)(?:\s+(.*))?$/)
-  if (!match) {
-    return {
-      name: stripRefPrefix(line.split(' ')[0] ?? '', namespace),
-      lastCommitDate: new Date(0),
-      lastCommitHash: '',
-      lastCommitSubject: '',
-    }
-  }
-  return {
-    name: stripRefPrefix(match[1]!, namespace),
-    lastCommitDate: new Date(match[2]!),
-    lastCommitHash: match[3]!,
-    tipSha: match[4]!,
-    lastCommitSubject: sanitizeDisplayText(match[5] ?? ''),
-  }
-}
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{4}$/
 
+// Malformed records fall back to an epoch date and no `tipSha`; the clean command relies on the missing tipSha to fail closed.
 export async function getLocalBranches(cwd?: string): Promise<GitBranch[]> {
-  const namespace = 'refs/heads/'
-  const output = await git(
-    ['for-each-ref', '--format=%(refname) %(committerdate:iso8601) %(objectname:short) %(objectname) %(subject)', namespace],
+  const records = await readForEachRefRecords(
+    '%(refname)%00%(committerdate:iso8601)%00%(objectname:short)%00%(objectname)%00%(subject)',
+    'refs/heads/',
     cwd,
   )
-  if (!output) return []
 
-  return output.split('\n').map((line) => parseLocalBranchLine(line, namespace))
+  return records.map(([name = '', date = '', lastCommitHash = '', tipSha = '', subject = '']) => {
+    if (!ISO_DATE_PATTERN.test(date) || !lastCommitHash || !tipSha) {
+      return { name, lastCommitDate: new Date(0), lastCommitHash: '', lastCommitSubject: '' }
+    }
+    return {
+      name,
+      lastCommitDate: new Date(date),
+      lastCommitHash,
+      tipSha,
+      lastCommitSubject: sanitizeDisplayText(subject),
+    }
+  })
 }
 
 // Each record's first field is the ref with `namespace` stripped; remaining fields follow the format order.
