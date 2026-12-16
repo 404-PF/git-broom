@@ -46,7 +46,7 @@ async function runHooksInstall(config: BroomConfig, cwd?: string): Promise<void>
       logger.json({ ...plan, applied: false });
       return;
     }
-    if (!requireYesForJsonMutation(config, "hook installation")) return;
+    if (!requireYesForJsonMutation(config, "hook installation", plan)) return;
     logger.json({ ...(await installHooks(cwd)), applied: true });
     return;
   }
