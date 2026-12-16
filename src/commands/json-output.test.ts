@@ -28,16 +28,25 @@ const safetyMocks = vi.hoisted(() => ({
   dryRunWarning: vi.fn(),
 }))
 
+const hooksMocks = vi.hoisted(() => ({
+  installHooks: vi.fn(),
+}))
+
 vi.mock('../core/git.js', () => gitMocks)
 vi.mock('../core/safety.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../core/safety.js')>()),
   ...safetyMocks,
+}))
+vi.mock('../core/hooks.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../core/hooks.js')>()),
+  ...hooksMocks,
 }))
 
 import { statusCommand } from './status.js'
 import { branchesCommand } from './branches.js'
 import { cleanCommand } from './clean.js'
 import { objectsCommand } from './objects.js'
+import { hooksInstallCommand } from './hooks.js'
 
 const baseConfig: BroomConfig = {
   protectedBranches: ['main', 'master', 'develop'],
@@ -360,6 +369,25 @@ describe('JSON command output', () => {
     expect(gitMocks.deleteBranch).not.toHaveBeenCalled()
     expect(gitMocks.pruneRemote).not.toHaveBeenCalled()
     expect(gitMocks.garbageCollect).not.toHaveBeenCalled()
+    expect(process.exitCode).toBe(1)
+  })
+
+  it('rejects interactive JSON hook installs so stdout stays machine-readable', async () => {
+    hooksMocks.installHooks.mockResolvedValue({
+      hooksDirectory: '/repo/.git/hooks',
+      installed: ['post-checkout'],
+      alreadyInstalled: [],
+    })
+
+    await hooksInstallCommand({ ...baseConfig, dryRun: false, skipConfirmation: false })
+
+    expect(JSON.parse(logSpy.mock.calls[0]?.[0] as string)).toMatchObject({
+      installed: ['post-checkout'],
+      applied: false,
+      error: expect.stringContaining('requires --yes'),
+    })
+    expect(errorSpy).toHaveBeenCalledTimes(1)
+    expect(hooksMocks.installHooks).toHaveBeenCalledTimes(1)
     expect(process.exitCode).toBe(1)
   })
 
