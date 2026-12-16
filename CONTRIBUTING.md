@@ -62,7 +62,7 @@ src/
 ## Key Constraints
 
 - **ESM only** — `"type": "module"` in package.json
-- **Dry-run by default** — clean commands never mutate without `--no-dry-run`
+- **Confirmation by default** — clean commands prompt before mutating unless `--yes` is passed
 - **Safety first** — protected branches and current branch are never deleted
 - **Windows compatibility** — avoid Unix-only commands; use cross-platform utilities from `src/core/git.ts`
 

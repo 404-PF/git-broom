@@ -129,16 +129,16 @@ describe('CLI JSON wiring', () => {
     )
   })
 
-  it('applies config-backed verbose but keeps dry-run when global flags are omitted', async () => {
+  it('applies config-backed verbose and defaults to no dry run when global flags are omitted', async () => {
     const repo = makeTempDir()
-    writeFileSync(join(repo, '.gitbroomrc'), JSON.stringify({ dryRun: false, verbose: true }))
+    writeFileSync(join(repo, '.gitbroomrc'), JSON.stringify({ verbose: true }))
     const program = createProgram()
 
     await program.parseAsync(['node', 'git-broom', '--repo', repo, 'status'])
 
     expect(commandMocks.statusCommand).toHaveBeenCalledTimes(1)
     expect(commandMocks.statusCommand).toHaveBeenCalledWith(
-      expect.objectContaining({ dryRun: true, verbose: true }),
+      expect.objectContaining({ dryRun: false, verbose: true }),
       repo,
       { showAuthors: undefined },
     )
@@ -172,7 +172,7 @@ describe('CLI JSON wiring', () => {
     expect(commandMocks.daemonCommand).toHaveBeenCalledTimes(1)
     expect(commandMocks.daemonCommand).toHaveBeenCalledWith(
       expect.objectContaining({
-        dryRun: true,
+        dryRun: false,
         schedule: {
           interval: 'weekly',
           logFile: 'logs/git-broom.log',
@@ -266,7 +266,7 @@ describe('CLI JSON wiring', () => {
 
     await program.parseAsync(['node', 'git-broom', '--repo', repo, 'hooks', 'install'])
 
-    expect(commandMocks.hooksInstallCommand).toHaveBeenCalledWith(expect.objectContaining({ dryRun: true }), repo)
+    expect(commandMocks.hooksInstallCommand).toHaveBeenCalledWith(expect.objectContaining({ dryRun: false }), repo)
   })
 })
 
