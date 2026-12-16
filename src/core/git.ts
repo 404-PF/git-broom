@@ -191,36 +191,34 @@ async function fetchRemoteRefs(remote: string, remoteRefs: string[], cwd?: strin
   }
 }
 
-// Branches whose local tip is reachable from the live tip of their upstream on the remote.
-// Local upstreams (remote '.') are not pushed and are excluded.
-export async function getUpstreamSyncedBranches(cwd?: string): Promise<Set<string>> {
-  const records = await readForEachRefRecords(
-    '%(refname)%00%(objectname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream:track)',
-    'refs/heads/',
-    cwd,
-  )
-  const synced = new Set<string>()
+interface UpstreamCandidate {
+  name: string
+  sha: string
+  remote: string
+  remoteRef: string
+}
 
-  const candidates: { name: string; sha: string; remote: string; remoteRef: string }[] = []
+// Local upstreams (remote '.') are not pushed and are excluded.
+function collectUpstreamCandidates(records: string[][]): UpstreamCandidate[] {
+  const candidates: UpstreamCandidate[] = []
   for (const [name = '', sha = '', remote = '', remoteRef = '', track = ''] of records) {
     if (!name || !sha || !remote || remote === '.' || !remoteRef) continue
     if (track.includes('ahead') || track.includes('gone')) continue
     candidates.push({ name, sha, remote, remoteRef })
   }
+  return candidates
+}
 
-  const remoteHeads = new Map<string, Map<string, string> | null>()
-  for (const { remote } of candidates) {
-    if (!remoteHeads.has(remote)) remoteHeads.set(remote, await listRemoteHeads(remote, cwd))
-  }
-
-  const resolved: { name: string; sha: string; remote: string; remoteSha: string; missing: boolean }[] = []
+// Returns, per remote, the remote refs whose tip is not present locally, after fetching them in one batch per remote.
+async function fetchMissingRemoteRefs(
+  candidates: UpstreamCandidate[],
+  remoteHeads: Map<string, Map<string, string> | null>,
+  cwd?: string,
+): Promise<Map<string, Set<string>>> {
   const missingByRemote = new Map<string, Set<string>>()
-  for (const { name, sha, remote, remoteRef } of candidates) {
+  for (const { remote, remoteRef } of candidates) {
     const remoteSha = remoteHeads.get(remote)?.get(remoteRef)
-    if (!remoteSha) continue
-    const missing = !(await hasCommit(remoteSha, cwd))
-    resolved.push({ name, sha, remote, remoteSha, missing })
-    if (!missing) continue
+    if (!remoteSha || (await hasCommit(remoteSha, cwd))) continue
     const refs = missingByRemote.get(remote) ?? new Set<string>()
     refs.add(remoteRef)
     missingByRemote.set(remote, refs)
@@ -230,9 +228,30 @@ export async function getUpstreamSyncedBranches(cwd?: string): Promise<Set<strin
   for (const [remote, refs] of missingByRemote) {
     await fetchRemoteRefs(remote, [...refs], cwd)
   }
+  return missingByRemote
+}
 
-  for (const { name, sha, remoteSha, missing } of resolved) {
-    if (missing && !(await hasCommit(remoteSha, cwd))) continue
+// Branches whose local tip is reachable from the live tip of their upstream on the remote.
+export async function getUpstreamSyncedBranches(cwd?: string): Promise<Set<string>> {
+  const records = await readForEachRefRecords(
+    '%(refname)%00%(objectname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream:track)',
+    'refs/heads/',
+    cwd,
+  )
+  const candidates = collectUpstreamCandidates(records)
+
+  const remoteHeads = new Map<string, Map<string, string> | null>()
+  for (const { remote } of candidates) {
+    if (!remoteHeads.has(remote)) remoteHeads.set(remote, await listRemoteHeads(remote, cwd))
+  }
+
+  const missingByRemote = await fetchMissingRemoteRefs(candidates, remoteHeads, cwd)
+
+  const synced = new Set<string>()
+  for (const { name, sha, remote, remoteRef } of candidates) {
+    const remoteSha = remoteHeads.get(remote)?.get(remoteRef)
+    if (!remoteSha) continue
+    if (missingByRemote.get(remote)?.has(remoteRef) && !(await hasCommit(remoteSha, cwd))) continue
     if (await isAncestor(sha, remoteSha, cwd)) synced.add(name)
   }
   return synced
