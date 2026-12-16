@@ -10,8 +10,7 @@ export async function runGarbageCollection(
 ): Promise<string | undefined> {
   humanLog(config).info('Running garbage collection...')
   try {
-    if (pruneNow) await garbageCollect(config.aggressive, cwd, { pruneNow: true })
-    else await garbageCollect(config.aggressive, cwd)
+    await garbageCollect(config.aggressive, cwd, { pruneNow })
     return undefined
   } catch (error) {
     const message = errorMessage(error)
