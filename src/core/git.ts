@@ -10,6 +10,10 @@ async function git(args: string[], cwd: string | undefined, options: Pick<Option
   return stdout.trim()
 }
 
+async function gitSucceeds(args: string[], cwd?: string): Promise<boolean> {
+  return git(args, cwd).then(() => true, () => false)
+}
+
 // Bounds network git calls so a stalled remote cannot wedge a scheduled cycle.
 const NETWORK_TIMEOUT_MS = 60_000
 
@@ -37,12 +41,7 @@ function sanitizeDisplayText(text: string): string {
 }
 
 export async function isGitRepo(cwd?: string): Promise<boolean> {
-  try {
-    await git(['rev-parse', '--git-dir'], cwd)
-    return true
-  } catch {
-    return false
-  }
+  return gitSucceeds(['rev-parse', '--git-dir'], cwd)
 }
 
 export async function getGitPath(path: string, cwd?: string): Promise<string> {
@@ -148,23 +147,13 @@ async function listRemoteHeads(remote: string, cwd?: string): Promise<Map<string
   }
 }
 
+// Exit 1 means not an ancestor; other failures (e.g. missing object) fail closed.
 async function isAncestor(ancestor: string, descendant: string, cwd?: string): Promise<boolean> {
-  try {
-    await git(['merge-base', '--is-ancestor', ancestor, descendant], cwd)
-    return true
-  } catch {
-    // Exit 1 means not an ancestor; other failures (e.g. missing object) fail closed.
-    return false
-  }
+  return gitSucceeds(['merge-base', '--is-ancestor', ancestor, descendant], cwd)
 }
 
 async function hasCommit(sha: string, cwd?: string): Promise<boolean> {
-  try {
-    await git(['cat-file', '-e', `${sha}^{commit}`], cwd)
-    return true
-  } catch {
-    return false
-  }
+  return gitSucceeds(['cat-file', '-e', `${sha}^{commit}`], cwd)
 }
 
 // `--refmap=` leaves remote-tracking refs untouched; `--no-write-fetch-head` preserves the user's FETCH_HEAD;
