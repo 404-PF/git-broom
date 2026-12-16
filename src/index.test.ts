@@ -77,6 +77,31 @@ describe('CLI top-level error handling', () => {
     expect(logger.error).not.toHaveBeenCalled()
     expect(process.exitCode).toBe(1)
   })
+
+  it('emits a single JSON error for invalid --stale-days under --json', async () => {
+    const repo = makeTempDir()
+    await main(['node', 'git-broom', '--repo', repo, '--json', 'clean', '--stale-days', 'abc'])
+
+    expect(logger.json).toHaveBeenCalledTimes(1)
+    expect(logger.json).toHaveBeenCalledWith({
+      error: 'Invalid --stale-days value "abc": expected a positive whole number of days',
+    })
+    expect(logger.error).not.toHaveBeenCalled()
+    expect(commandMocks.cleanCommand).not.toHaveBeenCalled()
+    expect(process.exitCode).toBe(1)
+  })
+
+  it('emits a single JSON error for a non-git --repo under --json', async () => {
+    const repo = makeTempDir()
+    gitMocks.isGitRepo.mockResolvedValueOnce(false)
+    await main(['node', 'git-broom', '--repo', repo, '--json', 'status'])
+
+    expect(logger.json).toHaveBeenCalledTimes(1)
+    expect(logger.json).toHaveBeenCalledWith({ error: `Not a git repository: ${repo}` })
+    expect(logger.error).not.toHaveBeenCalled()
+    expect(commandMocks.statusCommand).not.toHaveBeenCalled()
+    expect(process.exitCode).toBe(1)
+  })
 })
 
 describe('CLI JSON wiring', () => {
@@ -191,23 +216,16 @@ describe('CLI JSON wiring', () => {
     ['branches', 'abc'],
   ])('rejects invalid --stale-days for %s (%s)', async (command, value) => {
     const repo = makeTempDir()
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {
-      throw new Error('process.exit')
-    }) as never)
     const program = createProgram()
 
-    try {
-      await expect(
-        program.parseAsync(['node', 'git-broom', '--repo', repo, command, '--stale-days', value]),
-      ).rejects.toThrow('process.exit')
+    await expect(
+      program.parseAsync(['node', 'git-broom', '--repo', repo, command, '--stale-days', value]),
+    ).rejects.toThrow('Invalid --stale-days value')
 
-      expect(exitSpy).toHaveBeenCalledWith(1)
-      expect(commandMocks.cleanCommand).not.toHaveBeenCalled()
-      expect(commandMocks.branchesCommand).not.toHaveBeenCalled()
-    } finally {
-      exitSpy.mockRestore()
-    }
+    expect(commandMocks.cleanCommand).not.toHaveBeenCalled()
+    expect(commandMocks.branchesCommand).not.toHaveBeenCalled()
   })
+
 
   it('passes --histogram through to branchesCommand', async () => {
     const repo = makeTempDir()

@@ -180,8 +180,7 @@ function parseStaleDays(value: string | undefined): number | undefined {
 
   const days = Number(value)
   if (!/^\d+$/.test(value) || !Number.isSafeInteger(days) || days < 1) {
-    logger.error(`Invalid --stale-days value "${value}": expected a positive whole number of days`)
-    process.exit(1)
+    throw new Error(`Invalid --stale-days value "${value}": expected a positive whole number of days`)
   }
 
   return days
@@ -204,8 +203,7 @@ async function loadCommandContext(cmd: Command, extra: Partial<BroomConfig> = {}
 async function ensureGitRepo(repoPath: string) {
   const isRepo = await isGitRepo(repoPath)
   if (!isRepo) {
-    logger.error(`Not a git repository: ${repoPath}`)
-    process.exit(1)
+    throw new Error(`Not a git repository: ${repoPath}`)
   }
 }
 
