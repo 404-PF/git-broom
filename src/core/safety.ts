@@ -58,9 +58,15 @@ export async function confirmAction(message: string, skip: boolean): Promise<boo
   }
 }
 
-export function requireYesForJsonMutation(config: BroomConfig, subject: string): boolean {
+export function requireYesForJsonMutation(
+  config: BroomConfig,
+  subject: string,
+  payload: object,
+): boolean {
   if (!config.json || config.skipConfirmation) return true
-  logger.error(`JSON output for mutating ${subject} requires --yes to keep stdout machine-readable.`)
+  const error = `JSON output for mutating ${subject} requires --yes to keep stdout machine-readable.`
+  logger.json({ ...payload, error, applied: false })
+  logger.error(error)
   process.exitCode = 1
   return false
 }

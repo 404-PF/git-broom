@@ -95,7 +95,7 @@ describe('objectsCommand prune', () => {
     expect(safetyMocks.confirmAction).not.toHaveBeenCalled()
     expect(gitMocks.garbageCollect).not.toHaveBeenCalled()
     expect(report.pruned).toBe(false)
-    expect(logSpy).not.toHaveBeenCalled()
+    expect(JSON.parse(logSpy.mock.calls[0]?.[0] as string)).toMatchObject({ pruned: false, applied: false })
   })
 
   it('reports pruned in JSON mode with --yes', async () => {

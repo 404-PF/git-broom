@@ -317,7 +317,12 @@ describe('JSON command output', () => {
     const result = await cleanCommand({ ...baseConfig, dryRun: false, skipConfirmation: false })
 
     expect(result.deletedBranches).toEqual([])
-    expect(logSpy).not.toHaveBeenCalled()
+    expect(JSON.parse(logSpy.mock.calls[0]?.[0] as string)).toMatchObject({
+      candidateBranches: [{ name: 'feature/merged', reason: 'merged' }],
+      deletedBranches: [],
+      applied: false,
+      error: expect.stringContaining('requires --yes'),
+    })
     expect(errorSpy).toHaveBeenCalledTimes(1)
     expect(safetyMocks.confirmAction).not.toHaveBeenCalled()
     expect(gitMocks.deleteBranch).not.toHaveBeenCalled()
@@ -345,7 +350,11 @@ describe('JSON command output', () => {
     expect(result.deletedBranches).toEqual([])
     expect(result.prunedRemotes).toEqual([])
     expect(result.garbageCollectionRun).toBe(false)
-    expect(logSpy).not.toHaveBeenCalled()
+    expect(JSON.parse(logSpy.mock.calls[0]?.[0] as string)).toMatchObject({
+      candidateBranches: [],
+      applied: false,
+      error: expect.stringContaining('requires --yes'),
+    })
     expect(errorSpy).toHaveBeenCalledTimes(1)
     expect(safetyMocks.confirmAction).not.toHaveBeenCalled()
     expect(gitMocks.deleteBranch).not.toHaveBeenCalled()
@@ -382,7 +391,11 @@ describe('JSON command output', () => {
     const result = await objectsCommand({ ...baseConfig, dryRun: false, skipConfirmation: false }, { prune: true })
 
     expect(result.pruned).toBe(false)
-    expect(logSpy).not.toHaveBeenCalled()
+    expect(JSON.parse(logSpy.mock.calls[0]?.[0] as string)).toMatchObject({
+      pruned: false,
+      applied: false,
+      error: expect.stringContaining('requires --yes'),
+    })
     expect(errorSpy).toHaveBeenCalledTimes(1)
     expect(safetyMocks.confirmAction).not.toHaveBeenCalled()
     expect(gitMocks.garbageCollect).not.toHaveBeenCalled()

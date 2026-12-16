@@ -62,7 +62,7 @@ export async function objectsCommand(
 
   if (config.json) {
     if (options.prune && !config.dryRun) {
-      if (!requireYesForJsonMutation(config, 'object prune runs')) return report
+      if (!requireYesForJsonMutation(config, 'object prune runs', report)) return report
 
       report.pruned = await pruneDanglingObjects(config, report, cwd)
     }

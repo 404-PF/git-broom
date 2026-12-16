@@ -168,7 +168,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
 
   printCleanupPlan(config, plan)
 
-  if (mutatingRun && !requireYesForJsonMutation(config, 'clean runs')) {
+  if (mutatingRun && !requireYesForJsonMutation(config, 'clean runs', result)) {
     return result
   }
 
