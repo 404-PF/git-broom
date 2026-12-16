@@ -37,6 +37,16 @@ describe('confirmAction', () => {
 describe('isProtectedBranch', () => {
   const config = { protectedBranches: ['hotfix-?', 'rel-*'], staleDays: 90, dryRun: true, aggressive: false, skipConfirmation: false, verbose: false, json: false } satisfies BroomConfig
 
+  it('treats regex metacharacters in protected patterns as literal characters', () => {
+    const metacharacters = ['.', '+', '?', '[', ']', '(', ')', '{', '}', '|', '^', '$', '\\']
+
+    for (const character of metacharacters) {
+      const patternConfig = { ...config, protectedBranches: [`release${character}suffix*`] }
+      expect(isProtectedBranch(`release${character}suffix/hotfix`, patternConfig), `literal ${character}`).toBe(true)
+      expect(isProtectedBranch('releaseXsuffix/hotfix', patternConfig), `lookalike for ${character}`).toBe(false)
+    }
+  })
+
   it('treats ? as a literal character in protected patterns', () => {
     expect(isProtectedBranch('hotfix-?', config)).toBe(true)
     expect(isProtectedBranch('hotfix-1', config)).toBe(false)
@@ -45,6 +55,13 @@ describe('isProtectedBranch', () => {
   it('supports * wildcards in protected patterns', () => {
     expect(isProtectedBranch('rel-2024/x', config)).toBe(true)
     expect(isProtectedBranch('feature/rel-x', config)).toBe(false)
+  })
+
+  it('does not treat . before * as a regex wildcard', () => {
+    const patternConfig = { ...config, protectedBranches: ['release-1.*'] }
+    expect(isProtectedBranch('release-1.0', patternConfig)).toBe(true)
+    expect(isProtectedBranch('release-1X0', patternConfig)).toBe(false)
+    expect(isProtectedBranch('release-1-0', patternConfig)).toBe(false)
   })
 
   it('reflects later changes to protectedBranches', () => {
