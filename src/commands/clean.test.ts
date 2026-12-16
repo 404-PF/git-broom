@@ -156,7 +156,7 @@ describe("cleanCommand unmerged stale branches", () => {
       "feature/pushed",
     ]);
     expect(result.skippedBranches).toContain("feature/unmerged (unmerged)");
-    expect(gitMocks.garbageCollect).toHaveBeenCalledWith(false, "/repo");
+    expect(gitMocks.garbageCollect).toHaveBeenCalledWith(false, "/repo", { pruneNow: false });
   });
 
   it("deletes each branch against its planned tip SHA", async () => {
