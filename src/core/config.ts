@@ -143,7 +143,7 @@ interface AmbiguityScanState {
   hasUnboundedQuantifier: boolean
   hasLiteralHyphenSinceUnbounded: boolean
   previousAtomIsHyphen: boolean
-  hasBroadAtom: boolean
+  hasHyphenMatchingAtomSinceUnbounded: boolean
   lastAtom: AtomToken | null
   atomBeforeUnbounded: AtomToken | null
 }
@@ -153,7 +153,7 @@ function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean
     hasUnboundedQuantifier: false,
     hasLiteralHyphenSinceUnbounded: false,
     previousAtomIsHyphen: false,
-    hasBroadAtom: false,
+    hasHyphenMatchingAtomSinceUnbounded: false,
     lastAtom: null,
     atomBeforeUnbounded: null,
   }
@@ -183,9 +183,15 @@ function applyHyphen(
 }
 
 function applyAtom(state: AmbiguityScanState, token: AtomToken): void {
-  state.hasBroadAtom ||= token.broad
+  state.hasHyphenMatchingAtomSinceUnbounded ||= atomMayMatchHyphen(token)
   state.previousAtomIsHyphen = false
   state.lastAtom = token
+}
+
+// A literal hyphen only separates two unbounded quantifiers when no atom can consume it.
+function atomMayMatchHyphen(atom: AtomToken): boolean {
+  const characters = asciiCharacterSet(atom)
+  return characters === null || characters.has('-')
 }
 
 // Two unbounded quantifiers only conflict when their atoms can match the same text.
@@ -193,7 +199,9 @@ function isAmbiguousUnboundedQuantifier(state: AmbiguityScanState): boolean {
   if (state.previousAtomIsHyphen) return true
   return (
     state.hasUnboundedQuantifier &&
-    (!state.hasLiteralHyphenSinceUnbounded || state.hasBroadAtom) &&
+    (!state.hasLiteralHyphenSinceUnbounded ||
+      state.hasHyphenMatchingAtomSinceUnbounded ||
+      (state.atomBeforeUnbounded !== null && atomMayMatchHyphen(state.atomBeforeUnbounded))) &&
     atomsMayOverlap(state.atomBeforeUnbounded, state.lastAtom)
   )
 }
@@ -201,6 +209,7 @@ function isAmbiguousUnboundedQuantifier(state: AmbiguityScanState): boolean {
 function applyUnboundedQuantifier(state: AmbiguityScanState): void {
   state.hasUnboundedQuantifier = true
   state.hasLiteralHyphenSinceUnbounded = false
+  state.hasHyphenMatchingAtomSinceUnbounded = false
   state.previousAtomIsHyphen = false
   state.atomBeforeUnbounded = state.lastAtom
 }
