@@ -308,13 +308,7 @@ function parseBranchNaming(value: unknown, configPath: string): BranchNamingConf
     'branchNaming',
   )
   if (details.length > 0) warnInvalidConfig(configPath, details)
-  const naming = Object.fromEntries(
-    Object.entries(branchNamingSchema.shape).map(([subKey, subSchema]) => [
-      subKey,
-      subKey in data ? data[subKey] : subSchema.parse(undefined),
-    ]),
-  )
-  return naming as unknown as BranchNamingConfig
+  return branchNamingSchema.parse(data) as BranchNamingConfig
 }
 
 function parseConfigFile(path: string): Partial<BroomConfig> {
