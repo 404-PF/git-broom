@@ -159,6 +159,21 @@ describe("cleanCommand unmerged stale branches", () => {
     expect(gitMocks.garbageCollect).toHaveBeenCalledWith(false, "/repo", { pruneNow: false });
   });
 
+  it("reports dry-run branches whose remote tip could not be verified locally", async () => {
+    gitMocks.getUpstreamSyncedBranches.mockImplementation(
+      async (_cwd: string, opts: { unverified: Set<string> }) => {
+        opts.unverified.add("feature/unmerged");
+        return new Set(["feature/pushed"]);
+      },
+    );
+
+    const result = await cleanCommand({ ...baseConfig, dryRun: true }, "/repo");
+
+    expect(result.skippedBranches).toContain("feature/unmerged (unverified remote tip)");
+    expect(result.skippedBranches).not.toContain("feature/unmerged (unmerged)");
+    expect(gitMocks.deleteBranch).not.toHaveBeenCalled();
+  });
+
   it("deletes each branch against its planned tip SHA", async () => {
     await cleanCommand(baseConfig, "/repo");
 
