@@ -47,6 +47,7 @@ import { branchesCommand } from './branches.js'
 import { cleanCommand } from './clean.js'
 import { objectsCommand } from './objects.js'
 import { hooksInstallCommand } from './hooks.js'
+import { daemonCommand } from './daemon.js'
 
 const baseConfig: BroomConfig = {
   protectedBranches: ['main', 'master', 'develop'],
@@ -388,6 +389,23 @@ describe('JSON command output', () => {
     })
     expect(errorSpy).toHaveBeenCalledTimes(1)
     expect(hooksMocks.installHooks).toHaveBeenCalledTimes(1)
+    expect(process.exitCode).toBe(1)
+  })
+
+  it('rejects interactive JSON daemon runs so stdout stays machine-readable', async () => {
+    await daemonCommand({
+      ...baseConfig,
+      dryRun: false,
+      skipConfirmation: false,
+      schedule: { interval: 'daily' },
+    }, { runOnce: true })
+
+    expect(JSON.parse(logSpy.mock.calls[0]?.[0] as string)).toEqual({
+      applied: false,
+      error: expect.stringContaining('requires --yes'),
+    })
+    expect(errorSpy).toHaveBeenCalledTimes(1)
+    expect(gitMocks.deleteBranch).not.toHaveBeenCalled()
     expect(process.exitCode).toBe(1)
   })
 
