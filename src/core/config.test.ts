@@ -450,6 +450,20 @@ describe('resolveConfig', () => {
     }
   })
 
+  it('loads bracket-heavy ticket patterns in linear time', () => {
+    const cwd = makeTempDir()
+    writeFileSync(
+      join(cwd, '.gitbroomrc'),
+      JSON.stringify({ branchNaming: { ticketPattern: '['.repeat(28) + ']'.repeat(28) } }),
+    )
+
+    const start = Date.now()
+    const config = resolveConfig(cwd, {})
+
+    expect(Date.now() - start).toBeLessThan(1000)
+    expect(config.branchNaming?.ticketPattern).toBe('['.repeat(28) + ']'.repeat(28))
+  })
+
   it('ignores invalid schedule configuration and falls back safely', () => {
     const cwd = makeTempDir()
     const configPath = join(cwd, '.gitbroomrc')
