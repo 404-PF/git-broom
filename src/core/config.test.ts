@@ -34,10 +34,10 @@ function buildSafetyCorpus(): string[] {
   return [...patterns]
 }
 
-// Characterization of isSafeTicketPattern: these expectations were captured from the
-// pre-refactor implementation and must not change when the scanner is restructured.
-const SAFETY_CORPUS_ACCEPT_COUNT = 30111
-const SAFETY_CORPUS_FINGERPRINT = 'fb0d9cd3f0090218a752e0a13f0186b7c412fd04960654f14d82ce8fd7b39b70'
+// Characterization of isSafeTicketPattern: adjacent unbounded quantifiers are only rejected
+// when their atoms can match the same text (e.g. `a*b*` and `[A-Z]+\d+` are accepted).
+const SAFETY_CORPUS_ACCEPT_COUNT = 31391
+const SAFETY_CORPUS_FINGERPRINT = '50800c6718ff1e0aee0b9ee05acd8992bda04d671911da5e2e6750ddd152fd0a'
 
 const SAFETY_CASES: Array<[string, boolean]> = [
   ['[A-Z]+-\\d+', true],
@@ -47,7 +47,7 @@ const SAFETY_CASES: Array<[string, boolean]> = [
   ['a{0,1000000000}a{0,1000000000}!', false],
   ['[', false],
   ['a*', true],
-  ['a*b*', false],
+  ['a*b*', true],
   ['a*b*c*', false],
   ['a?b?c?', false],
   ['a{1,3}', true],
@@ -68,10 +68,14 @@ const SAFETY_CASES: Array<[string, boolean]> = [
   ['a{3}', true],
   ['a{,3}', false],
   ['\\.+', true],
-  ['[A-Z]+\\d+', false],
+  ['[A-Z]+\\d+', true],
+  ['[A-Z]+/\\d+', true],
+  ['[A-Z]+[A-Z]+', false],
+  ['.+.+', false],
+  ['\\d+\\w+', false],
   ['a\\{1,}b{1,}', true],
-  ['[{]+a{1,}', false],
-  ['[a]+[b]+', false],
+  ['[{]+a{1,}', true],
+  ['[a]+[b]+', true],
   ['\\d+\\d+', false],
   ['a{1,}b', true],
   ['a{1,}-', true],
