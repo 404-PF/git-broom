@@ -4,7 +4,7 @@ A safety-first CLI tool to automatically clean up stale branches, prune dangling
 
 ## Features
 
-- **Dry-run by default** — see what would happen before any changes are made
+- **Confirmation by default** — prompts before changes are applied; use `--dry-run` to preview only
 - **Protected branches** — never delete `main`, `master`, `develop`, or custom patterns
 - **Safety guards** — current branch is always skipped, confirmation prompts before deletion
 - **Stale branch detection** — configurable inactivity threshold (default: 90 days)
@@ -73,8 +73,8 @@ Orchestrate a full cleanup:
 4. Run garbage collection (`--prune=now` only with `--aggressive`)
 
 ```bash
-git-broom clean                    # Dry run (default)
-git-broom clean --no-dry-run       # Apply changes
+git-broom clean                    # Apply changes (prompts for confirmation)
+git-broom clean --dry-run          # Preview only
 git-broom clean --yes              # Skip confirmation
 git-broom clean --stale-days 30    # Custom stale threshold
 git-broom clean --aggressive       # Aggressive GC

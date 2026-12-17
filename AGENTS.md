@@ -7,7 +7,7 @@
 When making changes, preserve the product's core promise:
 
 - Destructive actions should stay explicit and hard to trigger accidentally.
-- Mutations should stay behind explicit opt-in (`--no-dry-run`) and confirmation prompts.
+- Mutations should stay behind confirmation prompts (skipped only with `--yes`), and `--dry-run` should preview changes without mutating.
 - Output should help users understand what will happen before anything mutates.
 - Cross-platform behavior matters, especially Windows compatibility.
 
@@ -86,9 +86,7 @@ Expected `.gitbroomrc` format:
 {
   "protectedBranches": ["main", "master", "develop"],
   "staleDays": 90,
-  "dryRun": false,
   "aggressive": false,
-  "skipConfirmation": false,
   "verbose": false
 }
 ```
@@ -153,7 +151,7 @@ src/
 ## Change Checklist
 
 - Did you keep mutating behavior gated by confirmation prompts unless `--yes` is passed?
-- Did you keep mutating behavior behind explicit opt-in?
+- Did you keep `--dry-run` previews aligned with what real execution does?
 - Did you avoid deleting protected or checked-out branches?
 - Did you keep Git interactions centralized and typed?
 - Did you run `typecheck`, `lint`, and `test` in that order?
