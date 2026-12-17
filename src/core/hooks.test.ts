@@ -89,7 +89,7 @@ describe("branch naming hooks", () => {
     ]);
   });
 
-  it("strips terminal control characters from config-derived warning text", () => {
+  it("escapes terminal control characters in config-derived warning text", () => {
     const warnings = getBranchNamingWarnings("work-in-progress", {
       ...baseConfig,
       branchNaming: {
@@ -101,8 +101,8 @@ describe("branch naming hooks", () => {
 
     const reasons = warnings[0].reasons.join("; ");
     expect(reasons).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
-    expect(reasons).toContain("(fe]0;pwnedature)");
-    expect(reasons).toContain("matching [A-Z]+-\\d+");
+    expect(reasons).toContain("(fe\\u001b]0;pwned\\u0007ature)");
+    expect(reasons).toContain("matching \\u001b[A-Z]+-\\d+\\u0007");
   });
 
   it("rejects a bare branch name equal to an allowed prefix", () => {
