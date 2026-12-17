@@ -489,14 +489,26 @@ describe('getGitDirSize', () => {
     }
   })
 })
+// Mimics execa's `buffer: false` subprocess: lines stream out via iterable(), and awaiting it rejects on failure.
+function mockFsckProcess(lines: string[], failure?: Error) {
+  const subprocess = new Promise((resolve, reject) => {
+    setImmediate(() => (failure ? reject(failure) : resolve({})))
+  })
+  return Object.assign(subprocess, {
+    iterable: async function* () {
+      yield* lines
+    },
+  })
+}
+
 describe('getDanglingObjects', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it('keeps known object types and drops unrecognized ones', async () => {
-    const stdout = 'unreachable blob aaa\nunreachable tag bbb\nunreachable bogus ccc\nunreachable commit ddd'
-    vi.mocked(execa).mockResolvedValue({ stdout } as any)
+  it('streams fsck output without buffering and keeps known object types', async () => {
+    const lines = ['unreachable blob aaa', 'unreachable tag bbb', 'unreachable bogus ccc', 'unreachable commit ddd']
+    vi.mocked(execa).mockReturnValue(mockFsckProcess(lines) as any)
 
     const objects = await getDanglingObjects('/repo')
     expect(objects).toEqual([
@@ -504,18 +516,29 @@ describe('getDanglingObjects', () => {
       { type: 'tag', hash: 'bbb' },
       { type: 'commit', hash: 'ddd' },
     ])
+    expect(execa).toHaveBeenCalledWith('git', ['fsck', '--unreachable', '--no-reflogs'], expect.objectContaining({ buffer: false }))
+  })
+
+  it('handles large fsck output without materializing every line up front', async () => {
+    const count = 50_000
+    const hashFor = (i: number) => i.toString(16).padStart(40, '0')
+    const subprocess = new Promise((resolve) => setImmediate(() => resolve({})))
+    vi.mocked(execa).mockReturnValue(
+      Object.assign(subprocess, {
+        iterable: async function* () {
+          for (let i = 0; i < count; i++) yield `unreachable blob ${hashFor(i)}`
+        },
+      }) as any,
+    )
+
+    const objects = await getDanglingObjects('/repo')
+    expect(objects).toHaveLength(count)
+    expect(objects[count - 1]).toEqual({ type: 'blob', hash: hashFor(count - 1) })
   })
 
   it('rethrows fsck failures even when unreachable objects were printed', async () => {
-    const error = Object.assign(new Error('fsck failed'), { stdout: 'unreachable blob aaa\n' })
-    vi.mocked(execa).mockRejectedValue(error)
-
-    await expect(getDanglingObjects('/repo')).rejects.toBe(error)
-  })
-
-  it('rethrows fsck failures without usable output instead of reporting zero objects', async () => {
-    const error = Object.assign(new Error('git fsck: object corrupt'), { stdout: '' })
-    vi.mocked(execa).mockRejectedValue(error)
+    const error = new Error('fsck failed')
+    vi.mocked(execa).mockReturnValue(mockFsckProcess(['unreachable blob aaa'], error) as any)
 
     await expect(getDanglingObjects('/repo')).rejects.toBe(error)
   })

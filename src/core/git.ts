@@ -299,9 +299,10 @@ export async function loadBranchState(staleDays: number, cwd?: string): Promise<
   return { localBranches, mergedNames, staleNames }
 }
 
-function parseUnreachableObjects(output: string): DanglingObject[] {
+// Streams lines so huge fsck outputs (one line per dangling object) are never buffered whole.
+export async function parseUnreachableObjects(lines: AsyncIterable<string> | Iterable<string>): Promise<DanglingObject[]> {
   const objects: DanglingObject[] = []
-  for (const line of output.split('\n')) {
+  for await (const line of lines) {
     const match = line.match(/^unreachable\s+(\w+)\s+(\w+)$/)
     if (!match) continue
     const type = match[1]!
@@ -314,8 +315,10 @@ function parseUnreachableObjects(output: string): DanglingObject[] {
 // A non-zero fsck exit can mean corruption even when unreachable objects were printed,
 // so errors propagate rather than being treated as a successful partial scan.
 export async function getDanglingObjects(cwd?: string): Promise<DanglingObject[]> {
-  const output = await git(['fsck', '--unreachable', '--no-reflogs'], cwd)
-  return parseUnreachableObjects(output)
+  const subprocess = execa('git', ['fsck', '--unreachable', '--no-reflogs'], { cwd, buffer: false })
+  const objects = await parseUnreachableObjects(subprocess.iterable())
+  await subprocess
+  return objects
 }
 
 export async function getDanglingObjectsResult(
