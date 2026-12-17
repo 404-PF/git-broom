@@ -1,9 +1,9 @@
 import { appendFileSync, mkdirSync, realpathSync } from 'fs'
-import { basename, dirname, isAbsolute, relative, resolve, sep } from 'path'
+import { basename, dirname, isAbsolute, resolve } from 'path'
 import type { BroomConfig, CleanResult } from '../types/index.js'
 import { logger, humanLog } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
-import { pathEntryExists } from '../utils/fs.js'
+import { isPathInside, pathEntryExists } from '../utils/fs.js'
 import { cleanCommand } from './clean.js'
 import { intervalToMs, startRepeatingTimer } from '../core/schedule.js'
 
@@ -21,11 +21,6 @@ function formatLogLine(result: CleanResult): string {
     `garbageCollectionRun=${result.garbageCollectionRun}`,
     `spaceReclaimed=${result.spaceReclaimed}`,
   ].join(' ') + '\n'
-}
-
-function isInside(root: string, target: string): boolean {
-  const rel = relative(root, target)
-  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
 }
 
 // Canonicalizes a path whose trailing components may not exist yet, so symlinks in existing ancestors are followed.
@@ -47,8 +42,8 @@ function writeScheduleLog(logFile: string, result: CleanResult, cwd?: string) {
   // Lexical checks short-circuit so realpath is only consulted for paths that pass them.
   if (
     isAbsolute(logFile) ||
-    !isInside(root, resolvedPath) ||
-    !isInside(realpathOfExistingPrefix(root), realpathOfExistingPrefix(resolvedPath))
+    !isPathInside(root, resolvedPath) ||
+    !isPathInside(realpathOfExistingPrefix(root), realpathOfExistingPrefix(resolvedPath))
   ) {
     throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
   }
