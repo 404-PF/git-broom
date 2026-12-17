@@ -59,6 +59,11 @@ function compileTicketPattern(pattern: string): RegExp | null {
   }
 }
 
+// Repo-supplied config is untrusted; strip control characters before echoing it to the terminal.
+function stripControlChars(text: string): string {
+  return text.replace(/[\u0000-\u001f\u007f-\u009f]/g, "");
+}
+
 function getBranchNamingReasons(
   branch: string,
   rules: BranchNamingConfig,
@@ -69,9 +74,8 @@ function getBranchNamingReasons(
     const slash = branch.indexOf("/");
     const prefix = slash === -1 ? undefined : branch.slice(0, slash);
     if (prefix === undefined || !rules.allowedPrefixes.includes(prefix)) {
-      reasons.push(
-        `missing a recognized prefix (${rules.allowedPrefixes.join(", ")})`,
-      );
+      const prefixes = rules.allowedPrefixes.map(stripControlChars).join(", ");
+      reasons.push(`missing a recognized prefix (${prefixes})`);
     }
   }
 
@@ -80,7 +84,9 @@ function getBranchNamingReasons(
     if (!ticketRegex) {
       reasons.push("uses an invalid or unsafe ticket pattern in .gitbroomrc");
     } else if (!ticketRegex.test(branch)) {
-      reasons.push(`missing a ticket number matching ${rules.ticketPattern}`);
+      reasons.push(
+        `missing a ticket number matching ${stripControlChars(rules.ticketPattern)}`,
+      );
     }
   }
 
