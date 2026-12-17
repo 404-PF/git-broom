@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import { readFileSync, existsSync } from 'fs'
-import { join, dirname, resolve, sep, relative, isAbsolute } from 'path'
+import { join, dirname, resolve } from 'path'
 import { homedir } from 'os'
 import { logger } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
+import { isPathInside } from '../utils/fs.js'
 import type { BranchNamingConfig, BroomConfig } from '../types/index.js'
 import { BUILT_IN_PROTECTED_BRANCHES } from './safety.js'
 
@@ -373,9 +374,7 @@ function isHomeLevelConfig(configFile: string): boolean {
   // A filesystem root is an ancestor of every path, so it must never count as home-level.
   if (dirname(configDir) === configDir) return false
   if (home === configDir) return true
-  const rel = relative(configDir, home)
-  const escapesConfigDir = rel === '..' || rel.startsWith(`..${sep}`)
-  return rel !== '' && !escapesConfigDir && !isAbsolute(rel)
+  return isPathInside(configDir, home)
 }
 
 export function resolveConfig(cwd: string, cliOverrides: Partial<BroomConfig>): BroomConfig {
