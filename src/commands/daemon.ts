@@ -6,6 +6,7 @@ import { errorMessage } from '../utils/errors.js'
 import { isPathInside, pathEntryExists } from '../utils/fs.js'
 import { cleanCommand } from './clean.js'
 import { intervalToMs, startRepeatingTimer } from '../core/schedule.js'
+import { requireYesForJsonMutation } from '../core/safety.js'
 
 export interface DaemonOptions {
   runOnce?: boolean
@@ -111,8 +112,12 @@ export async function daemonCommand(
   }
 
   if (!config.dryRun && !config.skipConfirmation) {
-    logger.error('Live daemon runs require --yes so scheduled cleanups never block on confirmation.')
-    process.exitCode = 1
+    if (config.json) {
+      requireYesForJsonMutation(config, 'daemon runs', {})
+    } else {
+      logger.error('Live daemon runs require --yes so scheduled cleanups never block on confirmation.')
+      process.exitCode = 1
+    }
     return
   }
 
