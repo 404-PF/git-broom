@@ -137,43 +137,77 @@ function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
   return tokens
 }
 
+type AtomToken = Extract<TicketPatternToken, { type: 'atom' }>
+
+interface AmbiguityScanState {
+  hasUnboundedQuantifier: boolean
+  hasLiteralHyphenSinceUnbounded: boolean
+  previousAtomIsHyphen: boolean
+  hasBroadAtom: boolean
+  lastAtom: AtomToken | null
+  atomBeforeUnbounded: AtomToken | null
+}
+
 function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean {
-  let hasUnboundedQuantifier = false
-  let hasLiteralHyphenSinceUnbounded = false
-  let previousAtomIsHyphen = false
-  let hasBroadAtom = false
-  let lastAtom: Extract<TicketPatternToken, { type: 'atom' }> | null = null
-  let atomBeforeUnbounded: Extract<TicketPatternToken, { type: 'atom' }> | null = null
+  const state: AmbiguityScanState = {
+    hasUnboundedQuantifier: false,
+    hasLiteralHyphenSinceUnbounded: false,
+    previousAtomIsHyphen: false,
+    hasBroadAtom: false,
+    lastAtom: null,
+    atomBeforeUnbounded: null,
+  }
 
   for (const token of tokens) {
     if (token.type === 'hyphen') {
-      if (!token.escaped) hasLiteralHyphenSinceUnbounded = true
-      previousAtomIsHyphen = true
+      applyHyphen(state, token)
     } else if (token.type === 'atom') {
-      hasBroadAtom ||= token.broad
-      previousAtomIsHyphen = false
-      lastAtom = token
+      applyAtom(state, token)
     } else if (token.max === null) {
-      if (previousAtomIsHyphen) return true
-      // Two unbounded quantifiers only conflict when their atoms can match the same text.
-      if (
-        hasUnboundedQuantifier &&
-        (!hasLiteralHyphenSinceUnbounded || hasBroadAtom) &&
-        atomsMayOverlap(atomBeforeUnbounded, lastAtom)
-      ) {
-        return true
-      }
-      hasUnboundedQuantifier = true
-      hasLiteralHyphenSinceUnbounded = false
-      previousAtomIsHyphen = false
-      atomBeforeUnbounded = lastAtom
+      if (isAmbiguousUnboundedQuantifier(state)) return true
+      applyUnboundedQuantifier(state)
     } else if (token.text === '?') {
-      // Bounded braces leave the hyphen state untouched; only '?' clears it.
-      previousAtomIsHyphen = false
+      applyBoundedQuantifier(state)
     }
   }
 
   return false
+}
+
+function applyHyphen(
+  state: AmbiguityScanState,
+  token: Extract<TicketPatternToken, { type: 'hyphen' }>,
+): void {
+  if (!token.escaped) state.hasLiteralHyphenSinceUnbounded = true
+  state.previousAtomIsHyphen = true
+}
+
+function applyAtom(state: AmbiguityScanState, token: AtomToken): void {
+  state.hasBroadAtom ||= token.broad
+  state.previousAtomIsHyphen = false
+  state.lastAtom = token
+}
+
+// Two unbounded quantifiers only conflict when their atoms can match the same text.
+function isAmbiguousUnboundedQuantifier(state: AmbiguityScanState): boolean {
+  if (state.previousAtomIsHyphen) return true
+  return (
+    state.hasUnboundedQuantifier &&
+    (!state.hasLiteralHyphenSinceUnbounded || state.hasBroadAtom) &&
+    atomsMayOverlap(state.atomBeforeUnbounded, state.lastAtom)
+  )
+}
+
+function applyUnboundedQuantifier(state: AmbiguityScanState): void {
+  state.hasUnboundedQuantifier = true
+  state.hasLiteralHyphenSinceUnbounded = false
+  state.previousAtomIsHyphen = false
+  state.atomBeforeUnbounded = state.lastAtom
+}
+
+// Bounded braces leave the hyphen state untouched; only '?' clears it.
+function applyBoundedQuantifier(state: AmbiguityScanState): void {
+  state.previousAtomIsHyphen = false
 }
 
 // Conservative: atoms are only disjoint when their ASCII character sets are provably disjoint.
