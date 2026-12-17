@@ -6,6 +6,7 @@ import { errorMessage } from '../utils/errors.js'
 import { logger } from '../utils/logger.js'
 
 const LOCAL_BRANCH_NAMESPACE = 'refs/heads/'
+const WORKTREE_BRANCH_PREFIX = `branch ${LOCAL_BRANCH_NAMESPACE}`
 
 async function git(args: string[], cwd: string | undefined, options: Pick<Options, 'timeout' | 'env'> = {}) {
   const { stdout } = await execa('git', args, { cwd, timeout: options.timeout, env: options.env })
@@ -46,9 +47,13 @@ export async function isGitRepo(cwd?: string): Promise<boolean> {
   return gitSucceeds(['rev-parse', '--git-dir'], cwd)
 }
 
+function resolveFromCwd(path: string, cwd: string | undefined): string {
+  return isAbsolute(path) ? path : resolve(cwd ?? process.cwd(), path)
+}
+
 export async function getGitPath(path: string, cwd?: string): Promise<string> {
   const gitPath = await git(['rev-parse', '--git-path', path], cwd)
-  return isAbsolute(gitPath) ? gitPath : resolve(cwd ?? process.cwd(), gitPath)
+  return resolveFromCwd(gitPath, cwd)
 }
 
 export async function getCurrentBranch(cwd?: string): Promise<string | null> {
@@ -267,8 +272,8 @@ export async function getWorktreeBranches(cwd?: string): Promise<string[]> {
   if (!output) return []
   return output
     .split('\n')
-    .filter((line) => line.startsWith(`branch ${LOCAL_BRANCH_NAMESPACE}`))
-    .map((line) => line.slice(`branch ${LOCAL_BRANCH_NAMESPACE}`.length))
+    .filter((line) => line.startsWith(WORKTREE_BRANCH_PREFIX))
+    .map((line) => line.slice(WORKTREE_BRANCH_PREFIX.length))
 }
 
 function staleCutoff(days: number): Date {
@@ -343,7 +348,7 @@ export async function getRemotes(cwd?: string): Promise<string[]> {
 
 export async function getGitDirSize(cwd?: string): Promise<number> {
   const gitCommonDir = await git(['rev-parse', '--git-common-dir'], cwd)
-  return dirSize(resolve(cwd ?? process.cwd(), gitCommonDir))
+  return dirSize(resolveFromCwd(gitCommonDir, cwd))
 }
 
 function dirSize(dir: string): number {
