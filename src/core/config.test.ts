@@ -449,7 +449,13 @@ describe('resolveConfig', () => {
   })
 
   it('rejects hyphen-including character ranges and oversized bounded quantifiers', () => {
-    for (const ticketPattern of ['[+-/]+-[+-/]+!', 'a{0,1000000000}a{0,1000000000}!']) {
+    for (const ticketPattern of [
+      '[+-/]+-[+-/]+!',
+      'a{0,1000000000}a{0,1000000000}!',
+      '\\x2d+-\\x2d+!',
+      '\\u002d+-\\u002d+!',
+      '\\055+-\\055+!',
+    ]) {
       const cwd = makeTempDir()
       writeFileSync(
         join(cwd, '.gitbroomrc'),
