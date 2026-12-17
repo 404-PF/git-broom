@@ -30,7 +30,7 @@ const DEFAULT_CONFIG: Omit<BroomConfig, 'schedule'> = {
 const MAX_QUANTIFIER_BOUND = 100
 
 type TicketPatternToken =
-  | { type: 'atom'; kind: 'literal' | 'escape' | 'class' | 'dot'; broad: boolean }
+  | { type: 'atom'; kind: 'literal' | 'escape' | 'class' | 'dot'; broad: boolean; text: string }
   | { type: 'hyphen'; escaped: boolean }
   | { type: 'quantifier'; text: string; min: number; max: number | null }
 
@@ -94,15 +94,20 @@ function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
       tokens.push(
         escape === '-'
           ? { type: 'hyphen', escaped: true }
-          : { type: 'atom', kind: 'escape', broad: escape !== 'd' }
+          : { type: 'atom', kind: 'escape', broad: escape !== 'd', text: `\\${escape}` }
       )
     } else if (character === '[') {
       const characterClass = readCharacterClass(value, index)
       if (!characterClass) return null
-      tokens.push({ type: 'atom', kind: 'class', broad: characterClass.broad })
+      tokens.push({
+        type: 'atom',
+        kind: 'class',
+        broad: characterClass.broad,
+        text: value.slice(index, characterClass.end + 1),
+      })
       index = characterClass.end
     } else if (character === '.') {
-      tokens.push({ type: 'atom', kind: 'dot', broad: true })
+      tokens.push({ type: 'atom', kind: 'dot', broad: true, text: '.' })
     } else if (character === '-') {
       tokens.push({ type: 'hyphen', escaped: false })
     } else if (character === '*' || character === '+' || character === '?') {
@@ -126,7 +131,7 @@ function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
       })
       index = end
     } else {
-      tokens.push({ type: 'atom', kind: 'literal', broad: false })
+      tokens.push({ type: 'atom', kind: 'literal', broad: false, text: character })
     }
   }
   return tokens
@@ -137,6 +142,8 @@ function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean
   let hasLiteralHyphenSinceUnbounded = false
   let previousAtomIsHyphen = false
   let hasBroadAtom = false
+  let lastAtom: Extract<TicketPatternToken, { type: 'atom' }> | null = null
+  let atomBeforeUnbounded: Extract<TicketPatternToken, { type: 'atom' }> | null = null
 
   for (const token of tokens) {
     if (token.type === 'hyphen') {
@@ -145,12 +152,21 @@ function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean
     } else if (token.type === 'atom') {
       hasBroadAtom ||= token.broad
       previousAtomIsHyphen = false
+      lastAtom = token
     } else if (token.max === null) {
       if (previousAtomIsHyphen) return true
-      if (hasUnboundedQuantifier && (!hasLiteralHyphenSinceUnbounded || hasBroadAtom)) return true
+      // Two unbounded quantifiers only conflict when their atoms can match the same text.
+      if (
+        hasUnboundedQuantifier &&
+        (!hasLiteralHyphenSinceUnbounded || hasBroadAtom) &&
+        atomsMayOverlap(atomBeforeUnbounded, lastAtom)
+      ) {
+        return true
+      }
       hasUnboundedQuantifier = true
       hasLiteralHyphenSinceUnbounded = false
       previousAtomIsHyphen = false
+      atomBeforeUnbounded = lastAtom
     } else if (token.text === '?') {
       // Bounded braces leave the hyphen state untouched; only '?' clears it.
       previousAtomIsHyphen = false
@@ -158,6 +174,42 @@ function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean
   }
 
   return false
+}
+
+// Conservative: atoms are only disjoint when their ASCII character sets are provably disjoint.
+function atomsMayOverlap(
+  first: Extract<TicketPatternToken, { type: 'atom' }> | null,
+  second: Extract<TicketPatternToken, { type: 'atom' }> | null,
+): boolean {
+  if (!first || !second) return true
+  if (first.broad || second.broad || first.text === second.text) return true
+  const firstChars = asciiCharacterSet(first)
+  const secondChars = asciiCharacterSet(second)
+  if (!firstChars || !secondChars) return true
+  for (const character of firstChars) {
+    if (secondChars.has(character)) return true
+  }
+  return false
+}
+
+// Returns null when the atom may match non-ASCII text, since only ASCII is enumerated.
+function asciiCharacterSet(
+  atom: Extract<TicketPatternToken, { type: 'atom' }>,
+): Set<string> | null {
+  if (/[^\x00-\x7f]/.test(atom.text)) return null
+  if (atom.kind === 'literal') return new Set([atom.text])
+  let matcher: RegExp
+  try {
+    matcher = new RegExp(`^${atom.text}$`)
+  } catch {
+    return null
+  }
+  const characters = new Set<string>()
+  for (let code = 0; code < 128; code++) {
+    const character = String.fromCharCode(code)
+    if (matcher.test(character)) characters.add(character)
+  }
+  return characters
 }
 
 // Ticket patterns are intentionally limited to a small, bounded regex subset so
