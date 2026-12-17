@@ -348,7 +348,7 @@ export async function getRemotes(cwd?: string): Promise<string[]> {
 
 export async function getGitDirSize(cwd?: string): Promise<number> {
   const gitCommonDir = await git(['rev-parse', '--git-common-dir'], cwd)
-  return dirSize(resolveFromCwd(gitCommonDir, cwd))
+  return dirSize(resolve(cwd ?? process.cwd(), gitCommonDir))
 }
 
 function dirSize(dir: string): number {
