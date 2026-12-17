@@ -190,6 +190,7 @@ function applyAtom(state: AmbiguityScanState, token: AtomToken): void {
 
 // A literal hyphen only separates two unbounded quantifiers when no atom can consume it.
 function atomMayMatchHyphen(atom: AtomToken): boolean {
+  if (atom.kind === 'literal') return atom.text === '-'
   const characters = asciiCharacterSet(atom)
   return characters === null || characters.has('-')
 }
