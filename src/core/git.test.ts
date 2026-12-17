@@ -8,55 +8,7 @@ vi.mock('execa', () => ({
 }))
 
 import { execa } from 'execa'
-import { deleteBranch, garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getLocalBranches, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, parseLocalBranchLine, pruneRemote } from './git.js'
-
-describe('parseLocalBranchLine', () => {
-  it('parses a normal for-each-ref line', () => {
-    const line = 'refs/heads/feature/x 2024-01-02 03:04:05 +0000 abc1234 abc1234567890abcdef1234567890abcdef123456 Add thing'
-
-    expect(parseLocalBranchLine(line, 'refs/heads/')).toEqual({
-      name: 'feature/x',
-      lastCommitDate: new Date('2024-01-02 03:04:05 +0000'),
-      lastCommitHash: 'abc1234',
-      tipSha: 'abc1234567890abcdef1234567890abcdef123456',
-      lastCommitSubject: 'Add thing',
-    })
-  })
-
-  it('keeps an empty subject as an empty string', () => {
-    const line = 'refs/heads/main 2024-01-02 03:04:05 +0000 abc1234 abc1234567890abcdef1234567890abcdef123456'
-
-    expect(parseLocalBranchLine(line, 'refs/heads/')).toMatchObject({
-      name: 'main',
-      lastCommitSubject: '',
-      tipSha: 'abc1234567890abcdef1234567890abcdef123456',
-    })
-  })
-
-  it('falls back to epoch date and omits tipSha for a malformed line', () => {
-    const result = parseLocalBranchLine('refs/heads/broken not-a-date', 'refs/heads/')
-
-    expect(result).toEqual({
-      name: 'broken',
-      lastCommitDate: new Date(0),
-      lastCommitHash: '',
-      lastCommitSubject: '',
-    })
-    expect(result).not.toHaveProperty('tipSha')
-  })
-})
-
-describe('control character sanitization', () => {
-  it('strips escape sequences from commit subjects', () => {
-    const line = 'refs/heads/evil 2024-01-01 00:00:00 +0000 abc1234 abc1234def safe\u001b]0;PWNED\u0007 \u001b[2J evil'
-    expect(parseLocalBranchLine(line, 'refs/heads/').lastCommitSubject).toBe('safe]0;PWNED [2J evil')
-  })
-
-  it('keeps word breaks when a subject contains tabs', () => {
-    const line = 'refs/heads/feat 2024-01-01 00:00:00 +0000 abc1234 abc1234def fix\tparser'
-    expect(parseLocalBranchLine(line, 'refs/heads/').lastCommitSubject).toBe('fix parser')
-  })
-})
+import { deleteBranch, garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getLocalBranches, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
 
 describe('network git calls', () => {
   beforeEach(() => {
@@ -211,11 +163,81 @@ describe('getLocalBranches', () => {
     vi.clearAllMocks()
   })
 
+  it('parses a normal record', async () => {
+    vi.mocked(execa).mockResolvedValue({
+      stdout: `refs/heads/feature/x\x002024-01-02 03:04:05 +0000\x00abc1234\x00${'a'.repeat(40)}\x00Add thing`,
+    } as any)
+
+    expect(await getLocalBranches('/repo')).toEqual([
+      {
+        name: 'feature/x',
+        lastCommitDate: new Date('2024-01-02 03:04:05 +0000'),
+        lastCommitHash: 'abc1234',
+        tipSha: 'a'.repeat(40),
+        lastCommitSubject: 'Add thing',
+      },
+    ])
+  })
+
+  it('falls back to epoch date and omits tipSha for a malformed record', async () => {
+    vi.mocked(execa).mockResolvedValue({
+      stdout: 'refs/heads/broken\x00not-a-date\x00abc1234\x00' + 'a'.repeat(40) + '\x00subject',
+    } as any)
+
+    const [result] = await getLocalBranches('/repo')
+
+    expect(result).toEqual({
+      name: 'broken',
+      lastCommitDate: new Date(0),
+      lastCommitHash: '',
+      lastCommitSubject: '',
+    })
+    expect(result).not.toHaveProperty('tipSha')
+  })
+
+  it('omits tipSha for a record missing the object name', async () => {
+    vi.mocked(execa).mockResolvedValue({
+      stdout: 'refs/heads/short\x002024-01-02 03:04:05 +0000\x00abc1234',
+    } as any)
+
+    const [result] = await getLocalBranches('/repo')
+
+    expect(result).toMatchObject({ name: 'short', lastCommitDate: new Date(0), lastCommitHash: '' })
+    expect(result).not.toHaveProperty('tipSha')
+  })
+
+  it('strips escape sequences from commit subjects', async () => {
+    vi.mocked(execa).mockResolvedValue({
+      stdout: `refs/heads/evil\x002024-01-01 00:00:00 +0000\x00abc1234\x00${'a'.repeat(40)}\x00safe\u001b]0;PWNED\u0007 \u001b[2J evil`,
+    } as any)
+
+    const [result] = await getLocalBranches('/repo')
+    expect(result?.lastCommitSubject).toBe('safe]0;PWNED [2J evil')
+  })
+
+  it('keeps word breaks when a subject contains tabs', async () => {
+    vi.mocked(execa).mockResolvedValue({
+      stdout: `refs/heads/feat\x002024-01-01 00:00:00 +0000\x00abc1234\x00${'a'.repeat(40)}\x00fix\tparser`,
+    } as any)
+
+    const [result] = await getLocalBranches('/repo')
+    expect(result?.lastCommitSubject).toBe('fix parser')
+  })
+
+  it('trims leading whitespace from commit subjects', async () => {
+    vi.mocked(execa).mockResolvedValue({
+      stdout: `refs/heads/feat\x002024-01-01 00:00:00 +0000\x00abc1234\x00${'a'.repeat(40)}\x00  Add thing`,
+    } as any)
+
+    const [result] = await getLocalBranches('/repo')
+    expect(result?.lastCommitSubject).toBe('Add thing')
+  })
+
   it('parses a last-sorting ref with an empty subject instead of falling back to epoch', async () => {
     vi.mocked(execa).mockResolvedValue({
       stdout: [
-        `refs/heads/aaa 2026-01-01 10:00:00 +0000 1111111 ${'c'.repeat(40)} fix things`,
-        `refs/heads/zz-empty 2026-02-02 10:00:00 +0000 2222222 ${'d'.repeat(40)} `,
+        `refs/heads/aaa\x002026-01-01 10:00:00 +0000\x001111111\x00${'c'.repeat(40)}\x00fix things`,
+        `refs/heads/zz-empty\x002026-02-02 10:00:00 +0000\x002222222\x00${'d'.repeat(40)}\x00`,
       ].join('\n'),
     } as any)
 
@@ -244,8 +266,8 @@ describe('loadBranchState', () => {
       if (args[0] === 'for-each-ref') {
         return {
           stdout: [
-            'refs/heads/main 2020-01-01 00:00:00 +0000 aaaaaaa old work',
-            'refs/heads/fresh 2099-01-01 00:00:00 +0000 bbbbbbb new work',
+            'refs/heads/main\x002020-01-01 00:00:00 +0000\x00aaaaaaa\x00' + 'a'.repeat(40) + '\x00old work',
+            'refs/heads/fresh\x002099-01-01 00:00:00 +0000\x00bbbbbbb\x00' + 'b'.repeat(40) + '\x00new work',
           ].join('\n'),
         }
       }
@@ -347,7 +369,7 @@ describe('getLocalBranches', () => {
 
   it('keeps the full tip SHA when the commit subject is empty', async () => {
     const sha = 'a'.repeat(40)
-    const stdout = `refs/heads/old 2020-01-01 00:00:00 +0000 aaaaaaa ${sha}`
+    const stdout = `refs/heads/old\x002020-01-01 00:00:00 +0000\x00aaaaaaa\x00${sha}\x00`
     vi.mocked(execa).mockResolvedValue({ stdout } as any)
 
     const [branch] = await getLocalBranches('/repo')
