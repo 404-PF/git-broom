@@ -5,6 +5,8 @@ import { isDanglingObjectType, type BranchAuthor, type GitBranch, type DanglingO
 import { errorMessage } from '../utils/errors.js'
 import { logger } from '../utils/logger.js'
 
+const LOCAL_BRANCH_NAMESPACE = 'refs/heads/'
+
 async function git(args: string[], cwd: string | undefined, options: Pick<Options, 'timeout' | 'env'> = {}) {
   const { stdout } = await execa('git', args, { cwd, timeout: options.timeout, env: options.env })
   return stdout.trim()
@@ -64,7 +66,7 @@ const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{4}$/
 export async function getLocalBranches(cwd?: string): Promise<GitBranch[]> {
   const records = await readForEachRefRecords(
     '%(refname)%00%(committerdate:iso8601)%00%(objectname:short)%00%(objectname)%00%(subject)',
-    'refs/heads/',
+    LOCAL_BRANCH_NAMESPACE,
     cwd,
   )
 
@@ -95,7 +97,7 @@ async function readForEachRefRecords(format: string, namespace: string, cwd?: st
 }
 
 export async function getBranchAuthors(cwd?: string): Promise<Map<string, BranchAuthor>> {
-  const records = await readForEachRefRecords('%(refname)%00%(authorname)%00%(authoremail)%00', 'refs/heads/', cwd)
+  const records = await readForEachRefRecords('%(refname)%00%(authorname)%00%(authoremail)%00', LOCAL_BRANCH_NAMESPACE, cwd)
   const authors = new Map<string, BranchAuthor>()
 
   for (const [name = '', authorName = '', authorEmail = ''] of records) {
@@ -231,7 +233,7 @@ export async function getUpstreamSyncedBranches(
 ): Promise<Set<string>> {
   const records = await readForEachRefRecords(
     '%(refname)%00%(objectname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream:track)',
-    'refs/heads/',
+    LOCAL_BRANCH_NAMESPACE,
     cwd,
   )
   const candidates = collectUpstreamCandidates(records)
@@ -265,8 +267,8 @@ export async function getWorktreeBranches(cwd?: string): Promise<string[]> {
   if (!output) return []
   return output
     .split('\n')
-    .filter((line) => line.startsWith('branch refs/heads/'))
-    .map((line) => line.slice('branch refs/heads/'.length))
+    .filter((line) => line.startsWith(`branch ${LOCAL_BRANCH_NAMESPACE}`))
+    .map((line) => line.slice(`branch ${LOCAL_BRANCH_NAMESPACE}`.length))
 }
 
 function staleCutoff(days: number): Date {
@@ -374,7 +376,7 @@ export async function deleteBranch(branch: string, expectedSha: string, cwd?: st
     throw new Error('branch is checked out in a worktree')
   }
   // --no-deref keeps a symbolic branch from resolving to, and deleting, its target.
-  await git(['update-ref', '--no-deref', '-d', `refs/heads/${branch}`, expectedSha], cwd)
+  await git(['update-ref', '--no-deref', '-d', `${LOCAL_BRANCH_NAMESPACE}${branch}`, expectedSha], cwd)
   // Mirror `git branch -D`, which also removes the branch's config section; ignore when absent.
   await git(['config', '--remove-section', `branch.${branch}`], cwd).catch(() => undefined)
 }
