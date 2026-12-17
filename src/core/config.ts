@@ -176,13 +176,40 @@ function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean
   return false
 }
 
-// Conservative: broad atoms may match anything, and identical atoms match the same characters.
+// Conservative: atoms are only disjoint when their ASCII character sets are provably disjoint.
 function atomsMayOverlap(
   first: Extract<TicketPatternToken, { type: 'atom' }> | null,
   second: Extract<TicketPatternToken, { type: 'atom' }> | null,
 ): boolean {
   if (!first || !second) return true
-  return first.broad || second.broad || first.text === second.text
+  if (first.broad || second.broad || first.text === second.text) return true
+  const firstChars = asciiCharacterSet(first)
+  const secondChars = asciiCharacterSet(second)
+  if (!firstChars || !secondChars) return true
+  for (const character of firstChars) {
+    if (secondChars.has(character)) return true
+  }
+  return false
+}
+
+// Returns null when the atom may match non-ASCII text, since only ASCII is enumerated.
+function asciiCharacterSet(
+  atom: Extract<TicketPatternToken, { type: 'atom' }>,
+): Set<string> | null {
+  if (/[^\x00-\x7f]/.test(atom.text)) return null
+  if (atom.kind === 'literal') return new Set([atom.text])
+  let matcher: RegExp
+  try {
+    matcher = new RegExp(`^${atom.text}$`)
+  } catch {
+    return null
+  }
+  const characters = new Set<string>()
+  for (let code = 0; code < 128; code++) {
+    const character = String.fromCharCode(code)
+    if (matcher.test(character)) characters.add(character)
+  }
+  return characters
 }
 
 // Ticket patterns are intentionally limited to a small, bounded regex subset so
