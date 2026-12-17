@@ -224,6 +224,15 @@ describe('getLocalBranches', () => {
     expect(result?.lastCommitSubject).toBe('fix parser')
   })
 
+  it('trims leading whitespace from commit subjects', async () => {
+    vi.mocked(execa).mockResolvedValue({
+      stdout: `refs/heads/feat\x002024-01-01 00:00:00 +0000\x00abc1234\x00${'a'.repeat(40)}\x00  Add thing`,
+    } as any)
+
+    const [result] = await getLocalBranches('/repo')
+    expect(result?.lastCommitSubject).toBe('Add thing')
+  })
+
   it('parses a last-sorting ref with an empty subject instead of falling back to epoch', async () => {
     vi.mocked(execa).mockResolvedValue({
       stdout: [

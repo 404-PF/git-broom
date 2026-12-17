@@ -77,7 +77,7 @@ export async function getLocalBranches(cwd?: string): Promise<GitBranch[]> {
       lastCommitDate: new Date(date),
       lastCommitHash,
       tipSha,
-      lastCommitSubject: sanitizeDisplayText(subject),
+      lastCommitSubject: sanitizeDisplayText(subject.trimStart()),
     }
   })
 }
