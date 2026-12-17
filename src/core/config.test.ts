@@ -88,6 +88,7 @@ const SAFETY_CASES: Array<[string, boolean]> = [
   ['é+-é+', true],
   ['.+-\\d+', false],
   ['\\w+\\d+', false],
+  ['\\d+\\b-[0-9]+', true],
   ['x'.repeat(129), false],
 ]
 

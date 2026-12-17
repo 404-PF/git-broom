@@ -242,8 +242,9 @@ function asciiCharacterSet(
 ): Set<string> | null {
   if (/[^\x00-\x7f]/.test(atom.text)) return null
   if (atom.kind === 'literal') return new Set([atom.text])
-  // Multi-character escapes such as \x2d, \u002d, \055 or \b are not single characters.
-  if (atom.kind === 'escape' && !/^\\([dDwWsS]|[^a-zA-Z0-9])$/.test(atom.text)) return null
+  // Multi-character escapes such as \x2d, \u002d or \055 are not single characters.
+  // Zero-width \b and \B match no character, so they are treated as the empty set.
+  if (atom.kind === 'escape' && !/^\\([bBdDwWsS]|[^a-zA-Z0-9])$/.test(atom.text)) return null
   let matcher: RegExp
   try {
     matcher = new RegExp(`^${atom.text}$`)
