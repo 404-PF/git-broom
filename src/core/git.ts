@@ -198,12 +198,12 @@ function collectUpstreamCandidates(records: string[][]): UpstreamCandidate[] {
   return candidates
 }
 
-// Returns, per remote, the remote refs whose tip is not present locally, after fetching them in one batch per remote.
+// Fetches, in one batch per remote, the remote refs whose tip is not present locally.
 async function fetchMissingRemoteRefs(
   candidates: UpstreamCandidate[],
   remoteHeads: Map<string, Map<string, string> | null>,
   cwd?: string,
-): Promise<Map<string, Set<string>>> {
+): Promise<void> {
   const missingByRemote = new Map<string, Set<string>>()
   for (const { remote, remoteRef } of candidates) {
     const remoteSha = remoteHeads.get(remote)?.get(remoteRef)
@@ -217,11 +217,18 @@ async function fetchMissingRemoteRefs(
   for (const [remote, refs] of missingByRemote) {
     await fetchRemoteRefs(remote, [...refs], cwd)
   }
-  return missingByRemote
+}
+
+interface UpstreamSyncOptions {
+  // When false, never fetch: remote tips absent locally count as unsynced. Used by dry-run.
+  allowFetch?: boolean
 }
 
 // Branches whose local tip is reachable from the live tip of their upstream on the remote.
-export async function getUpstreamSyncedBranches(cwd?: string): Promise<Set<string>> {
+export async function getUpstreamSyncedBranches(
+  cwd?: string,
+  { allowFetch = true }: UpstreamSyncOptions = {},
+): Promise<Set<string>> {
   const records = await readForEachRefRecords(
     '%(refname)%00%(objectname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream:track)',
     'refs/heads/',
@@ -234,13 +241,13 @@ export async function getUpstreamSyncedBranches(cwd?: string): Promise<Set<strin
     if (!remoteHeads.has(remote)) remoteHeads.set(remote, await listRemoteHeads(remote, cwd))
   }
 
-  const missingByRemote = await fetchMissingRemoteRefs(candidates, remoteHeads, cwd)
+  if (allowFetch) await fetchMissingRemoteRefs(candidates, remoteHeads, cwd)
 
   const synced = new Set<string>()
   for (const { name, sha, remote, remoteRef } of candidates) {
     const remoteSha = remoteHeads.get(remote)?.get(remoteRef)
     if (!remoteSha) continue
-    if (missingByRemote.get(remote)?.has(remoteRef) && !(await hasCommit(remoteSha, cwd))) continue
+    if (!(await hasCommit(remoteSha, cwd))) continue
     if (await isAncestor(sha, remoteSha, cwd)) synced.add(name)
   }
   return synced
