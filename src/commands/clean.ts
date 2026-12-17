@@ -212,6 +212,10 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
 
   if (config.json) {
     logger.json(result)
+  } else if (config.dryRun) {
+    out.info(
+      `[dry-run] Would clean ${safe.length} ${safe.length === 1 ? 'branch' : 'branches'}, prune ${remotes.length} ${remotes.length === 1 ? 'remote' : 'remotes'} (no changes made)`,
+    )
   } else {
     out.summary(
       result.deletedBranches.length,

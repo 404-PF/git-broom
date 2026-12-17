@@ -110,6 +110,34 @@ describe("cleanCommand remote prune failures", () => {
   });
 });
 
+describe("cleanCommand dry-run human output", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    gitMocks.getCurrentBranch.mockResolvedValue("main");
+    gitMocks.getLocalBranches.mockResolvedValue([]);
+    gitMocks.getMergedBranches.mockResolvedValue([]);
+    gitMocks.getStaleBranches.mockResolvedValue([]);
+    gitMocks.getUpstreamSyncedBranches.mockResolvedValue(new Set());
+    gitMocks.getWorktreeBranches.mockResolvedValue([]);
+    gitMocks.getRemotes.mockResolvedValue(["origin"]);
+    gitMocks.getGitDirSize.mockResolvedValue(1000);
+    safetyMocks.filterSafeToDelete.mockReturnValue({ safe: [], skipped: [] });
+    process.exitCode = undefined;
+  });
+
+  it("does not print a success summary when nothing was changed", async () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await cleanCommand({ ...baseConfig, json: false, dryRun: true }, "/repo");
+      const output = logSpy.mock.calls.map((args) => args.join(" ")).join("\n");
+      expect(output).not.toContain("Cleaned");
+      expect(output).toContain("[dry-run] Would clean 0 branches, prune 1 remote (no changes made)");
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+});
+
 describe("cleanCommand unmerged stale branches", () => {
   const branch = (name: string) => ({
     name,
