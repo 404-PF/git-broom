@@ -51,8 +51,8 @@ function itemsMayMatchHyphen(items: string[]): boolean {
   return false
 }
 
-// Reads the character class opening at `start`. A class is broad when it may match '-'
-// or contains an escape other than \d, or a nested '[' that is itself broad.
+// Reads the character class opening at `start` in one linear pass. A class is broad when it
+// may match '-', contains an escape other than \d, or contains a negated '[^' item.
 function readCharacterClass(value: string, start: number): { end: number; broad: boolean } | null {
   let broad = value[start + 1] === '^'
   const items: string[] = []
@@ -67,11 +67,8 @@ function readCharacterClass(value: string, start: number): { end: number; broad:
       index++
       continue
     }
-    if (character === '[') {
-      const nested = readCharacterClass(value, index)
-      if (!nested) return null
-      broad ||= nested.broad
-    }
+    // A '[' inside a class is literal (the first ']' closes it), but a negated nested class is broad.
+    if (character === '[' && value[index + 1] === '^') broad = true
     items.push(character)
   }
   return null
@@ -309,13 +306,7 @@ function parseBranchNaming(value: unknown, configPath: string): BranchNamingConf
     'branchNaming',
   )
   if (details.length > 0) warnInvalidConfig(configPath, details)
-  const naming = Object.fromEntries(
-    Object.entries(branchNamingSchema.shape).map(([subKey, subSchema]) => [
-      subKey,
-      subKey in data ? data[subKey] : subSchema.parse(undefined),
-    ]),
-  )
-  return naming as unknown as BranchNamingConfig
+  return branchNamingSchema.parse(data) as BranchNamingConfig
 }
 
 function parseConfigFile(path: string): Partial<BroomConfig> {
