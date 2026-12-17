@@ -190,30 +190,45 @@ function collectUpstreamCandidates(records: string[][]): UpstreamCandidate[] {
   return candidates
 }
 
-// Returns, per remote, the remote refs whose tip is not present locally, after fetching them in one batch per remote.
+const remoteRefKey = (remote: string, remoteRef: string) => `${remote}\0${remoteRef}`
+
+// Fetches, in one batch per remote, the remote refs whose tip is not present locally.
+// Returns the keys of the refs that were fetched so callers can recheck only those.
 async function fetchMissingRemoteRefs(
   candidates: UpstreamCandidate[],
   remoteHeads: Map<string, Map<string, string> | null>,
   cwd?: string,
-): Promise<Map<string, Set<string>>> {
+): Promise<Set<string>> {
   const missingByRemote = new Map<string, Set<string>>()
+  const fetchedKeys = new Set<string>()
   for (const { remote, remoteRef } of candidates) {
     const remoteSha = remoteHeads.get(remote)?.get(remoteRef)
     if (!remoteSha || (await hasCommit(remoteSha, cwd))) continue
     const refs = missingByRemote.get(remote) ?? new Set<string>()
     refs.add(remoteRef)
     missingByRemote.set(remote, refs)
+    fetchedKeys.add(remoteRefKey(remote, remoteRef))
   }
 
   // One fetch per remote avoids a network round-trip (or timeout) per branch.
   for (const [remote, refs] of missingByRemote) {
     await fetchRemoteRefs(remote, [...refs], cwd)
   }
-  return missingByRemote
+  return fetchedKeys
+}
+
+interface UpstreamSyncOptions {
+  // When false, never fetch: remote tips absent locally count as unsynced. Used by dry-run.
+  allowFetch?: boolean
+  // When provided with allowFetch false, receives branches left unsynced only because their remote tip is absent locally.
+  unverified?: Set<string>
 }
 
 // Branches whose local tip is reachable from the live tip of their upstream on the remote.
-export async function getUpstreamSyncedBranches(cwd?: string): Promise<Set<string>> {
+export async function getUpstreamSyncedBranches(
+  cwd?: string,
+  { allowFetch = true, unverified }: UpstreamSyncOptions = {},
+): Promise<Set<string>> {
   const records = await readForEachRefRecords(
     '%(refname)%00%(objectname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream:track)',
     'refs/heads/',
@@ -226,13 +241,20 @@ export async function getUpstreamSyncedBranches(cwd?: string): Promise<Set<strin
     if (!remoteHeads.has(remote)) remoteHeads.set(remote, await listRemoteHeads(remote, cwd))
   }
 
-  const missingByRemote = await fetchMissingRemoteRefs(candidates, remoteHeads, cwd)
+  // Refs verified present locally need no recheck; without fetching, every tip must be verified here.
+  const fetchedKeys = allowFetch
+    ? await fetchMissingRemoteRefs(candidates, remoteHeads, cwd)
+    : new Set<string>()
 
   const synced = new Set<string>()
   for (const { name, sha, remote, remoteRef } of candidates) {
     const remoteSha = remoteHeads.get(remote)?.get(remoteRef)
     if (!remoteSha) continue
-    if (missingByRemote.get(remote)?.has(remoteRef) && !(await hasCommit(remoteSha, cwd))) continue
+    const needsCheck = !allowFetch || fetchedKeys.has(remoteRefKey(remote, remoteRef))
+    if (needsCheck && !(await hasCommit(remoteSha, cwd))) {
+      if (!allowFetch) unverified?.add(name)
+      continue
+    }
     if (await isAncestor(sha, remoteSha, cwd)) synced.add(name)
   }
   return synced

@@ -155,6 +155,24 @@ describe('getUpstreamSyncedBranches', () => {
 
     expect([...synced]).toEqual([])
   })
+
+  it('never fetches when allowFetch is false, treating a missing remote tip as unsynced', async () => {
+    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      if (args[0] === 'for-each-ref') return { stdout: forEachRef }
+      if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed' }
+      if (args[0] === 'cat-file') throw new Error('missing object')
+      if (args[0] === 'merge-base') throw new Error('missing object')
+      throw new Error(`unexpected git ${args.join(' ')}`)
+    }) as any)
+
+    const unverified = new Set<string>()
+    const synced = await getUpstreamSyncedBranches('/repo', { allowFetch: false, unverified })
+
+    expect([...synced]).toEqual([])
+    expect([...unverified]).toEqual(['pushed'])
+    const calls = vi.mocked(execa).mock.calls.map((c) => (c[1] as string[]).join(' '))
+    expect(calls.some((c) => c.startsWith('fetch'))).toBe(false)
+  })
 })
 
 
