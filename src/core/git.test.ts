@@ -213,9 +213,11 @@ describe('getUpstreamSyncedBranches', () => {
       throw new Error(`unexpected git ${args.join(' ')}`)
     }) as any)
 
-    const synced = await getUpstreamSyncedBranches('/repo', { allowFetch: false })
+    const unverified = new Set<string>()
+    const synced = await getUpstreamSyncedBranches('/repo', { allowFetch: false, unverified })
 
     expect([...synced]).toEqual([])
+    expect([...unverified]).toEqual(['pushed'])
     const calls = vi.mocked(execa).mock.calls.map((c) => (c[1] as string[]).join(' '))
     expect(calls.some((c) => c.startsWith('fetch'))).toBe(false)
   })

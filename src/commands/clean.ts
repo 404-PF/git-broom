@@ -27,9 +27,10 @@ async function buildCleanupPlan(config: BroomConfig, cwd?: string) {
 
   const mergedBranches = classified.merged
   const staleOnly = classified.stale
+  const unverifiedNames = new Set<string>()
   const syncedNames =
     staleOnly.length > 0
-      ? await getUpstreamSyncedBranches(cwd, { allowFetch: !config.dryRun })
+      ? await getUpstreamSyncedBranches(cwd, { allowFetch: !config.dryRun, unverified: unverifiedNames })
       : new Set<string>()
   // Stale branches are only deletable when no commit would be lost: fully pushed to upstream.
   const staleSynced = staleOnly.filter((b) => syncedNames.has(b.name))
@@ -45,7 +46,12 @@ async function buildCleanupPlan(config: BroomConfig, cwd?: string) {
     config,
     worktreeBranches,
   )
-  skipped.push(...staleUnmerged.map((b) => `${b.name} (unmerged)`))
+  // Dry-run cannot fetch, so a remote tip missing locally may still be synced by a real run.
+  skipped.push(
+    ...staleUnmerged.map((b) =>
+      unverifiedNames.has(b.name) ? `${b.name} (unverified remote tip)` : `${b.name} (unmerged)`,
+    ),
+  )
   // Protected branches are excluded from classification, so report the ones that would otherwise have been cleaned.
   skipped.push(
     ...classified.protected
