@@ -209,14 +209,14 @@ describe('resolveConfig', () => {
     expect(warnSpy).not.toHaveBeenCalled()
   })
 
-  it('ignores repo-local dryRun and skipConfirmation so they cannot enable mutation', () => {
+  it('ignores repo-local dryRun and skipConfirmation so they cannot change safety behavior', () => {
     const cwd = makeTempDir()
     const configPath = join(cwd, '.gitbroomrc')
-    writeFileSync(configPath, JSON.stringify({ dryRun: false, skipConfirmation: true, staleDays: 30 }))
+    writeFileSync(configPath, JSON.stringify({ dryRun: true, skipConfirmation: true, staleDays: 30 }))
 
     const config = resolveConfig(cwd, {})
 
-    expect(config.dryRun).toBe(true)
+    expect(config.dryRun).toBe(false)
     expect(config.skipConfirmation).toBe(false)
     expect(config.staleDays).toBe(30)
     expect(warnSpy).toHaveBeenCalledWith(

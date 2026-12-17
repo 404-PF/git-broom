@@ -19,7 +19,7 @@ export const DEFAULT_BRANCH_NAMING: BranchNamingConfig = {
 const DEFAULT_CONFIG: Omit<BroomConfig, 'schedule'> = {
   protectedBranches: [...BUILT_IN_PROTECTED_BRANCHES],
   staleDays: 90,
-  dryRun: true,
+  dryRun: false,
   aggressive: false,
   skipConfirmation: false,
   verbose: false,

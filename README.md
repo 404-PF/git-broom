@@ -4,7 +4,7 @@ A safety-first CLI tool to automatically clean up stale branches, prune dangling
 
 ## Features
 
-- **Dry-run by default** — see what would happen before any changes are made
+- **Confirmation by default** — prompts before changes are applied; use `--dry-run` to preview only
 - **Protected branches** — never delete `main`, `master`, `develop`, or custom patterns
 - **Safety guards** — current branch is always skipped, confirmation prompts before deletion
 - **Stale branch detection** — configurable inactivity threshold (default: 90 days)
@@ -28,7 +28,7 @@ npm run dev -- [command]
 
 ```bash
 git-broom status          # Show repository hygiene report
-git-broom clean           # Clean stale branches (dry-run by default)
+git-broom clean           # Clean stale branches (asks for confirmation)
 git-broom branches        # List branches by state
 git-broom objects         # Inspect dangling objects
 git-broom hook install --no-dry-run    # Install branch naming hooks
@@ -39,7 +39,7 @@ git-broom hook install --no-dry-run    # Install branch naming hooks
 | Option | Description | Default |
 |--------|-------------|---------|
 | `--repo <path>` | Target repository directory | `cwd` |
-| `--dry-run` | Show what would happen | `true` |
+| `--dry-run` | Show what would happen | `false` |
 | `--no-dry-run` | Apply changes | — |
 | `--yes` | Skip confirmation prompts | `false` |
 | `--aggressive` | Deep clean with aggressive GC | `false` |
@@ -73,8 +73,8 @@ Orchestrate a full cleanup:
 4. Run garbage collection (`--prune=now` only with `--aggressive`)
 
 ```bash
-git-broom clean                    # Dry run (default)
-git-broom clean --no-dry-run       # Apply changes
+git-broom clean                    # Apply changes (prompts for confirmation)
+git-broom clean --dry-run          # Preview only
 git-broom clean --yes              # Skip confirmation
 git-broom clean --stale-days 30    # Custom stale threshold
 git-broom clean --aggressive       # Aggressive GC
@@ -148,8 +148,8 @@ Branch naming warnings are enabled by default for non-protected branches. Custom
 Install `post-checkout`, `pre-commit`, and `pre-push` hooks with:
 
 ```bash
-git-broom hook install                 # preview only (dry-run default)
-git-broom hook install --no-dry-run    # install, after confirmation (or with --yes)
+git-broom hook install                 # install, after confirmation (or with --yes)
+git-broom hook install --dry-run       # preview only
 ```
 
 Git Broom's naming checks warn but do not block Git operations; preserved hooks run first and their failures still block the operation. Use Git's `--no-verify` option, `git-broom hooks check --force`, or set `GIT_BROOM_FORCE=1` to bypass a naming warning. Existing hooks are backed up as `<hook>.git-broom-backup` before Git Broom installs its wrapper. Installation refuses to overwrite an existing hook when its backup path already exists, and changes nothing in that case.
@@ -160,7 +160,7 @@ Git Broom's naming checks warn but do not block Git operations; preserved hooks 
 
 Git Broom is designed with safety as the top priority:
 
-- **Dry-run is the default** — nothing is deleted unless you explicitly use `--no-dry-run`
+- **Preview first** — use `--dry-run` to see what would happen before applying changes
 - **Protected branches** — `main`, `master`, `develop`, and user-configured patterns are never deleted
 - **Current branch** — the checked-out branch is always skipped
 - **Confirmation prompts** — interactive confirmation before any deletion (skip with `--yes`)

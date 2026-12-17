@@ -7,7 +7,7 @@
 When making changes, preserve the product's core promise:
 
 - Destructive actions should stay explicit and hard to trigger accidentally.
-- `--dry-run` should remain the default behavior.
+- Mutations should stay behind confirmation prompts (skipped only with `--yes`), and `--dry-run` should preview changes without mutating.
 - Output should help users understand what will happen before anything mutates.
 - Cross-platform behavior matters, especially Windows compatibility.
 
@@ -63,8 +63,8 @@ Testing note:
 Global options:
 
 - `--repo <path>`: target repository, defaults to `process.cwd()`
-- `--dry-run`: simulate changes, enabled by default
-- `--no-dry-run`: allow mutations
+- `--dry-run`: simulate changes without mutating
+- `--no-dry-run`: allow mutations (default)
 - `--yes`: skip confirmation prompts
 - `--aggressive`: use aggressive garbage collection
 - `--verbose`: show debug output
@@ -86,9 +86,7 @@ Expected `.gitbroomrc` format:
 {
   "protectedBranches": ["main", "master", "develop"],
   "staleDays": 90,
-  "dryRun": true,
   "aggressive": false,
-  "skipConfirmation": false,
   "verbose": false
 }
 ```
@@ -102,7 +100,7 @@ Rules:
 
 ## Safety Invariants
 
-- Never change the default of `dryRun: true` unless the user explicitly opts into real mutations.
+- `dryRun` defaults to `false` (approved in issue #181). It is CLI-only: a repo-local `.gitbroomrc` cannot set `dryRun` or `skipConfirmation`.
 - Do not remove confirmation prompts for mutating operations unless `--yes` or equivalent config explicitly skips them.
 - Preserve branch protection behavior.
 - The currently checked out branch must never be deleted.
@@ -152,8 +150,8 @@ src/
 
 ## Change Checklist
 
-- Did you preserve `--dry-run` as the default?
-- Did you keep mutating behavior behind explicit opt-in?
+- Did you keep mutating behavior gated by confirmation prompts unless `--yes` is passed?
+- Did you keep `--dry-run` previews aligned with what real execution does?
 - Did you avoid deleting protected or checked-out branches?
 - Did you keep Git interactions centralized and typed?
 - Did you run `typecheck`, `lint`, and `test` in that order?

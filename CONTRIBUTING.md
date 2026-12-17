@@ -25,7 +25,7 @@ npm install
 npm run dev -- <command>     # Run in development mode (note: -- required before args)
 npm run dev -- help          # Show help
 npm run dev -- status        # Show repository status
-npm run dev -- clean         # Dry-run clean (default)
+npm run dev -- clean         # Clean with confirmation prompt
 ```
 
 ### Building
@@ -62,7 +62,7 @@ src/
 ## Key Constraints
 
 - **ESM only** — `"type": "module"` in package.json
-- **Dry-run by default** — clean commands never mutate without `--no-dry-run`
+- **Confirmation by default** — clean commands prompt before mutating unless `--yes` is passed
 - **Safety first** — protected branches and current branch are never deleted
 - **Windows compatibility** — avoid Unix-only commands; use cross-platform utilities from `src/core/git.ts`
 
