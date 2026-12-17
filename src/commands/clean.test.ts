@@ -131,7 +131,7 @@ describe("cleanCommand dry-run human output", () => {
       await cleanCommand({ ...baseConfig, json: false, dryRun: true }, "/repo");
       const output = logSpy.mock.calls.map((args) => args.join(" ")).join("\n");
       expect(output).not.toContain("Cleaned");
-      expect(output).toContain("[dry-run] Would clean 0 branches, prune 1 remotes");
+      expect(output).toContain("[dry-run] Would clean 0 branches, prune 1 remote (no changes made)");
     } finally {
       logSpy.mockRestore();
     }

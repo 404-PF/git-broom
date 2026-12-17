@@ -214,7 +214,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
     logger.json(result)
   } else if (config.dryRun) {
     out.info(
-      `[dry-run] Would clean ${safe.length} branches, prune ${remotes.length} remotes (no changes made)`,
+      `[dry-run] Would clean ${safe.length} ${safe.length === 1 ? 'branch' : 'branches'}, prune ${remotes.length} ${remotes.length === 1 ? 'remote' : 'remotes'} (no changes made)`,
     )
   } else {
     out.summary(
