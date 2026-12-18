@@ -472,22 +472,56 @@ function isHomeLevelConfig(configFile: string): boolean {
   return isPathInside(configDir, home)
 }
 
-export function resolveConfig(cwd: string, cliOverrides: Partial<BroomConfig>): BroomConfig {
-  const configFile = findConfigFile(cwd)
-  const fileConfig = configFile ? parseConfigFile(configFile) : {}
-  const keysToIgnore = configFile && !isHomeLevelConfig(configFile)
-    ? [...CLI_ONLY_SAFETY_KEYS, ...REPO_LOCAL_CLI_ONLY_KEYS]
-    : CLI_ONLY_SAFETY_KEYS
+function findHomeConfigFile(): string | null {
+  const candidate = join(resolve(homedir()), '.gitbroomrc')
+  return existsSync(candidate) ? candidate : null
+}
+
+function loadConfigFile(configFile: string): Partial<BroomConfig> {
+  const fileConfig = parseConfigFile(configFile)
+  const keysToIgnore = isHomeLevelConfig(configFile)
+    ? CLI_ONLY_SAFETY_KEYS
+    : [...CLI_ONLY_SAFETY_KEYS, ...REPO_LOCAL_CLI_ONLY_KEYS]
 
   for (const key of keysToIgnore) {
     if (fileConfig[key] === undefined) continue
     logger.warnStderr(`Ignoring "${key}" in ${configFile}: set it with a CLI flag instead`)
     delete fileConfig[key]
   }
+  return fileConfig
+}
+
+function configPathKey(configFile: string): string {
+  const absolute = resolve(configFile)
+  return process.platform === 'win32' ? absolute.toLowerCase() : absolute
+}
+
+// Only the selected config file supplies settings. The home-level file additionally
+// contributes protectedBranches, which are unioned so user protections apply in any repo.
+export function resolveConfig(cwd: string, cliOverrides: Partial<BroomConfig>): BroomConfig {
+  const homeFile = findHomeConfigFile()
+  const selectedFile = findConfigFile(cwd) ?? homeFile
+  const { protectedBranches: selectedProtected, ...fileConfig } = selectedFile
+    ? loadConfigFile(selectedFile)
+    : {}
+
+  const protectedSources = [selectedProtected]
+  if (homeFile !== null && (selectedFile === null || configPathKey(homeFile) !== configPathKey(selectedFile))) {
+    protectedSources.push(loadConfigFile(homeFile).protectedBranches)
+  }
+
+  const protectedBranches: string[] = []
+  let hasProtectedBranches = false
+  for (const source of protectedSources) {
+    if (source === undefined) continue
+    hasProtectedBranches = true
+    for (const branch of source) protectedBranches.push(branch)
+  }
 
   return {
     ...createDefaultConfig(),
     ...fileConfig,
+    ...(hasProtectedBranches ? { protectedBranches: [...new Set(protectedBranches)] } : {}),
     ...definedEntries(cliOverrides),
   }
 }
