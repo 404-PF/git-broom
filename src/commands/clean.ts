@@ -16,6 +16,7 @@ import {
 import { runGarbageCollection } from '../core/gc.js'
 import { logger, humanLog } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
+import { pluralize } from '../utils/text.js'
 
 type CleanupCandidate = { branch: GitBranch; reason: 'merged' | 'stale' }
 type CleanupPlan = Awaited<ReturnType<typeof buildCleanupPlan>>
@@ -222,7 +223,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
     logger.json(result)
   } else if (config.dryRun) {
     out.info(
-      `[dry-run] Would clean ${safe.length} ${safe.length === 1 ? 'branch' : 'branches'}, prune ${remotes.length} ${remotes.length === 1 ? 'remote' : 'remotes'} (no changes made)`,
+      `[dry-run] Would clean ${safe.length} ${pluralize(safe.length, 'branch', 'branches')}, prune ${remotes.length} ${pluralize(remotes.length, 'remote', 'remotes')} (no changes made)`,
     )
   } else {
     out.summary(

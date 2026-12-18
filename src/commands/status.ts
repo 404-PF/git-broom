@@ -8,6 +8,7 @@ import {
 } from '../core/git.js'
 import { getDeletableMerged, loadCleanupState } from '../core/classify.js'
 import { logger, formatBytes } from '../utils/logger.js'
+import { pluralize } from '../utils/text.js'
 
 export function countBranchesByAuthor(
   authors: Map<string, BranchAuthor>,
@@ -79,7 +80,7 @@ function renderStatus(report: RepoStatus): void {
     logger.table(
       report.branchAuthors.map((author) => [
         `${author.name} <${author.email}>`,
-        `${author.branches} ${author.branches === 1 ? 'branch' : 'branches'}`,
+        `${author.branches} ${pluralize(author.branches, 'branch', 'branches')}`,
       ]),
     )
     console.log()
