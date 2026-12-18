@@ -505,23 +505,19 @@ export function resolveConfig(cwd: string, cliOverrides: Partial<BroomConfig>): 
     ? loadConfigFile(selectedFile)
     : {}
 
-  const protectedSources = [selectedProtected]
-  if (homeFile !== null && (selectedFile === null || configPathKey(homeFile) !== configPathKey(selectedFile))) {
-    protectedSources.push(loadConfigFile(homeFile).protectedBranches)
-  }
+  const homeProtected =
+    homeFile !== null && (selectedFile === null || configPathKey(homeFile) !== configPathKey(selectedFile))
+      ? loadConfigFile(homeFile).protectedBranches
+      : undefined
 
-  const protectedBranches: string[] = []
-  let hasProtectedBranches = false
-  for (const source of protectedSources) {
-    if (source === undefined) continue
-    hasProtectedBranches = true
-    for (const branch of source) protectedBranches.push(branch)
-  }
+  const protectedSources = [selectedProtected, homeProtected].filter(
+    (source): source is string[] => source !== undefined,
+  )
 
   return {
     ...createDefaultConfig(),
     ...fileConfig,
-    ...(hasProtectedBranches ? { protectedBranches: [...new Set(protectedBranches)] } : {}),
+    ...(protectedSources.length > 0 ? { protectedBranches: [...new Set(protectedSources.flat())] } : {}),
     ...definedEntries(cliOverrides),
   }
 }
