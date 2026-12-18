@@ -13,11 +13,15 @@ import { getBranchAuthors, loadBranchState } from '../core/git.js'
 import { classifyBranches, type ClassifiedBranches } from '../core/classify.js'
 import { logger } from '../utils/logger.js'
 
+const AGE_BUCKET_LIMITS: readonly { maxDays: number; bucket: BranchAgeBucket }[] = [
+  { maxDays: 7, bucket: '0-7d' },
+  { maxDays: 30, bucket: '7-30d' },
+  { maxDays: 90, bucket: '30-90d' },
+]
+const AGE_BUCKET_FALLBACK: BranchAgeBucket = '90d+'
 const AGE_BUCKETS: readonly BranchAgeBucket[] = [
-  '0-7d',
-  '7-30d',
-  '30-90d',
-  '90d+',
+  ...AGE_BUCKET_LIMITS.map((limit) => limit.bucket),
+  AGE_BUCKET_FALLBACK,
 ]
 const HISTOGRAM_BAR_WIDTH = 20
 
@@ -87,10 +91,8 @@ export function getBranchAgeBucket(
 ): BranchAgeBucket {
   const ageDays = Math.max(0, ageInDays(lastCommitDate, now))
 
-  if (ageDays <= 7) return '0-7d'
-  if (ageDays <= 30) return '7-30d'
-  if (ageDays <= 90) return '30-90d'
-  return '90d+'
+  const match = AGE_BUCKET_LIMITS.find((limit) => ageDays <= limit.maxDays)
+  return match?.bucket ?? AGE_BUCKET_FALLBACK
 }
 
 export function buildBranchAgeHistogram(
