@@ -6,7 +6,7 @@ import { logger } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
 import { isPathInside } from '../utils/fs.js'
 import { isValidStaleDays, STALE_DAYS_MESSAGE } from '../utils/stale-days.js'
-import type { BranchNamingConfig, BroomConfig } from '../types/index.js'
+import { SCHEDULE_INTERVALS, type BranchNamingConfig, type BroomConfig } from '../types/index.js'
 import { BUILT_IN_PROTECTED_BRANCHES } from './safety.js'
 
 export const DEFAULT_BRANCH_NAMING: BranchNamingConfig = {
@@ -294,7 +294,7 @@ function cloneDefaultBranchNaming(): BranchNamingConfig {
 }
 
 const scheduleSchema = z.object({
-  interval: z.enum(['daily', 'weekly', 'monthly']),
+  interval: z.enum(SCHEDULE_INTERVALS),
   logFile: z.string().min(1).optional(),
 })
 
