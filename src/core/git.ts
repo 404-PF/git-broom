@@ -3,6 +3,7 @@ import { statSync, readdirSync } from 'fs'
 import { isAbsolute, join, resolve } from 'path'
 import { isDanglingObjectType, type BranchAuthor, type GitBranch, type DanglingObject } from '../types/index.js'
 import { errorMessage } from '../utils/errors.js'
+import { CONTROL_CHAR_PATTERN } from '../utils/text.js'
 import { logger } from '../utils/logger.js'
 
 const LOCAL_BRANCH_NAMESPACE = 'refs/heads/'
@@ -36,11 +37,9 @@ function stripRefPrefix(ref: string, namespace: string): string {
   return ref.startsWith(namespace) ? ref.slice(namespace.length) : ref
 }
 
-// Commit metadata is attacker-controlled; drop C0/C1 controls and DEL so it cannot inject terminal escape sequences.
-const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/g
-
+// Commit metadata is attacker-controlled; drop control characters so it cannot inject terminal escape sequences.
 function sanitizeDisplayText(text: string): string {
-  return text.replace(/\t/g, ' ').replace(CONTROL_CHARS, '')
+  return text.replace(/\t/g, ' ').replace(CONTROL_CHAR_PATTERN, '')
 }
 
 export async function isGitRepo(cwd?: string): Promise<boolean> {
