@@ -4,6 +4,7 @@ import { isAbsolute, join, resolve } from 'path'
 import { isDanglingObjectType, type BranchAuthor, type GitBranch, type DanglingObject } from '../types/index.js'
 import { errorMessage } from '../utils/errors.js'
 import { CONTROL_CHAR_PATTERN } from '../utils/text.js'
+import { isValidStaleDays, STALE_DAYS_MESSAGE } from '../utils/stale-days.js'
 import { logger } from '../utils/logger.js'
 
 const LOCAL_BRANCH_NAMESPACE = 'refs/heads/'
@@ -276,8 +277,8 @@ export async function getWorktreeBranches(cwd?: string): Promise<string[]> {
 }
 
 function staleCutoff(days: number): Date {
-  if (!Number.isInteger(days) || days < 1) {
-    throw new Error(`Invalid stale days value: ${days}. Must be a positive integer.`)
+  if (!isValidStaleDays(days)) {
+    throw new Error(`Invalid stale days value: ${days}. ${STALE_DAYS_MESSAGE}`)
   }
   const cutoff = new Date()
   cutoff.setDate(cutoff.getDate() - days)
