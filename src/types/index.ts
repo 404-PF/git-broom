@@ -61,7 +61,9 @@ export interface CleanResult {
   spaceReclaimed: number
 }
 
-export type ScheduleInterval = 'daily' | 'weekly' | 'monthly'
+export const SCHEDULE_INTERVALS = ['daily', 'weekly', 'monthly'] as const
+
+export type ScheduleInterval = (typeof SCHEDULE_INTERVALS)[number]
 
 export interface ScheduleConfig {
   interval: ScheduleInterval
