@@ -10,6 +10,7 @@ import { join } from "path";
 import type { BranchNamingConfig, BroomConfig } from "../types/index.js";
 import { DEFAULT_BRANCH_NAMING, isSafeTicketPattern } from "./config.js";
 import { getGitPath } from "./git.js";
+import { escapeControlChars } from "../utils/text.js";
 import { isProtectedBranch } from "./safety.js";
 import { pathEntryExists } from "../utils/fs.js";
 import { errorMessage } from "../utils/errors.js";
@@ -57,15 +58,6 @@ function compileTicketPattern(pattern: string): RegExp | null {
   } catch {
     return null;
   }
-}
-
-// Repo-supplied config is untrusted; escape control characters so they cannot affect the terminal but still show what was evaluated.
-function escapeControlChars(text: string): string {
-  return text.replace(
-    /[\u0000-\u001f\u007f-\u009f]/g,
-    (character) =>
-      `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
 }
 
 function getBranchNamingReasons(
