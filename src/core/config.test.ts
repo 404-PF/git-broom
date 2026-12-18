@@ -115,6 +115,7 @@ describe('resolveConfig', () => {
   beforeEach(() => {
     warnSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     stdoutSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.mocked(homedir).mockReturnValue(makeTempDir())
   })
 
   afterEach(() => {
@@ -258,18 +259,9 @@ describe('resolveConfig', () => {
     const cwd = join(home, 'work', 'repo')
     mkdirSync(cwd, { recursive: true })
     writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ aggressive: true }))
-    const previousHome = process.env.HOME
-    const previousUserProfile = process.env.USERPROFILE
-    process.env.HOME = home
-    process.env.USERPROFILE = home
-    try {
-      expect(resolveConfig(cwd, {}).aggressive).toBe(true)
-    } finally {
-      if (previousHome === undefined) delete process.env.HOME
-      else process.env.HOME = previousHome
-      if (previousUserProfile === undefined) delete process.env.USERPROFILE
-      else process.env.USERPROFILE = previousUserProfile
-    }
+    vi.mocked(homedir).mockReturnValue(home)
+
+    expect(resolveConfig(cwd, {}).aggressive).toBe(true)
   })
 
   it('keeps home-level protectedBranches when a repo-local .gitbroomrc exists', () => {
@@ -278,21 +270,38 @@ describe('resolveConfig', () => {
     mkdirSync(cwd, { recursive: true })
     writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ protectedBranches: ['staging'], staleDays: 10 }))
     writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ protectedBranches: ['qa'], staleDays: 30 }))
-    const previousHome = process.env.HOME
-    const previousUserProfile = process.env.USERPROFILE
-    process.env.HOME = home
-    process.env.USERPROFILE = home
-    try {
-      const config = resolveConfig(cwd, {})
-      expect(isProtectedBranch('staging', config)).toBe(true)
-      expect(isProtectedBranch('qa', config)).toBe(true)
-      expect(config.staleDays).toBe(30)
-    } finally {
-      if (previousHome === undefined) delete process.env.HOME
-      else process.env.HOME = previousHome
-      if (previousUserProfile === undefined) delete process.env.USERPROFILE
-      else process.env.USERPROFILE = previousUserProfile
-    }
+    vi.mocked(homedir).mockReturnValue(home)
+
+    const config = resolveConfig(cwd, {})
+    expect(isProtectedBranch('staging', config)).toBe(true)
+    expect(isProtectedBranch('qa', config)).toBe(true)
+    expect(config.staleDays).toBe(30)
+  })
+
+  it('does not inherit home-level settings that a repo-local .gitbroomrc omits', () => {
+    const home = makeTempDir()
+    const cwd = join(home, 'work', 'repo')
+    mkdirSync(cwd, { recursive: true })
+    writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ staleDays: 10, aggressive: true }))
+    writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ protectedBranches: ['qa'] }))
+    vi.mocked(homedir).mockReturnValue(home)
+
+    const config = resolveConfig(cwd, {})
+    expect(config.staleDays).toBe(90)
+    expect(config.aggressive).toBe(false)
+    expect(isProtectedBranch('qa', config)).toBe(true)
+  })
+
+  it('applies home-level protectedBranches to a repo outside the home tree', () => {
+    const home = makeTempDir()
+    const repo = makeTempDir()
+    writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ protectedBranches: ['staging'], staleDays: 10 }))
+    writeFileSync(join(repo, '.gitbroomrc'), JSON.stringify({ staleDays: 30 }))
+    vi.mocked(homedir).mockReturnValue(home)
+
+    const config = resolveConfig(repo, {})
+    expect(isProtectedBranch('staging', config)).toBe(true)
+    expect(config.staleDays).toBe(30)
   })
 
   it('does not treat a filesystem-root .gitbroomrc as home-level', async () => {

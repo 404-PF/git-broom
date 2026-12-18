@@ -491,36 +491,37 @@ function loadConfigFile(configFile: string): Partial<BroomConfig> {
   return fileConfig
 }
 
-// Home-level and repo-local files are both applied so user protections survive in any repo.
-// Repo-local values win for other keys; protectedBranches is the union of both files.
 function configPathKey(configFile: string): string {
   const absolute = resolve(configFile)
   return process.platform === 'win32' ? absolute.toLowerCase() : absolute
 }
 
+// Only the selected config file supplies settings. The home-level file additionally
+// contributes protectedBranches, which are unioned so user protections apply in any repo.
 export function resolveConfig(cwd: string, cliOverrides: Partial<BroomConfig>): BroomConfig {
-  const configFiles = [findHomeConfigFile(), findConfigFile(cwd)]
-    .filter((file): file is string => file !== null)
-    .filter((file, index, files) => files.findIndex((other) => configPathKey(other) === configPathKey(file)) === index)
+  const selectedFile = findConfigFile(cwd)
+  const homeFile = findHomeConfigFile()
+  const { protectedBranches: selectedProtected, ...fileConfig } = selectedFile
+    ? loadConfigFile(selectedFile)
+    : {}
 
-  let fileConfig: Partial<BroomConfig> = {}
+  const protectedSources = [selectedProtected]
+  if (homeFile !== null && (selectedFile === null || configPathKey(homeFile) !== configPathKey(selectedFile))) {
+    protectedSources.push(loadConfigFile(homeFile).protectedBranches)
+  }
+
   const protectedBranches: string[] = []
   let hasProtectedBranches = false
-  for (const configFile of configFiles) {
-    const { protectedBranches: fileProtected, ...rest } = loadConfigFile(configFile)
-    if (fileProtected !== undefined) {
-      hasProtectedBranches = true
-      protectedBranches.push(...fileProtected)
-    }
-    fileConfig = { ...fileConfig, ...rest }
-  }
-  if (hasProtectedBranches) {
-    fileConfig.protectedBranches = [...new Set(protectedBranches)]
+  for (const source of protectedSources) {
+    if (source === undefined) continue
+    hasProtectedBranches = true
+    for (const branch of source) protectedBranches.push(branch)
   }
 
   return {
     ...createDefaultConfig(),
     ...fileConfig,
+    ...(hasProtectedBranches ? { protectedBranches: [...new Set(protectedBranches)] } : {}),
     ...definedEntries(cliOverrides),
   }
 }
