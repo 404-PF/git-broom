@@ -5,6 +5,7 @@ import { homedir } from 'os'
 import { logger } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
 import { isPathInside } from '../utils/fs.js'
+import { isValidStaleDays, STALE_DAYS_MESSAGE } from '../utils/stale-days.js'
 import type { BranchNamingConfig, BroomConfig } from '../types/index.js'
 import { BUILT_IN_PROTECTED_BRANCHES } from './safety.js'
 
@@ -316,7 +317,11 @@ const branchNamingSchema = z.object({
 
 const configSchema = z.object({
   protectedBranches: z.array(z.string()).default([...BUILT_IN_PROTECTED_BRANCHES]),
-  staleDays: z.number().int().min(1).default(DEFAULT_CONFIG.staleDays),
+  staleDays: z
+    .number()
+    .int()
+    .pipe(z.number().refine(isValidStaleDays, STALE_DAYS_MESSAGE))
+    .default(DEFAULT_CONFIG.staleDays),
   dryRun: z.boolean().default(DEFAULT_CONFIG.dryRun),
   aggressive: z.boolean().default(DEFAULT_CONFIG.aggressive),
   skipConfirmation: z.boolean().default(DEFAULT_CONFIG.skipConfirmation),

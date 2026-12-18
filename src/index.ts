@@ -6,6 +6,7 @@ import { isGitRepo } from './core/git.js'
 import type { BroomConfig } from './types/index.js'
 import { errorMessage } from './utils/errors.js'
 import { logger } from './utils/logger.js'
+import { isValidStaleDays } from './utils/stale-days.js'
 import { statusCommand } from './commands/status.js'
 import { cleanCommand } from './commands/clean.js'
 import { branchesCommand } from './commands/branches.js'
@@ -179,7 +180,7 @@ function parseStaleDays(value: string | undefined): number | undefined {
   }
 
   const days = Number(value)
-  if (!/^\d+$/.test(value) || !Number.isSafeInteger(days) || days < 1) {
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(days) || !isValidStaleDays(days)) {
     throw new Error(`Invalid --stale-days value "${value}": expected a positive whole number of days`)
   }
 
