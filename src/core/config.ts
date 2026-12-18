@@ -493,10 +493,15 @@ function loadConfigFile(configFile: string): Partial<BroomConfig> {
 
 // Home-level and repo-local files are both applied so user protections survive in any repo.
 // Repo-local values win for other keys; protectedBranches is the union of both files.
+function configPathKey(configFile: string): string {
+  const absolute = resolve(configFile)
+  return process.platform === 'win32' ? absolute.toLowerCase() : absolute
+}
+
 export function resolveConfig(cwd: string, cliOverrides: Partial<BroomConfig>): BroomConfig {
   const configFiles = [findHomeConfigFile(), findConfigFile(cwd)]
     .filter((file): file is string => file !== null)
-    .filter((file, index, files) => files.findIndex((other) => resolve(other) === resolve(file)) === index)
+    .filter((file, index, files) => files.findIndex((other) => configPathKey(other) === configPathKey(file)) === index)
 
   let fileConfig: Partial<BroomConfig> = {}
   const protectedBranches: string[] = []
