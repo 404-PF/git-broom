@@ -4,6 +4,7 @@ import { homedir, tmpdir } from 'os'
 import { join, resolve } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_BRANCH_NAMING, isSafeTicketPattern, resolveConfig } from './config.js'
+import { isProtectedBranch } from './safety.js'
 
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>()
@@ -263,6 +264,29 @@ describe('resolveConfig', () => {
     process.env.USERPROFILE = home
     try {
       expect(resolveConfig(cwd, {}).aggressive).toBe(true)
+    } finally {
+      if (previousHome === undefined) delete process.env.HOME
+      else process.env.HOME = previousHome
+      if (previousUserProfile === undefined) delete process.env.USERPROFILE
+      else process.env.USERPROFILE = previousUserProfile
+    }
+  })
+
+  it('keeps home-level protectedBranches when a repo-local .gitbroomrc exists', () => {
+    const home = makeTempDir()
+    const cwd = join(home, 'work', 'repo')
+    mkdirSync(cwd, { recursive: true })
+    writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ protectedBranches: ['staging'], staleDays: 10 }))
+    writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ protectedBranches: ['qa'], staleDays: 30 }))
+    const previousHome = process.env.HOME
+    const previousUserProfile = process.env.USERPROFILE
+    process.env.HOME = home
+    process.env.USERPROFILE = home
+    try {
+      const config = resolveConfig(cwd, {})
+      expect(isProtectedBranch('staging', config)).toBe(true)
+      expect(isProtectedBranch('qa', config)).toBe(true)
+      expect(config.staleDays).toBe(30)
     } finally {
       if (previousHome === undefined) delete process.env.HOME
       else process.env.HOME = previousHome

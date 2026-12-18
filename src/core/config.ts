@@ -472,17 +472,45 @@ function isHomeLevelConfig(configFile: string): boolean {
   return isPathInside(configDir, home)
 }
 
-export function resolveConfig(cwd: string, cliOverrides: Partial<BroomConfig>): BroomConfig {
-  const configFile = findConfigFile(cwd)
-  const fileConfig = configFile ? parseConfigFile(configFile) : {}
-  const keysToIgnore = configFile && !isHomeLevelConfig(configFile)
-    ? [...CLI_ONLY_SAFETY_KEYS, ...REPO_LOCAL_CLI_ONLY_KEYS]
-    : CLI_ONLY_SAFETY_KEYS
+function findHomeConfigFile(): string | null {
+  const candidate = join(resolve(homedir()), '.gitbroomrc')
+  return existsSync(candidate) ? candidate : null
+}
+
+function loadConfigFile(configFile: string): Partial<BroomConfig> {
+  const fileConfig = parseConfigFile(configFile)
+  const keysToIgnore = isHomeLevelConfig(configFile)
+    ? CLI_ONLY_SAFETY_KEYS
+    : [...CLI_ONLY_SAFETY_KEYS, ...REPO_LOCAL_CLI_ONLY_KEYS]
 
   for (const key of keysToIgnore) {
     if (fileConfig[key] === undefined) continue
     logger.warnStderr(`Ignoring "${key}" in ${configFile}: set it with a CLI flag instead`)
     delete fileConfig[key]
+  }
+  return fileConfig
+}
+
+// Home-level and repo-local files are both applied so user protections survive in any repo.
+// Repo-local values win for other keys; protectedBranches is the union of both files.
+export function resolveConfig(cwd: string, cliOverrides: Partial<BroomConfig>): BroomConfig {
+  const configFiles = [findHomeConfigFile(), findConfigFile(cwd)]
+    .filter((file): file is string => file !== null)
+    .filter((file, index, files) => files.findIndex((other) => resolve(other) === resolve(file)) === index)
+
+  let fileConfig: Partial<BroomConfig> = {}
+  const protectedBranches: string[] = []
+  let hasProtectedBranches = false
+  for (const configFile of configFiles) {
+    const { protectedBranches: fileProtected, ...rest } = loadConfigFile(configFile)
+    if (fileProtected !== undefined) {
+      hasProtectedBranches = true
+      protectedBranches.push(...fileProtected)
+    }
+    fileConfig = { ...fileConfig, ...rest }
+  }
+  if (hasProtectedBranches) {
+    fileConfig.protectedBranches = [...new Set(protectedBranches)]
   }
 
   return {
