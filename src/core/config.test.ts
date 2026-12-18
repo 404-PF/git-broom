@@ -304,6 +304,17 @@ describe('resolveConfig', () => {
     expect(config.staleDays).toBe(30)
   })
 
+  it('uses the home-level config as the settings source when a repo has no config', () => {
+    const home = makeTempDir()
+    const repo = makeTempDir()
+    writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ protectedBranches: ['staging'], staleDays: 10 }))
+    vi.mocked(homedir).mockReturnValue(home)
+
+    const config = resolveConfig(repo, {})
+    expect(isProtectedBranch('staging', config)).toBe(true)
+    expect(config.staleDays).toBe(10)
+  })
+
   it('does not treat a filesystem-root .gitbroomrc as home-level', async () => {
     const actual = await vi.importActual<typeof import('fs')>('fs')
     const home = makeTempDir()

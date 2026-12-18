@@ -499,8 +499,8 @@ function configPathKey(configFile: string): string {
 // Only the selected config file supplies settings. The home-level file additionally
 // contributes protectedBranches, which are unioned so user protections apply in any repo.
 export function resolveConfig(cwd: string, cliOverrides: Partial<BroomConfig>): BroomConfig {
-  const selectedFile = findConfigFile(cwd)
   const homeFile = findHomeConfigFile()
+  const selectedFile = findConfigFile(cwd) ?? homeFile
   const { protectedBranches: selectedProtected, ...fileConfig } = selectedFile
     ? loadConfigFile(selectedFile)
     : {}
