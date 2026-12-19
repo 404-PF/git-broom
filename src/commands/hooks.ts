@@ -98,7 +98,15 @@ export async function hooksCheckCommand(
     humanLog(config).warn(`Unknown hook name "${options.hook}", falling back to "pre-commit"`);
     hook = "pre-commit";
   }
-  const branch = await getCurrentBranch(cwd);
+  let branch: string | null;
+  try {
+    branch = await getCurrentBranch(cwd);
+  } catch (error) {
+    humanLog(config).warn(
+      `Could not read the current branch: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    branch = null;
+  }
   const warnings =
     options.force || !isBranchCheckoutEvent(hook, options.hookArgs)
       ? []
