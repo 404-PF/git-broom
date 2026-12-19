@@ -8,7 +8,8 @@ import {
 } from "fs";
 import { join } from "path";
 import type { BranchNamingConfig, BroomConfig } from "../types/index.js";
-import { DEFAULT_BRANCH_NAMING, isSafeTicketPattern } from "./config.js";
+import { DEFAULT_BRANCH_NAMING } from "./config.js";
+import { isSafeTicketPattern } from "./ticket-pattern.js";
 import { getGitPath } from "./git.js";
 import { escapeControlChars } from "../utils/text.js";
 import { isProtectedBranch } from "./safety.js";
