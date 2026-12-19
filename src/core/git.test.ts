@@ -16,13 +16,17 @@ describe('network git calls', () => {
   })
 
   it('bounds remote prune with a timeout and disables credential and SSH prompts', async () => {
-    vi.mocked(execa).mockResolvedValue({ stdout: '' } as any)
+    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      args = args[0] === '-c' ? args.slice(2) : args
+      if (args[0] === 'config') throw Object.assign(new Error('unset'), { exitCode: 1 })
+      return { stdout: '' }
+    }) as any)
 
     await pruneRemote('origin', '/repo')
 
     expect(execa).toHaveBeenCalledWith(
       'git',
-      ['remote', 'prune', 'origin'],
+      ['-c', 'core.sshCommand=ssh -o BatchMode=yes', 'remote', 'prune', 'origin'],
       expect.objectContaining({
         cwd: '/repo',
         timeout: expect.any(Number),
@@ -30,9 +34,24 @@ describe('network git calls', () => {
           GIT_TERMINAL_PROMPT: '0',
           GIT_ASKPASS: '',
           SSH_ASKPASS: '',
-          GIT_SSH_COMMAND: expect.stringContaining('-o BatchMode=yes'),
         }),
       }),
+    )
+  })
+
+  it('honors a configured core.sshCommand by appending BatchMode to it instead of overriding it', async () => {
+    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      args = args[0] === '-c' ? args.slice(2) : args
+      if (args[0] === 'config') return { stdout: '/opt/custom-ssh --proxy' }
+      return { stdout: '' }
+    }) as any)
+
+    await pruneRemote('origin', '/repo')
+
+    expect(execa).toHaveBeenCalledWith(
+      'git',
+      ['-c', 'core.sshCommand=/opt/custom-ssh --proxy -o BatchMode=yes', 'remote', 'prune', 'origin'],
+      expect.objectContaining({ env: expect.not.objectContaining({ GIT_SSH_COMMAND: expect.anything() }) }),
     )
   })
 })
@@ -50,7 +69,9 @@ describe('getUpstreamSyncedBranches', () => {
 
   it('counts only branches whose tip is an ancestor of the live remote tip, and skips local upstreams', async () => {
     vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      args = args[0] === '-c' ? args.slice(2) : args
       if (args[0] === 'for-each-ref') return { stdout: forEachRef }
+      if (args[0] === 'config') throw Object.assign(new Error('unset'), { exitCode: 1 })
       if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed\nfff\trefs/heads/force-pushed' }
       if (args[0] === 'cat-file') return { stdout: '' }
       if (args[0] === 'merge-base') {
@@ -70,7 +91,9 @@ describe('getUpstreamSyncedBranches', () => {
   it('fetches a remote tip missing locally before checking ancestry', async () => {
     let fetched = false
     vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      args = args[0] === '-c' ? args.slice(2) : args
       if (args[0] === 'for-each-ref') return { stdout: forEachRef }
+      if (args[0] === 'config') throw Object.assign(new Error('unset'), { exitCode: 1 })
       if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed' }
       if (args[0] === 'cat-file') {
         if (fetched) return { stdout: '' }
@@ -106,7 +129,9 @@ describe('getUpstreamSyncedBranches', () => {
     let fetched = false
     const fetchCalls: string[][] = []
     vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      args = args[0] === '-c' ? args.slice(2) : args
       if (args[0] === 'for-each-ref') return { stdout: forEachRef }
+      if (args[0] === 'config') throw Object.assign(new Error('unset'), { exitCode: 1 })
       if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed\nfff\trefs/heads/force-pushed' }
       if (args[0] === 'cat-file') {
         if (fetched) return { stdout: '' }
@@ -144,7 +169,9 @@ describe('getUpstreamSyncedBranches', () => {
 
   it('fails closed when the remote tip cannot be fetched', async () => {
     vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      args = args[0] === '-c' ? args.slice(2) : args
       if (args[0] === 'for-each-ref') return { stdout: forEachRef }
+      if (args[0] === 'config') throw Object.assign(new Error('unset'), { exitCode: 1 })
       if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed' }
       if (args[0] === 'cat-file') throw new Error('missing object')
       if (args[0] === 'fetch') throw new Error('network down')
@@ -158,7 +185,9 @@ describe('getUpstreamSyncedBranches', () => {
 
   it('never fetches when allowFetch is false, treating a missing remote tip as unsynced', async () => {
     vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      args = args[0] === '-c' ? args.slice(2) : args
       if (args[0] === 'for-each-ref') return { stdout: forEachRef }
+      if (args[0] === 'config') throw Object.assign(new Error('unset'), { exitCode: 1 })
       if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed' }
       if (args[0] === 'cat-file') throw new Error('missing object')
       if (args[0] === 'merge-base') throw new Error('missing object')
@@ -281,6 +310,7 @@ describe('loadBranchState', () => {
 
   it('derives stale names from last commit date and merged names from git branch --merged', async () => {
     vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      args = args[0] === '-c' ? args.slice(2) : args
       if (args[0] === 'for-each-ref') {
         return {
           stdout: [
@@ -301,6 +331,7 @@ describe('loadBranchState', () => {
 
   it('resolves in a repo with no commits', async () => {
     vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      args = args[0] === '-c' ? args.slice(2) : args
       if (args[0] === 'for-each-ref') return { stdout: '' }
       if (args[0] === 'rev-parse') throw Object.assign(new Error('fatal: Needed a single revision'), { exitCode: 1 })
       throw new Error('fatal: malformed object name HEAD')
