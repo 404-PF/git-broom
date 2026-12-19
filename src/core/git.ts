@@ -56,15 +56,21 @@ export async function getGitPath(path: string, cwd?: string): Promise<string> {
   return resolveFromCwd(gitPath, cwd)
 }
 
-// Returns null only for detached HEAD (exit 1); other failures throw so callers fail closed.
-export async function getCurrentBranch(cwd?: string): Promise<string | null> {
+// Only exit code 1 maps to null; other failures throw so callers fail closed.
+async function gitOrNullOnExitOne(args: string[], cwd?: string): Promise<string | null> {
   try {
-    const ref = await git(['symbolic-ref', '--quiet', 'HEAD'], cwd)
-    return ref.startsWith(LOCAL_BRANCH_NAMESPACE) ? ref.slice(LOCAL_BRANCH_NAMESPACE.length) : null
+    return await git(args, cwd)
   } catch (error) {
     if ((error as { exitCode?: number }).exitCode === 1) return null
     throw error
   }
+}
+
+// Returns null only for detached HEAD.
+export async function getCurrentBranch(cwd?: string): Promise<string | null> {
+  const ref = await gitOrNullOnExitOne(['symbolic-ref', '--quiet', 'HEAD'], cwd)
+  if (ref === null) return null
+  return ref.startsWith(LOCAL_BRANCH_NAMESPACE) ? ref.slice(LOCAL_BRANCH_NAMESPACE.length) : null
 }
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{4}$/
@@ -118,10 +124,7 @@ export async function getBranchAuthors(cwd?: string): Promise<Map<string, Branch
 
 export async function getMergedBranches(cwd?: string): Promise<string[]> {
   // An unborn HEAD (no commits yet) makes `git branch --merged` fail, so there is nothing merged.
-  const head = await git(['rev-parse', '--verify', '--quiet', 'HEAD'], cwd).catch((error: { exitCode?: number }) => {
-    if (error.exitCode === 1) return ''
-    throw error
-  })
+  const head = await gitOrNullOnExitOne(['rev-parse', '--verify', '--quiet', 'HEAD'], cwd)
   if (!head) return []
   const output = await git(['branch', '--merged'], cwd)
   if (!output) return []
