@@ -3,7 +3,8 @@ import { mkdirSync, writeFileSync, existsSync, readFileSync, symlinkSync } from 
 import { homedir } from 'os'
 import { join, resolve } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_BRANCH_NAMING, isSafeTicketPattern, resolveConfig } from './config.js'
+import { DEFAULT_BRANCH_NAMING, resolveConfig } from './config.js'
+import { isSafeTicketPattern } from './ticket-pattern.js'
 import { isProtectedBranch } from './safety.js'
 import { makeTempDir as makeSharedTempDir } from '../test-utils/temp-dir.js'
 
