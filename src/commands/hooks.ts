@@ -103,7 +103,7 @@ export async function hooksCheckCommand(
     branch = await getCurrentBranch(cwd);
   } catch (error) {
     humanLog(config).warn(
-      `Could not read the current branch: ${error instanceof Error ? error.message : String(error)}`,
+      `Could not read the current branch: ${errorMessage(error)}`,
     );
     branch = null;
   }
