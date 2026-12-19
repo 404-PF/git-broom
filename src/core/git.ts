@@ -22,15 +22,45 @@ async function gitSucceeds(args: string[], cwd?: string): Promise<boolean> {
 // Bounds network git calls so a stalled remote cannot wedge a scheduled cycle.
 const NETWORK_TIMEOUT_MS = 60_000
 
+const PUTTY_FAMILY_VARIANTS = ['plink', 'putty', 'tortoiseplink']
+const SSH_PROGRAM_PATTERN = /^\s*(?:"([^"]*)"|'([^']*)'|(\S+))/
+
+// PuTTY-family tools use `-batch` rather than OpenSSH's `-o BatchMode=yes`.
+// An explicit ssh.variant / GIT_SSH_VARIANT wins over basename detection, as it does in Git.
+// OpenSSH's flag goes right after the program so that user options cannot override it (first option wins).
+function withNoninteractiveSsh(sshCommand: string, variant: string | null): string {
+  const match = sshCommand.match(SSH_PROGRAM_PATTERN)
+  const head = match?.[0].trim() ?? ''
+  const program = match?.[1] ?? match?.[2] ?? match?.[3] ?? ''
+  const rest = sshCommand.slice(match?.[0].length ?? 0).trim()
+  const base = (program.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '')
+  const family = variant && variant !== 'auto' ? variant : base
+  if (family === 'simple') return sshCommand.trim()
+  if (PUTTY_FAMILY_VARIANTS.includes(family)) return `${sshCommand.trim()} -batch`
+  return [head, '-o BatchMode=yes', rest].filter(Boolean).join(' ')
+}
+
+// GIT_SSH_COMMAND outranks core.sshCommand, so we avoid setting it unless the user already did.
+// Otherwise the noninteractive flag is added to the configured core.sshCommand via a per-invocation `-c`.
 async function gitNetwork(args: string[], cwd?: string) {
-  return git(args, cwd, {
+  const env = {
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_ASKPASS: '',
+    SSH_ASKPASS: '',
+  }
+  const variant = process.env.GIT_SSH_VARIANT || (await gitOrNullOnExitOne(['config', '--get', 'ssh.variant'], cwd))
+  if (process.env.GIT_SSH_COMMAND) {
+    const sshCommand = process.env.GIT_SSH_COMMAND
+    return git(args, cwd, {
+      timeout: NETWORK_TIMEOUT_MS,
+      env: { ...env, GIT_SSH_COMMAND: withNoninteractiveSsh(sshCommand, variant) },
+    })
+  }
+  const configuredSshCommand = await gitOrNullOnExitOne(['config', '--get', 'core.sshCommand'], cwd)
+  const sshCommand = configuredSshCommand || 'ssh'
+  return git(['-c', `core.sshCommand=${withNoninteractiveSsh(sshCommand, variant)}`, ...args], cwd, {
     timeout: NETWORK_TIMEOUT_MS,
-    env: {
-      GIT_TERMINAL_PROMPT: '0',
-      GIT_ASKPASS: '',
-      SSH_ASKPASS: '',
-      GIT_SSH_COMMAND: `${process.env.GIT_SSH_COMMAND ?? 'ssh'} -o BatchMode=yes`,
-    },
+    env,
   })
 }
 

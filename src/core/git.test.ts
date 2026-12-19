@@ -10,30 +10,98 @@ vi.mock('execa', () => ({
 import { execa } from 'execa'
 import { deleteBranch, getCurrentBranch, garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getLocalBranches, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
 
+// Mocks execa as git: strips the per-invocation `-c` prefix and answers `config` lookups for core.sshCommand and ssh.variant (unset by default).
+function gitMock(handler: (args: string[]) => unknown, configuredSshCommand: string | null = null, configuredVariant: string | null = null) {
+  return async (_cmd: string, rawArgs: string[]) => {
+    const args = rawArgs[0] === '-c' ? rawArgs.slice(2) : rawArgs
+    if (args[0] === 'config') {
+      const value = args[2] === 'ssh.variant' ? configuredVariant : configuredSshCommand
+      if (value === null) throw Object.assign(new Error('unset'), { exitCode: 1 })
+      return { stdout: value }
+    }
+    return handler(args)
+  }
+}
+
+const SSH_ENV_KEYS = ['GIT_SSH_COMMAND', 'GIT_SSH_VARIANT'] as const
+
+// Runs pruneRemote with SSH env vars set (unset unless given) and returns the git prune call's args and execa options.
+async function pruneCallWith({ env = {}, configuredSshCommand = null, configuredVariant = null }: { env?: Partial<Record<(typeof SSH_ENV_KEYS)[number], string>>; configuredSshCommand?: string | null; configuredVariant?: string | null } = {}) {
+  const saved = Object.fromEntries(SSH_ENV_KEYS.map((key) => [key, process.env[key]]))
+  for (const key of SSH_ENV_KEYS) delete process.env[key]
+  Object.assign(process.env, env)
+  try {
+    vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' }), configuredSshCommand, configuredVariant) as any)
+    await pruneRemote('origin', '/repo')
+    const [, args, options] = vi.mocked(execa).mock.calls.find(([, callArgs]) => (callArgs as string[]).includes('prune')) as unknown as [string, string[], { env: Record<string, string> }]
+    return { args, options }
+  } finally {
+    for (const key of SSH_ENV_KEYS) {
+      if (saved[key] === undefined) delete process.env[key]
+      else process.env[key] = saved[key]
+    }
+  }
+}
+
 describe('network git calls', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
   it('bounds remote prune with a timeout and disables credential and SSH prompts', async () => {
-    vi.mocked(execa).mockResolvedValue({ stdout: '' } as any)
+    const { args, options } = await pruneCallWith()
 
-    await pruneRemote('origin', '/repo')
+    expect(args).toEqual(['-c', 'core.sshCommand=ssh -o BatchMode=yes', 'remote', 'prune', 'origin'])
+    expect(options).toMatchObject({
+      cwd: '/repo',
+      timeout: expect.any(Number),
+      env: { GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '' },
+    })
+  })
 
-    expect(execa).toHaveBeenCalledWith(
-      'git',
-      ['remote', 'prune', 'origin'],
-      expect.objectContaining({
-        cwd: '/repo',
-        timeout: expect.any(Number),
-        env: expect.objectContaining({
-          GIT_TERMINAL_PROMPT: '0',
-          GIT_ASKPASS: '',
-          SSH_ASKPASS: '',
-          GIT_SSH_COMMAND: expect.stringContaining('-o BatchMode=yes'),
-        }),
-      }),
-    )
+  it('honors a configured core.sshCommand by inserting BatchMode after its program instead of overriding it', async () => {
+    const { args, options } = await pruneCallWith({ configuredSshCommand: '/opt/custom-ssh --proxy' })
+
+    expect(args).toEqual(['-c', 'core.sshCommand=/opt/custom-ssh -o BatchMode=yes --proxy', 'remote', 'prune', 'origin'])
+    expect(options.env).not.toHaveProperty('GIT_SSH_COMMAND')
+  })
+
+  it('places BatchMode before user options so a conflicting BatchMode=no cannot win', async () => {
+    const { args } = await pruneCallWith({ configuredSshCommand: 'ssh -o BatchMode=no' })
+
+    expect(args).toEqual(['-c', 'core.sshCommand=ssh -o BatchMode=yes -o BatchMode=no', 'remote', 'prune', 'origin'])
+  })
+
+  it('uses -batch instead of -o BatchMode=yes for PuTTY-family configured commands', async () => {
+    const { args } = await pruneCallWith({ configuredSshCommand: '"C:\\Program Files\\PuTTY\\plink.exe" -v' })
+
+    expect(args).toEqual(['-c', 'core.sshCommand="C:\\Program Files\\PuTTY\\plink.exe" -v -batch', 'remote', 'prune', 'origin'])
+  })
+
+  it('recognizes single-quoted PuTTY-family executables', async () => {
+    const { args } = await pruneCallWith({ configuredSshCommand: "'/usr/bin/plink' -v" })
+
+    expect(args).toEqual(['-c', "core.sshCommand='/usr/bin/plink' -v -batch", 'remote', 'prune', 'origin'])
+  })
+
+  it('lets an explicit ssh.variant=plink override the basename of a wrapper', async () => {
+    const { args } = await pruneCallWith({ configuredSshCommand: '/opt/company-ssh', configuredVariant: 'plink' })
+
+    expect(args).toEqual(['-c', 'core.sshCommand=/opt/company-ssh -batch', 'remote', 'prune', 'origin'])
+  })
+
+  it('lets GIT_SSH_VARIANT override the basename of GIT_SSH_COMMAND', async () => {
+    const { args, options } = await pruneCallWith({ env: { GIT_SSH_COMMAND: '/usr/local/bin/plink', GIT_SSH_VARIANT: 'ssh' } })
+
+    expect(args).toEqual(['remote', 'prune', 'origin'])
+    expect(options.env.GIT_SSH_COMMAND).toBe('/usr/local/bin/plink -o BatchMode=yes')
+  })
+
+  it('applies the variant-aware flag to GIT_SSH_COMMAND from the environment', async () => {
+    const { args, options } = await pruneCallWith({ env: { GIT_SSH_COMMAND: '/usr/local/bin/tortoiseplink' } })
+
+    expect(args).toEqual(['remote', 'prune', 'origin'])
+    expect(options.env.GIT_SSH_COMMAND).toBe('/usr/local/bin/tortoiseplink -batch')
   })
 })
 
@@ -49,7 +117,7 @@ describe('getUpstreamSyncedBranches', () => {
   })
 
   it('counts only branches whose tip is an ancestor of the live remote tip, and skips local upstreams', async () => {
-    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+    vi.mocked(execa).mockImplementation(gitMock((args) => {
       if (args[0] === 'for-each-ref') return { stdout: forEachRef }
       if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed\nfff\trefs/heads/force-pushed' }
       if (args[0] === 'cat-file') return { stdout: '' }
@@ -69,7 +137,7 @@ describe('getUpstreamSyncedBranches', () => {
 
   it('fetches a remote tip missing locally before checking ancestry', async () => {
     let fetched = false
-    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+    vi.mocked(execa).mockImplementation(gitMock((args) => {
       if (args[0] === 'for-each-ref') return { stdout: forEachRef }
       if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed' }
       if (args[0] === 'cat-file') {
@@ -105,7 +173,7 @@ describe('getUpstreamSyncedBranches', () => {
   it('batches missing remote tips for a remote into a single fetch', async () => {
     let fetched = false
     const fetchCalls: string[][] = []
-    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+    vi.mocked(execa).mockImplementation(gitMock((args) => {
       if (args[0] === 'for-each-ref') return { stdout: forEachRef }
       if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed\nfff\trefs/heads/force-pushed' }
       if (args[0] === 'cat-file') {
@@ -143,7 +211,7 @@ describe('getUpstreamSyncedBranches', () => {
   })
 
   it('fails closed when the remote tip cannot be fetched', async () => {
-    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+    vi.mocked(execa).mockImplementation(gitMock((args) => {
       if (args[0] === 'for-each-ref') return { stdout: forEachRef }
       if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed' }
       if (args[0] === 'cat-file') throw new Error('missing object')
@@ -157,7 +225,7 @@ describe('getUpstreamSyncedBranches', () => {
   })
 
   it('never fetches when allowFetch is false, treating a missing remote tip as unsynced', async () => {
-    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+    vi.mocked(execa).mockImplementation(gitMock((args) => {
       if (args[0] === 'for-each-ref') return { stdout: forEachRef }
       if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed' }
       if (args[0] === 'cat-file') throw new Error('missing object')
@@ -280,7 +348,7 @@ describe('loadBranchState', () => {
   })
 
   it('derives stale names from last commit date and merged names from git branch --merged', async () => {
-    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+    vi.mocked(execa).mockImplementation(gitMock((args) => {
       if (args[0] === 'for-each-ref') {
         return {
           stdout: [
@@ -300,7 +368,7 @@ describe('loadBranchState', () => {
   })
 
   it('resolves in a repo with no commits', async () => {
-    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+    vi.mocked(execa).mockImplementation(gitMock((args) => {
       if (args[0] === 'for-each-ref') return { stdout: '' }
       if (args[0] === 'rev-parse') throw Object.assign(new Error('fatal: Needed a single revision'), { exitCode: 1 })
       throw new Error('fatal: malformed object name HEAD')
