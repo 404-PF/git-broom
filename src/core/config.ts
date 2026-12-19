@@ -463,12 +463,14 @@ const CLI_ONLY_SAFETY_KEYS = ['dryRun', 'skipConfirmation'] as const
 // .gitbroomrc is trusted and may still set it.
 const REPO_LOCAL_CLI_ONLY_KEYS = ['aggressive'] as const
 
-function isHomeLevelConfig(configFile: string): boolean {
+function isHomeLevelConfig(configFile: string, repoDir: string): boolean {
   const home = resolve(homedir())
   const configDir = resolve(dirname(configFile))
   // A filesystem root is an ancestor of every path, so it must never count as home-level.
   if (dirname(configDir) === configDir) return false
   if (home === configDir) return true
+  // The target repository's own config is repo-local even when the repo lives under $HOME.
+  if (configDir === resolve(repoDir)) return false
   return isPathInside(home, configDir)
 }
 
@@ -477,9 +479,9 @@ function findHomeConfigFile(): string | null {
   return existsSync(candidate) ? candidate : null
 }
 
-function loadConfigFile(configFile: string): Partial<BroomConfig> {
+function loadConfigFile(configFile: string, repoDir: string): Partial<BroomConfig> {
   const fileConfig = parseConfigFile(configFile)
-  const keysToIgnore = isHomeLevelConfig(configFile)
+  const keysToIgnore = isHomeLevelConfig(configFile, repoDir)
     ? CLI_ONLY_SAFETY_KEYS
     : [...CLI_ONLY_SAFETY_KEYS, ...REPO_LOCAL_CLI_ONLY_KEYS]
 
@@ -502,12 +504,12 @@ export function resolveConfig(cwd: string, cliOverrides: Partial<BroomConfig>): 
   const homeFile = findHomeConfigFile()
   const selectedFile = findConfigFile(cwd) ?? homeFile
   const { protectedBranches: selectedProtected, ...fileConfig } = selectedFile
-    ? loadConfigFile(selectedFile)
+    ? loadConfigFile(selectedFile, cwd)
     : {}
 
   const homeProtected =
     homeFile !== null && (selectedFile === null || configPathKey(homeFile) !== configPathKey(selectedFile))
-      ? loadConfigFile(homeFile).protectedBranches
+      ? loadConfigFile(homeFile, cwd).protectedBranches
       : undefined
 
   const protectedSources = [selectedProtected, homeProtected].filter(
