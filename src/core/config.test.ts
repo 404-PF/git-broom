@@ -1,5 +1,5 @@
 import { createHash } from 'crypto'
-import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'fs'
+import { mkdirSync, writeFileSync, existsSync, readFileSync, symlinkSync } from 'fs'
 import { homedir } from 'os'
 import { join, resolve } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -282,6 +282,42 @@ describe('resolveConfig', () => {
 
     expect(resolveConfig(repoRoot, {}).aggressive).toBe(false)
     expect(resolveConfig(subdir, {}).aggressive).toBe(false)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining(`Ignoring "aggressive" in ${configPath}`)
+    )
+  })
+
+  it('ignores aggressive in a repo-local subdirectory config when the repo lives under home', () => {
+    const home = makeTempDir()
+    const repoRoot = join(home, 'work', 'repo')
+    const subdir = join(repoRoot, 'sub')
+    mkdirSync(join(repoRoot, '.git'), { recursive: true })
+    mkdirSync(subdir, { recursive: true })
+    const configPath = join(subdir, '.gitbroomrc')
+    writeFileSync(configPath, JSON.stringify({ aggressive: true }))
+    vi.mocked(homedir).mockReturnValue(home)
+
+    expect(resolveConfig(subdir, {}).aggressive).toBe(false)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining(`Ignoring "aggressive" in ${configPath}`)
+    )
+  })
+
+  it.skipIf(process.platform === 'win32')('ignores repo-local aggressive when invoked through a symlink into the repo', () => {
+    const home = makeTempDir()
+    const repoRoot = join(home, 'work', 'repo')
+    const subdir = join(repoRoot, 'sub')
+    const child = join(subdir, 'child')
+    mkdirSync(join(repoRoot, '.git'), { recursive: true })
+    mkdirSync(child, { recursive: true })
+    const configPath = join(subdir, '.gitbroomrc')
+    writeFileSync(configPath, JSON.stringify({ aggressive: true }))
+    symlinkSync(subdir, join(home, 'link'))
+    vi.mocked(homedir).mockReturnValue(home)
+
+    expect(resolveConfig(join(home, 'link', 'child'), {}).aggressive).toBe(false)
     expect(warnSpy).toHaveBeenCalledWith(
       expect.any(String),
       expect.stringContaining(`Ignoring "aggressive" in ${configPath}`)
