@@ -568,7 +568,7 @@ describe('deleteBranch', () => {
   function mockGit(options: { current?: string; worktrees?: string[]; configFails?: boolean } = {}) {
     vi.mocked(execa).mockImplementation((async (_file: string, args: string[]) => {
       const key = args.join(' ')
-      if (key === 'symbolic-ref --quiet --short HEAD') return { stdout: options.current ?? 'main' }
+      if (key === 'symbolic-ref --quiet HEAD') return { stdout: `refs/heads/${options.current ?? 'main'}` }
       if (key === 'worktree list --porcelain') {
         return { stdout: options.worktrees?.map((b) => `worktree /w\nbranch refs/heads/${b}\n`).join('\n') ?? '' }
       }
@@ -627,6 +627,11 @@ describe('deleteBranch', () => {
 describe('getCurrentBranch', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('returns the branch name without the refs/heads/ prefix', async () => {
+    vi.mocked(execa).mockResolvedValue({ stdout: 'refs/heads/feature/x' } as any)
+    await expect(getCurrentBranch('/repo')).resolves.toBe('feature/x')
   })
 
   it('returns null for a detached HEAD', async () => {
