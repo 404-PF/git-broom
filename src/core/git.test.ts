@@ -66,15 +66,22 @@ describe('network git calls', () => {
   })
 
   it('uses -batch instead of -o BatchMode=yes for PuTTY-family configured commands', async () => {
-    vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' }), '"C:\\Program Files\\PuTTY\\plink.exe" -v') as any)
+    const original = process.env.GIT_SSH_COMMAND
+    delete process.env.GIT_SSH_COMMAND
+    try {
+      vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' }), '"C:\\Program Files\\PuTTY\\plink.exe" -v') as any)
 
-    await pruneRemote('origin', '/repo')
+      await pruneRemote('origin', '/repo')
 
-    expect(execa).toHaveBeenCalledWith(
-      'git',
-      ['-c', 'core.sshCommand="C:\\Program Files\\PuTTY\\plink.exe" -v -batch', 'remote', 'prune', 'origin'],
-      expect.anything(),
-    )
+      expect(execa).toHaveBeenCalledWith(
+        'git',
+        ['-c', 'core.sshCommand="C:\\Program Files\\PuTTY\\plink.exe" -v -batch', 'remote', 'prune', 'origin'],
+        expect.anything(),
+      )
+    } finally {
+      if (original === undefined) delete process.env.GIT_SSH_COMMAND
+      else process.env.GIT_SSH_COMMAND = original
+    }
   })
 
   it('applies the variant-aware flag to GIT_SSH_COMMAND from the environment', async () => {
