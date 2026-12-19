@@ -474,6 +474,18 @@ function isHomeLevelConfig(configFile: string, repoDir: string): boolean {
   return isPathInside(home, configDir)
 }
 
+// Falls back to startDir when no enclosing repository is found.
+function findRepoRoot(startDir: string): string {
+  const start = resolve(startDir)
+  let current = start
+  while (true) {
+    if (existsSync(join(current, '.git'))) return current
+    const parent = dirname(current)
+    if (parent === current) return start
+    current = parent
+  }
+}
+
 function findHomeConfigFile(): string | null {
   const candidate = join(resolve(homedir()), '.gitbroomrc')
   return existsSync(candidate) ? candidate : null
@@ -502,14 +514,15 @@ function configPathKey(configFile: string): string {
 // contributes protectedBranches, which are unioned so user protections apply in any repo.
 export function resolveConfig(cwd: string, cliOverrides: Partial<BroomConfig>): BroomConfig {
   const homeFile = findHomeConfigFile()
+  const repoRoot = findRepoRoot(cwd)
   const selectedFile = findConfigFile(cwd) ?? homeFile
   const { protectedBranches: selectedProtected, ...fileConfig } = selectedFile
-    ? loadConfigFile(selectedFile, cwd)
+    ? loadConfigFile(selectedFile, repoRoot)
     : {}
 
   const homeProtected =
     homeFile !== null && (selectedFile === null || configPathKey(homeFile) !== configPathKey(selectedFile))
-      ? loadConfigFile(homeFile, cwd).protectedBranches
+      ? loadConfigFile(homeFile, repoRoot).protectedBranches
       : undefined
 
   const protectedSources = [selectedProtected, homeProtected].filter(
