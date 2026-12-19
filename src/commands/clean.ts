@@ -189,11 +189,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
         : 'Prune remotes and run garbage collection?'
     const confirmed = await confirmAction(message, config.skipConfirmation)
     if (!confirmed) {
-      if (config.json) {
-        logger.json(result)
-      } else {
-        out.info('Aborted.')
-      }
+      out.info('Aborted.')
       return result
     }
   }
