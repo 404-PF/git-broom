@@ -1,5 +1,8 @@
 const MAX_QUANTIFIER_BOUND = 100
 
+// Escapes that span several characters (without the `u` flag): \xNN, \uNNNN, \cX and octal \0NN.
+const multiCharacterEscape = /^\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|c[A-Za-z]|0[0-7]*)/
+
 type TicketPatternToken =
   | { type: 'atom'; kind: 'literal' | 'escape' | 'class' | 'dot'; broad: boolean; text: string }
   | { type: 'hyphen'; escaped: boolean }
@@ -61,12 +64,14 @@ function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
     if (character === '\\') {
       const escape = value[index + 1]
       if (escape === undefined) return null
-      index++
-      tokens.push(
-        escape === '-'
-          ? { type: 'hyphen', escaped: true }
-          : { type: 'atom', kind: 'escape', broad: escape !== 'd', text: `\\${escape}` }
-      )
+      if (escape === '-') {
+        tokens.push({ type: 'hyphen', escaped: true })
+        index++
+      } else {
+        const text = multiCharacterEscape.exec(value.slice(index))?.[0] ?? `\\${escape}`
+        index += text.length - 1
+        tokens.push({ type: 'atom', kind: 'escape', broad: escape !== 'd', text })
+      }
     } else if (character === '[') {
       const characterClass = readCharacterClass(value, index)
       if (!characterClass) return null
