@@ -1,6 +1,5 @@
-import { mkdtempSync, symlinkSync, writeFileSync } from 'fs'
+import { symlinkSync, writeFileSync } from 'fs'
 import { spawnSync } from 'child_process'
-import { tmpdir } from 'os'
 import { join } from 'path'
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -31,9 +30,10 @@ vi.mock('./commands/hooks.js', () => ({
 
 import { createProgram, main } from './index.js'
 import { logger } from './utils/logger.js'
+import { makeTempDir as makeSharedTempDir } from './test-utils/temp-dir.js'
 
 function makeTempDir() {
-  return mkdtempSync(join(tmpdir(), 'git-broom-cli-'))
+  return makeSharedTempDir('cli')
 }
 
 describe('CLI top-level error handling', () => {

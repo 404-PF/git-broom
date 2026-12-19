@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -26,6 +26,7 @@ vi.mock('fs', async (importOriginal) => {
 vi.mock('./clean.js', () => ({ cleanCommand: cleanMocks.cleanCommand }))
 
 import { daemonCommand } from './daemon.js'
+import { makeTempDir as makeSharedTempDir } from '../test-utils/temp-dir.js'
 
 const baseConfig: BroomConfig = {
   protectedBranches: ['main', 'master', 'develop'],
@@ -41,7 +42,7 @@ const baseConfig: BroomConfig = {
 }
 
 function makeTempDir() {
-  return mkdtempSync(join(tmpdir(), 'git-broom-daemon-'))
+  return makeSharedTempDir('daemon')
 }
 
 function makeResult(overrides: Partial<CleanResult> = {}): CleanResult {

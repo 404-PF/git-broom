@@ -3,14 +3,12 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from "fs";
 import { spawnSync } from "child_process";
-import { tmpdir } from "os";
 import { join } from "path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BroomConfig } from "../types/index.js";
@@ -46,6 +44,7 @@ vi.mock("fs", async (importOriginal) => {
 });
 
 import { getBranchNamingWarnings, HOOK_MARKER, installHooks } from "./hooks.js";
+import { makeTempDir as makeSharedTempDir } from "../test-utils/temp-dir.js";
 
 const baseConfig: BroomConfig = {
   protectedBranches: ["main"],
@@ -65,7 +64,7 @@ const baseConfig: BroomConfig = {
 };
 
 function makeTempDir() {
-  return mkdtempSync(join(tmpdir(), "git-broom-hooks-"));
+  return makeSharedTempDir("hooks");
 }
 
 describe("branch naming hooks", () => {

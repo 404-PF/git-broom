@@ -1,10 +1,11 @@
 import { createHash } from 'crypto'
-import { mkdirSync, mkdtempSync, writeFileSync, existsSync, readFileSync } from 'fs'
-import { homedir, tmpdir } from 'os'
+import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'fs'
+import { homedir } from 'os'
 import { join, resolve } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_BRANCH_NAMING, isSafeTicketPattern, resolveConfig } from './config.js'
 import { isProtectedBranch } from './safety.js'
+import { makeTempDir as makeSharedTempDir } from '../test-utils/temp-dir.js'
 
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>()
@@ -17,7 +18,7 @@ vi.mock('os', async (importOriginal) => {
 })
 
 function makeTempDir() {
-  return mkdtempSync(join(tmpdir(), 'git-broom-config-'))
+  return makeSharedTempDir('config')
 }
 
 const CORPUS_ATOMS = ['a', '.', '-', '\\d', '\\-', '\\.', '[A-Z]', '[+-/]', '[^a]', '[a-z]', '[-]', '\\w', '[\\d-]', '[A-Z-]', '\\\\', '[', '\\s', 'Z']
