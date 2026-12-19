@@ -305,7 +305,7 @@ describe('resolveConfig', () => {
     )
   })
 
-  it('ignores repo-local aggressive when invoked through a symlink into the repo', () => {
+  it.skipIf(process.platform === 'win32')('ignores repo-local aggressive when invoked through a symlink into the repo', () => {
     const home = makeTempDir()
     const repoRoot = join(home, 'work', 'repo')
     const subdir = join(repoRoot, 'sub')
