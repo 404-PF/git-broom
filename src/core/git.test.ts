@@ -23,175 +23,85 @@ function gitMock(handler: (args: string[]) => unknown, configuredSshCommand: str
   }
 }
 
+const SSH_ENV_KEYS = ['GIT_SSH_COMMAND', 'GIT_SSH_VARIANT'] as const
+
+// Runs pruneRemote with SSH env vars set (unset unless given) and returns the git prune call's args and execa options.
+async function pruneCallWith({ env = {}, configuredSshCommand = null, configuredVariant = null }: { env?: Partial<Record<(typeof SSH_ENV_KEYS)[number], string>>; configuredSshCommand?: string | null; configuredVariant?: string | null } = {}) {
+  const saved = Object.fromEntries(SSH_ENV_KEYS.map((key) => [key, process.env[key]]))
+  for (const key of SSH_ENV_KEYS) delete process.env[key]
+  Object.assign(process.env, env)
+  try {
+    vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' }), configuredSshCommand, configuredVariant) as any)
+    await pruneRemote('origin', '/repo')
+    const [, args, options] = vi.mocked(execa).mock.calls.find(([, callArgs]) => (callArgs as string[]).includes('prune')) as unknown as [string, string[], { env: Record<string, string> }]
+    return { args, options }
+  } finally {
+    for (const key of SSH_ENV_KEYS) {
+      if (saved[key] === undefined) delete process.env[key]
+      else process.env[key] = saved[key]
+    }
+  }
+}
+
 describe('network git calls', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
   it('bounds remote prune with a timeout and disables credential and SSH prompts', async () => {
-    const original = { command: process.env.GIT_SSH_COMMAND, variant: process.env.GIT_SSH_VARIANT }
-    delete process.env.GIT_SSH_COMMAND
-    delete process.env.GIT_SSH_VARIANT
-    try {
-      vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' })) as any)
+    const { args, options } = await pruneCallWith()
 
-      await pruneRemote('origin', '/repo')
-
-      expect(execa).toHaveBeenCalledWith(
-        'git',
-        ['-c', 'core.sshCommand=ssh -o BatchMode=yes', 'remote', 'prune', 'origin'],
-        expect.objectContaining({
-          cwd: '/repo',
-          timeout: expect.any(Number),
-          env: expect.objectContaining({
-            GIT_TERMINAL_PROMPT: '0',
-            GIT_ASKPASS: '',
-            SSH_ASKPASS: '',
-          }),
-        }),
-      )
-    } finally {
-      if (original.command !== undefined) process.env.GIT_SSH_COMMAND = original.command
-      if (original.variant !== undefined) process.env.GIT_SSH_VARIANT = original.variant
-    }
+    expect(args).toEqual(['-c', 'core.sshCommand=ssh -o BatchMode=yes', 'remote', 'prune', 'origin'])
+    expect(options).toMatchObject({
+      cwd: '/repo',
+      timeout: expect.any(Number),
+      env: { GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '' },
+    })
   })
 
   it('honors a configured core.sshCommand by inserting BatchMode after its program instead of overriding it', async () => {
-    const original = process.env.GIT_SSH_COMMAND
-    delete process.env.GIT_SSH_COMMAND
-    try {
-      vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' }), '/opt/custom-ssh --proxy') as any)
+    const { args, options } = await pruneCallWith({ configuredSshCommand: '/opt/custom-ssh --proxy' })
 
-      await pruneRemote('origin', '/repo')
-
-      expect(execa).toHaveBeenCalledWith(
-        'git',
-        ['-c', 'core.sshCommand=/opt/custom-ssh -o BatchMode=yes --proxy', 'remote', 'prune', 'origin'],
-        expect.objectContaining({ env: expect.not.objectContaining({ GIT_SSH_COMMAND: expect.anything() }) }),
-      )
-    } finally {
-      if (original !== undefined) process.env.GIT_SSH_COMMAND = original
-    }
+    expect(args).toEqual(['-c', 'core.sshCommand=/opt/custom-ssh -o BatchMode=yes --proxy', 'remote', 'prune', 'origin'])
+    expect(options.env).not.toHaveProperty('GIT_SSH_COMMAND')
   })
 
   it('places BatchMode before user options so a conflicting BatchMode=no cannot win', async () => {
-    const original = process.env.GIT_SSH_COMMAND
-    delete process.env.GIT_SSH_COMMAND
-    try {
-      vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' }), 'ssh -o BatchMode=no') as any)
+    const { args } = await pruneCallWith({ configuredSshCommand: 'ssh -o BatchMode=no' })
 
-      await pruneRemote('origin', '/repo')
-
-      expect(execa).toHaveBeenCalledWith(
-        'git',
-        ['-c', 'core.sshCommand=ssh -o BatchMode=yes -o BatchMode=no', 'remote', 'prune', 'origin'],
-        expect.anything(),
-      )
-    } finally {
-      if (original !== undefined) process.env.GIT_SSH_COMMAND = original
-    }
+    expect(args).toEqual(['-c', 'core.sshCommand=ssh -o BatchMode=yes -o BatchMode=no', 'remote', 'prune', 'origin'])
   })
 
   it('uses -batch instead of -o BatchMode=yes for PuTTY-family configured commands', async () => {
-    const original = process.env.GIT_SSH_COMMAND
-    delete process.env.GIT_SSH_COMMAND
-    try {
-      vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' }), '"C:\\Program Files\\PuTTY\\plink.exe" -v') as any)
+    const { args } = await pruneCallWith({ configuredSshCommand: '"C:\\Program Files\\PuTTY\\plink.exe" -v' })
 
-      await pruneRemote('origin', '/repo')
-
-      expect(execa).toHaveBeenCalledWith(
-        'git',
-        ['-c', 'core.sshCommand="C:\\Program Files\\PuTTY\\plink.exe" -v -batch', 'remote', 'prune', 'origin'],
-        expect.anything(),
-      )
-    } finally {
-      if (original === undefined) delete process.env.GIT_SSH_COMMAND
-      else process.env.GIT_SSH_COMMAND = original
-    }
+    expect(args).toEqual(['-c', 'core.sshCommand="C:\\Program Files\\PuTTY\\plink.exe" -v -batch', 'remote', 'prune', 'origin'])
   })
 
   it('recognizes single-quoted PuTTY-family executables', async () => {
-    const original = process.env.GIT_SSH_COMMAND
-    delete process.env.GIT_SSH_COMMAND
-    try {
-      vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' }), "'/usr/bin/plink' -v") as any)
+    const { args } = await pruneCallWith({ configuredSshCommand: "'/usr/bin/plink' -v" })
 
-      await pruneRemote('origin', '/repo')
-
-      expect(execa).toHaveBeenCalledWith(
-        'git',
-        ['-c', "core.sshCommand='/usr/bin/plink' -v -batch", 'remote', 'prune', 'origin'],
-        expect.anything(),
-      )
-    } finally {
-      if (original !== undefined) process.env.GIT_SSH_COMMAND = original
-    }
+    expect(args).toEqual(['-c', "core.sshCommand='/usr/bin/plink' -v -batch", 'remote', 'prune', 'origin'])
   })
 
   it('lets an explicit ssh.variant=plink override the basename of a wrapper', async () => {
-    const original = { command: process.env.GIT_SSH_COMMAND, variant: process.env.GIT_SSH_VARIANT }
-    delete process.env.GIT_SSH_COMMAND
-    delete process.env.GIT_SSH_VARIANT
-    try {
-      vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' }), '/opt/company-ssh', 'plink') as any)
+    const { args } = await pruneCallWith({ configuredSshCommand: '/opt/company-ssh', configuredVariant: 'plink' })
 
-      await pruneRemote('origin', '/repo')
-
-      expect(execa).toHaveBeenCalledWith(
-        'git',
-        ['-c', 'core.sshCommand=/opt/company-ssh -batch', 'remote', 'prune', 'origin'],
-        expect.anything(),
-      )
-    } finally {
-      if (original.command !== undefined) process.env.GIT_SSH_COMMAND = original.command
-      if (original.variant !== undefined) process.env.GIT_SSH_VARIANT = original.variant
-    }
+    expect(args).toEqual(['-c', 'core.sshCommand=/opt/company-ssh -batch', 'remote', 'prune', 'origin'])
   })
 
   it('lets GIT_SSH_VARIANT override the basename of GIT_SSH_COMMAND', async () => {
-    const original = { command: process.env.GIT_SSH_COMMAND, variant: process.env.GIT_SSH_VARIANT }
-    process.env.GIT_SSH_COMMAND = '/usr/local/bin/plink'
-    process.env.GIT_SSH_VARIANT = 'ssh'
-    try {
-      vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' })) as any)
+    const { args, options } = await pruneCallWith({ env: { GIT_SSH_COMMAND: '/usr/local/bin/plink', GIT_SSH_VARIANT: 'ssh' } })
 
-      await pruneRemote('origin', '/repo')
-
-      expect(execa).toHaveBeenCalledWith(
-        'git',
-        ['remote', 'prune', 'origin'],
-        expect.objectContaining({
-          env: expect.objectContaining({ GIT_SSH_COMMAND: '/usr/local/bin/plink -o BatchMode=yes' }),
-        }),
-      )
-    } finally {
-      if (original.command === undefined) delete process.env.GIT_SSH_COMMAND
-      else process.env.GIT_SSH_COMMAND = original.command
-      if (original.variant === undefined) delete process.env.GIT_SSH_VARIANT
-      else process.env.GIT_SSH_VARIANT = original.variant
-    }
+    expect(args).toEqual(['remote', 'prune', 'origin'])
+    expect(options.env.GIT_SSH_COMMAND).toBe('/usr/local/bin/plink -o BatchMode=yes')
   })
 
   it('applies the variant-aware flag to GIT_SSH_COMMAND from the environment', async () => {
-    const original = process.env.GIT_SSH_COMMAND
-    process.env.GIT_SSH_COMMAND = '/usr/local/bin/tortoiseplink'
-    try {
-      vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' })) as any)
+    const { args, options } = await pruneCallWith({ env: { GIT_SSH_COMMAND: '/usr/local/bin/tortoiseplink' } })
 
-      await pruneRemote('origin', '/repo')
-
-      expect(execa).toHaveBeenCalledWith(
-        'git',
-        ['remote', 'prune', 'origin'],
-        expect.objectContaining({
-          env: expect.objectContaining({ GIT_SSH_COMMAND: '/usr/local/bin/tortoiseplink -batch' }),
-        }),
-      )
-    } finally {
-      if (original === undefined) delete process.env.GIT_SSH_COMMAND
-      else process.env.GIT_SSH_COMMAND = original
-    }
+    expect(args).toEqual(['remote', 'prune', 'origin'])
+    expect(options.env.GIT_SSH_COMMAND).toBe('/usr/local/bin/tortoiseplink -batch')
   })
 })
 
