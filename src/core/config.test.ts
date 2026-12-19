@@ -264,6 +264,42 @@ describe('resolveConfig', () => {
     expect(resolveConfig(cwd, {}).aggressive).toBe(true)
   })
 
+  it('treats a .gitbroomrc in a home subdirectory as home-level', () => {
+    const home = makeTempDir()
+    const cwd = join(home, 'code', 'repo')
+    mkdirSync(cwd, { recursive: true })
+    writeFileSync(join(home, 'code', '.gitbroomrc'), JSON.stringify({ aggressive: true }))
+    vi.mocked(homedir).mockReturnValue(home)
+
+    expect(resolveConfig(cwd, {}).aggressive).toBe(true)
+  })
+
+  it('does not treat a .gitbroomrc in an ancestor of home as home-level', async () => {
+    const actual = await vi.importActual<typeof import('fs')>('fs')
+    const ancestor = makeTempDir()
+    const home = join(ancestor, 'home', 'user')
+    const cwd = join(home, 'repo')
+    mkdirSync(cwd, { recursive: true })
+    const ancestorConfig = join(ancestor, '.gitbroomrc')
+    writeFileSync(ancestorConfig, JSON.stringify({ aggressive: true }))
+    vi.mocked(homedir).mockReturnValue(home)
+    vi.mocked(existsSync).mockImplementation((path) => path === ancestorConfig || actual.existsSync(path))
+    vi.mocked(readFileSync).mockImplementation((path, ...rest) =>
+      path === ancestorConfig ? JSON.stringify({ aggressive: true }) : actual.readFileSync(path, ...rest),
+    )
+    try {
+      const config = resolveConfig(cwd, {})
+      expect(config.aggressive).toBe(false)
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.stringContaining(`Ignoring "aggressive" in ${ancestorConfig}`),
+      )
+    } finally {
+      vi.mocked(existsSync).mockRestore()
+      vi.mocked(readFileSync).mockRestore()
+    }
+  })
+
   it('keeps home-level protectedBranches when a repo-local .gitbroomrc exists', () => {
     const home = makeTempDir()
     const cwd = join(home, 'work', 'repo')

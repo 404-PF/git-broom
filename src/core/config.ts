@@ -469,7 +469,7 @@ function isHomeLevelConfig(configFile: string): boolean {
   // A filesystem root is an ancestor of every path, so it must never count as home-level.
   if (dirname(configDir) === configDir) return false
   if (home === configDir) return true
-  return isPathInside(configDir, home)
+  return isPathInside(home, configDir)
 }
 
 function findHomeConfigFile(): string | null {
