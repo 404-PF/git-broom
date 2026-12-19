@@ -22,8 +22,17 @@ async function gitSucceeds(args: string[], cwd?: string): Promise<boolean> {
 // Bounds network git calls so a stalled remote cannot wedge a scheduled cycle.
 const NETWORK_TIMEOUT_MS = 60_000
 
+// PuTTY-family tools (plink, putty, tortoiseplink) use `-batch` rather than OpenSSH's `-o BatchMode=yes`.
+// Git picks the variant from the program's basename, so we mirror that.
+function noninteractiveSshFlag(sshCommand: string): string {
+  const match = sshCommand.trim().match(/^"([^"]*)"|^(\S+)/)
+  const program = match?.[1] ?? match?.[2] ?? ''
+  const base = (program.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '')
+  return ['plink', 'putty', 'tortoiseplink'].includes(base) ? '-batch' : '-o BatchMode=yes'
+}
+
 // GIT_SSH_COMMAND outranks core.sshCommand, so we avoid setting it unless the user already did.
-// Otherwise BatchMode is appended to the configured core.sshCommand via a per-invocation `-c`.
+// Otherwise the noninteractive flag is appended to the configured core.sshCommand via a per-invocation `-c`.
 async function gitNetwork(args: string[], cwd?: string) {
   const env = {
     GIT_TERMINAL_PROMPT: '0',
@@ -31,14 +40,15 @@ async function gitNetwork(args: string[], cwd?: string) {
     SSH_ASKPASS: '',
   }
   if (process.env.GIT_SSH_COMMAND) {
+    const sshCommand = process.env.GIT_SSH_COMMAND
     return git(args, cwd, {
       timeout: NETWORK_TIMEOUT_MS,
-      env: { ...env, GIT_SSH_COMMAND: `${process.env.GIT_SSH_COMMAND} -o BatchMode=yes` },
+      env: { ...env, GIT_SSH_COMMAND: `${sshCommand} ${noninteractiveSshFlag(sshCommand)}` },
     })
   }
   const configuredSshCommand = await gitOrNullOnExitOne(['config', '--get', 'core.sshCommand'], cwd)
   const sshCommand = configuredSshCommand || 'ssh'
-  return git(['-c', `core.sshCommand=${sshCommand} -o BatchMode=yes`, ...args], cwd, {
+  return git(['-c', `core.sshCommand=${sshCommand} ${noninteractiveSshFlag(sshCommand)}`, ...args], cwd, {
     timeout: NETWORK_TIMEOUT_MS,
     env,
   })

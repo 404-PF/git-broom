@@ -58,6 +58,39 @@ describe('network git calls', () => {
       expect.objectContaining({ env: expect.not.objectContaining({ GIT_SSH_COMMAND: expect.anything() }) }),
     )
   })
+
+  it('uses -batch instead of -o BatchMode=yes for PuTTY-family configured commands', async () => {
+    vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' }), '"C:\\Program Files\\PuTTY\\plink.exe" -v') as any)
+
+    await pruneRemote('origin', '/repo')
+
+    expect(execa).toHaveBeenCalledWith(
+      'git',
+      ['-c', 'core.sshCommand="C:\\Program Files\\PuTTY\\plink.exe" -v -batch', 'remote', 'prune', 'origin'],
+      expect.anything(),
+    )
+  })
+
+  it('applies the variant-aware flag to GIT_SSH_COMMAND from the environment', async () => {
+    const original = process.env.GIT_SSH_COMMAND
+    process.env.GIT_SSH_COMMAND = '/usr/local/bin/tortoiseplink'
+    try {
+      vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' })) as any)
+
+      await pruneRemote('origin', '/repo')
+
+      expect(execa).toHaveBeenCalledWith(
+        'git',
+        ['remote', 'prune', 'origin'],
+        expect.objectContaining({
+          env: expect.objectContaining({ GIT_SSH_COMMAND: '/usr/local/bin/tortoiseplink -batch' }),
+        }),
+      )
+    } finally {
+      if (original === undefined) delete process.env.GIT_SSH_COMMAND
+      else process.env.GIT_SSH_COMMAND = original
+    }
+  })
 })
 
 describe('getUpstreamSyncedBranches', () => {
