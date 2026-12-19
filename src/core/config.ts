@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { readFileSync, existsSync } from 'fs'
+import { readFileSync, existsSync, realpathSync } from 'fs'
 import { join, dirname, resolve } from 'path'
 import { homedir } from 'os'
 import { logger } from '../utils/logger.js'
@@ -339,7 +339,7 @@ function createDefaultConfig(): BroomConfig {
 }
 
 function findConfigFile(startDir: string): string | null {
-  let current = resolve(startDir)
+  let current = canonicalPath(startDir)
   while (true) {
     const candidate = join(current, '.gitbroomrc')
     if (existsSync(candidate)) return candidate
@@ -463,21 +463,31 @@ const CLI_ONLY_SAFETY_KEYS = ['dryRun', 'skipConfirmation'] as const
 // .gitbroomrc is trusted and may still set it.
 const REPO_LOCAL_CLI_ONLY_KEYS = ['aggressive'] as const
 
+// Symlinks are resolved so that lexical ancestry matches the real filesystem layout.
+function canonicalPath(path: string): string {
+  const absolute = resolve(path)
+  try {
+    return realpathSync(absolute)
+  } catch {
+    return absolute
+  }
+}
+
 function isHomeLevelConfig(configFile: string, repoDir: string): boolean {
-  const home = resolve(homedir())
-  const configDir = resolve(dirname(configFile))
+  const home = canonicalPath(homedir())
+  const configDir = canonicalPath(dirname(configFile))
   // A filesystem root is an ancestor of every path, so it must never count as home-level.
   if (dirname(configDir) === configDir) return false
   if (home === configDir) return true
   // Any config inside the target repository is repo-local, even when the repo lives under $HOME.
-  const repo = resolve(repoDir)
+  const repo = canonicalPath(repoDir)
   if (configDir === repo || isPathInside(repo, configDir)) return false
   return isPathInside(home, configDir)
 }
 
 // Falls back to startDir when no enclosing repository is found.
 function findRepoRoot(startDir: string): string {
-  const start = resolve(startDir)
+  const start = canonicalPath(startDir)
   let current = start
   while (true) {
     if (existsSync(join(current, '.git'))) return current
@@ -488,7 +498,7 @@ function findRepoRoot(startDir: string): string {
 }
 
 function findHomeConfigFile(): string | null {
-  const candidate = join(resolve(homedir()), '.gitbroomrc')
+  const candidate = join(canonicalPath(homedir()), '.gitbroomrc')
   return existsSync(candidate) ? candidate : null
 }
 
