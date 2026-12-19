@@ -98,7 +98,7 @@ export async function hooksCheckCommand(
     humanLog(config).warn(`Unknown hook name "${options.hook}", falling back to "pre-commit"`);
     hook = "pre-commit";
   }
-  const branch = await getCurrentBranch(cwd);
+  const branch = await getCurrentBranch(cwd).catch(() => null);
   const warnings =
     options.force || !isBranchCheckoutEvent(hook, options.hookArgs)
       ? []

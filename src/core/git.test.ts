@@ -8,7 +8,7 @@ vi.mock('execa', () => ({
 }))
 
 import { execa } from 'execa'
-import { deleteBranch, garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getLocalBranches, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
+import { deleteBranch, getCurrentBranch, garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getLocalBranches, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
 
 describe('network git calls', () => {
   beforeEach(() => {
@@ -568,7 +568,7 @@ describe('deleteBranch', () => {
   function mockGit(options: { current?: string; worktrees?: string[]; configFails?: boolean } = {}) {
     vi.mocked(execa).mockImplementation((async (_file: string, args: string[]) => {
       const key = args.join(' ')
-      if (key === 'branch --show-current') return { stdout: options.current ?? 'main' }
+      if (key === 'symbolic-ref --quiet --short HEAD') return { stdout: options.current ?? 'main' }
       if (key === 'worktree list --porcelain') {
         return { stdout: options.worktrees?.map((b) => `worktree /w\nbranch refs/heads/${b}\n`).join('\n') ?? '' }
       }
@@ -606,9 +606,36 @@ describe('deleteBranch', () => {
     expect(gitCalls()).toContain('config --remove-section branch.feature/z')
   })
 
+  it('rejects instead of deleting when the current-branch lookup fails', async () => {
+    vi.mocked(execa).mockImplementation((async (_file: string, args: string[]) => {
+      const key = args.join(' ')
+      if (key.startsWith('symbolic-ref')) throw Object.assign(new Error('unknown option'), { exitCode: 129 })
+      return { stdout: '' }
+    }) as any)
+
+    await expect(deleteBranch('feature/z', 'abc123', '/repo')).rejects.toThrow('unknown option')
+    expect(gitCalls().some((call) => call.startsWith('update-ref'))).toBe(false)
+  })
+
   it('still succeeds when the branch has no config section to remove', async () => {
     mockGit({ configFails: true })
 
     await expect(deleteBranch('feature/z', 'abc123', '/repo')).resolves.toBeUndefined()
+  })
+})
+
+describe('getCurrentBranch', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('returns null for a detached HEAD', async () => {
+    vi.mocked(execa).mockRejectedValue(Object.assign(new Error('not a symbolic ref'), { exitCode: 1 }))
+    await expect(getCurrentBranch('/repo')).resolves.toBeNull()
+  })
+
+  it('throws when the lookup fails for any other reason', async () => {
+    vi.mocked(execa).mockRejectedValue(Object.assign(new Error('fatal: not a git repository'), { exitCode: 128 }))
+    await expect(getCurrentBranch('/repo')).rejects.toThrow('not a git repository')
   })
 })

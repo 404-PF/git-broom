@@ -56,12 +56,14 @@ export async function getGitPath(path: string, cwd?: string): Promise<string> {
   return resolveFromCwd(gitPath, cwd)
 }
 
+// Returns null only for detached HEAD (exit 1); other failures throw so callers fail closed.
 export async function getCurrentBranch(cwd?: string): Promise<string | null> {
   try {
-    const branch = await git(['branch', '--show-current'], cwd)
+    const branch = await git(['symbolic-ref', '--quiet', '--short', 'HEAD'], cwd)
     return branch || null
-  } catch {
-    return null
+  } catch (error) {
+    if ((error as { exitCode?: number }).exitCode === 1) return null
+    throw error
   }
 }
 
