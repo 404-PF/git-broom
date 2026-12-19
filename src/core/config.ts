@@ -338,16 +338,20 @@ function createDefaultConfig(): BroomConfig {
   }
 }
 
-function findConfigFile(startDir: string): string | null {
+// Returns the nearest directory (starting at startDir) containing `name`, or null.
+function findAncestorContaining(startDir: string, name: string): string | null {
   let current = canonicalPath(startDir)
   while (true) {
-    const candidate = join(current, '.gitbroomrc')
-    if (existsSync(candidate)) return candidate
+    if (existsSync(join(current, name))) return current
     const parent = dirname(current)
-    if (parent === current) break
+    if (parent === current) return null
     current = parent
   }
-  return null
+}
+
+function findConfigFile(startDir: string): string | null {
+  const dir = findAncestorContaining(startDir, '.gitbroomrc')
+  return dir === null ? null : join(dir, '.gitbroomrc')
 }
 
 function formatConfigError(error: unknown): string {
@@ -487,14 +491,7 @@ function isHomeLevelConfig(configFile: string, repoDir: string): boolean {
 
 // Falls back to startDir when no enclosing repository is found.
 function findRepoRoot(startDir: string): string {
-  const start = canonicalPath(startDir)
-  let current = start
-  while (true) {
-    if (existsSync(join(current, '.git'))) return current
-    const parent = dirname(current)
-    if (parent === current) return start
-    current = parent
-  }
+  return findAncestorContaining(startDir, '.git') ?? canonicalPath(startDir)
 }
 
 function findHomeConfigFile(): string | null {
