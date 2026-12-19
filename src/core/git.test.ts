@@ -48,15 +48,21 @@ describe('network git calls', () => {
   })
 
   it('honors a configured core.sshCommand by appending BatchMode to it instead of overriding it', async () => {
-    vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' }), '/opt/custom-ssh --proxy') as any)
+    const original = process.env.GIT_SSH_COMMAND
+    delete process.env.GIT_SSH_COMMAND
+    try {
+      vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' }), '/opt/custom-ssh --proxy') as any)
 
-    await pruneRemote('origin', '/repo')
+      await pruneRemote('origin', '/repo')
 
-    expect(execa).toHaveBeenCalledWith(
-      'git',
-      ['-c', 'core.sshCommand=/opt/custom-ssh --proxy -o BatchMode=yes', 'remote', 'prune', 'origin'],
-      expect.objectContaining({ env: expect.not.objectContaining({ GIT_SSH_COMMAND: expect.anything() }) }),
-    )
+      expect(execa).toHaveBeenCalledWith(
+        'git',
+        ['-c', 'core.sshCommand=/opt/custom-ssh --proxy -o BatchMode=yes', 'remote', 'prune', 'origin'],
+        expect.objectContaining({ env: expect.not.objectContaining({ GIT_SSH_COMMAND: expect.anything() }) }),
+      )
+    } finally {
+      if (original !== undefined) process.env.GIT_SSH_COMMAND = original
+    }
   })
 
   it('uses -batch instead of -o BatchMode=yes for PuTTY-family configured commands', async () => {
