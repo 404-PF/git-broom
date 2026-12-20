@@ -273,13 +273,14 @@ function configPathKey(configFile: string): string {
 export function resolveConfig(cwd: string, cliOverrides: Partial<BroomConfig>): BroomConfig {
   const homeFile = findHomeConfigFile()
   const repoRoot = findRepoRoot(cwd)
-  const selectedFile = findConfigFile(cwd) ?? homeFile
+  const repoFile = findConfigFile(cwd)
+  const selectedFile = repoFile ?? homeFile
   const { protectedBranches: selectedProtected, ...fileConfig } = selectedFile
     ? loadConfigFile(selectedFile, repoRoot)
     : {}
 
   const homeProtected =
-    homeFile !== null && (selectedFile === null || configPathKey(homeFile) !== configPathKey(selectedFile))
+    homeFile !== null && repoFile !== null && configPathKey(homeFile) !== configPathKey(repoFile)
       ? loadConfigFile(homeFile, repoRoot).protectedBranches
       : undefined
 
