@@ -23,7 +23,7 @@ function gitMock(handler: (args: string[]) => unknown, configuredSshCommand: str
   }
 }
 
-const SSH_ENV_KEYS = ['GIT_SSH_COMMAND', 'GIT_SSH_VARIANT'] as const
+const SSH_ENV_KEYS = ['GIT_SSH_COMMAND', 'GIT_SSH', 'GIT_SSH_VARIANT'] as const
 
 // Runs pruneRemote with SSH env vars set (unset unless given) and returns the git prune call's args and execa options.
 async function pruneCallWith({ env = {}, configuredSshCommand = null, configuredVariant = null }: { env?: Partial<Record<(typeof SSH_ENV_KEYS)[number], string>>; configuredSshCommand?: string | null; configuredVariant?: string | null } = {}) {
@@ -88,6 +88,13 @@ describe('network git calls', () => {
     const { args } = await pruneCallWith({ configuredSshCommand: '/opt/company-ssh', configuredVariant: 'plink' })
 
     expect(args).toEqual(['-c', 'core.sshCommand=/opt/company-ssh -batch', 'remote', 'prune', 'origin'])
+  })
+
+  it('uses the GIT_SSH wrapper as the program when core.sshCommand is unset', async () => {
+    const { args, options } = await pruneCallWith({ env: { GIT_SSH: '/usr/local/bin/proxy-ssh' } })
+
+    expect(args).toEqual(['-c', 'core.sshCommand=/usr/local/bin/proxy-ssh -o BatchMode=yes', 'remote', 'prune', 'origin'])
+    expect(options.env).not.toHaveProperty('GIT_SSH_COMMAND')
   })
 
   it('lets GIT_SSH_VARIANT override the basename of GIT_SSH_COMMAND', async () => {

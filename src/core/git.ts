@@ -66,7 +66,7 @@ async function gitNetwork(args: string[], cwd?: string) {
     return git(args, cwd, { ...options, env: { ...env, GIT_SSH_COMMAND: withNoninteractiveSsh(sshCommand, variant) } })
   }
   const configuredSshCommand = await gitOrNullOnExitOne(['config', '--get', 'core.sshCommand'], cwd)
-  const sshCommand = configuredSshCommand || 'ssh'
+  const sshCommand = configuredSshCommand || process.env.GIT_SSH || 'ssh'
   return git(['-c', `core.sshCommand=${withNoninteractiveSsh(sshCommand, variant)}`, ...args], cwd, options)
 }
 
