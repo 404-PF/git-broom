@@ -3,6 +3,7 @@ import { basename, dirname, isAbsolute, resolve } from 'path'
 import type { BroomConfig, CleanResult } from '../types/index.js'
 import { logger, humanLog } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
+import { escapeControlChars } from '../utils/text.js'
 import { isPathInside, pathEntryExists } from '../utils/fs.js'
 import { cleanCommand } from './clean.js'
 import { intervalToMs, startRepeatingTimer } from '../core/schedule.js'
@@ -78,9 +79,11 @@ function createCycleRunner(
       if (schedule.logFile) {
         try {
           writeScheduleLog(schedule.logFile, result, cwd)
-          out.info(`Appended cleanup log to ${schedule.logFile}`)
+          out.info(`Appended cleanup log to ${escapeControlChars(schedule.logFile)}`)
         } catch (error: unknown) {
-          out.warn(`Failed to append cleanup log to ${schedule.logFile}: ${errorMessage(error)}`)
+          out.warn(
+            `Failed to append cleanup log to ${escapeControlChars(schedule.logFile)}: ${escapeControlChars(errorMessage(error))}`,
+          )
         }
       }
     } finally {
