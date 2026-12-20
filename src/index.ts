@@ -70,7 +70,7 @@ export function createProgram(): Command {
   program
     .name('git-broom')
     .description('A safety-first CLI tool to clean up stale branches and keep repositories tidy.')
-    .version(readPackageVersion())
+    .version(readPackageVersion(), '-v, --version', 'Output the version number')
     .option('--repo <path>', 'Target repository directory', process.cwd())
     .option('--dry-run', 'Show what would happen without making changes')
     .option('--no-dry-run', 'Apply changes without dry run (default)')
