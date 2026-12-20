@@ -276,7 +276,8 @@ interface UpstreamSyncOptions {
   allowFetch?: boolean
 }
 
-// Branches whose local tip is reachable from the live tip of their upstream on the remote.
+// `synced`: branches whose local tip is reachable from the live tip of their upstream on the remote.
+// `unverified`: branches left unsynced only because their remote tip is absent locally (no fetch).
 export async function getUpstreamSyncedBranches(
   cwd?: string,
   { allowFetch = true }: UpstreamSyncOptions = {},
