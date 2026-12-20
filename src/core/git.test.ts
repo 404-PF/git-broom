@@ -90,10 +90,17 @@ describe('network git calls', () => {
     expect(args).toEqual(['-c', 'core.sshCommand=/opt/company-ssh -batch', 'remote', 'prune', 'origin'])
   })
 
-  it('uses the GIT_SSH wrapper as the program when core.sshCommand is unset', async () => {
+  it('leaves an unrecognized GIT_SSH wrapper unmodified, matching Git’s simple variant', async () => {
     const { args, options } = await pruneCallWith({ env: { GIT_SSH: '/usr/local/bin/proxy-ssh' } })
 
-    expect(args).toEqual(['-c', 'core.sshCommand=/usr/local/bin/proxy-ssh -o BatchMode=yes', 'remote', 'prune', 'origin'])
+    expect(args).toEqual(['-c', 'core.sshCommand=/usr/local/bin/proxy-ssh', 'remote', 'prune', 'origin'])
+    expect(options.env).not.toHaveProperty('GIT_SSH_COMMAND')
+  })
+
+  it('adds BatchMode to a GIT_SSH wrapper named ssh when core.sshCommand is unset', async () => {
+    const { args, options } = await pruneCallWith({ env: { GIT_SSH: '/usr/bin/ssh' } })
+
+    expect(args).toEqual(['-c', 'core.sshCommand=/usr/bin/ssh -o BatchMode=yes', 'remote', 'prune', 'origin'])
     expect(options.env).not.toHaveProperty('GIT_SSH_COMMAND')
   })
 

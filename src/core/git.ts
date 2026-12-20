@@ -72,8 +72,15 @@ async function gitNetwork(args: string[], cwd?: string) {
     return git(args, cwd, { ...options, env: { ...env, GIT_SSH_COMMAND: withNoninteractiveSsh(sshCommand, variant) } })
   }
   const configuredSshCommand = await gitOrNullOnExitOne(['config', '--get', 'core.sshCommand'], cwd)
-  const sshCommand = configuredSshCommand || (process.env.GIT_SSH ? quoteShellProgram(process.env.GIT_SSH) : 'ssh')
-  return git(['-c', `core.sshCommand=${withNoninteractiveSsh(sshCommand, variant)}`, ...args], cwd, options)
+  let sshCommand = configuredSshCommand || 'ssh'
+  let sshVariant = variant
+  if (!configuredSshCommand && process.env.GIT_SSH) {
+    sshCommand = quoteShellProgram(process.env.GIT_SSH)
+    // Like Git, an unrecognized GIT_SSH wrapper is treated as "simple" and receives no injected options.
+    const family = resolveSshFamily(process.env.GIT_SSH, variant)
+    if (family !== 'ssh' && !PUTTY_FAMILY_VARIANTS.includes(family)) sshVariant = 'simple'
+  }
+  return git(['-c', `core.sshCommand=${withNoninteractiveSsh(sshCommand, sshVariant)}`, ...args], cwd, options)
 }
 
 function stripRefPrefix(ref: string, namespace: string): string {
