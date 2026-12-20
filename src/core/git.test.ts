@@ -55,8 +55,8 @@ describe('network git calls', () => {
   })
 
   it('probes an unrecognized GIT_SSH wrapper only once across repeated network calls', async () => {
-    const saved = process.env.GIT_SSH
-    delete process.env.GIT_SSH_COMMAND
+    const saved = Object.fromEntries(SSH_ENV_KEYS.map((key) => [key, process.env[key]]))
+    for (const key of SSH_ENV_KEYS) delete process.env[key]
     process.env.GIT_SSH = '/usr/local/bin/cached-ssh'
     try {
       vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' }), null, null, true) as any)
@@ -66,8 +66,10 @@ describe('network git calls', () => {
       const probes = vi.mocked(execa).mock.calls.filter(([cmd]) => cmd === '/usr/local/bin/cached-ssh')
       expect(probes).toHaveLength(1)
     } finally {
-      if (saved === undefined) delete process.env.GIT_SSH
-      else process.env.GIT_SSH = saved
+      for (const key of SSH_ENV_KEYS) {
+        if (saved[key] === undefined) delete process.env[key]
+        else process.env[key] = saved[key]
+      }
     }
   })
 
