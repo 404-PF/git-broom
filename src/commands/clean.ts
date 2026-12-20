@@ -28,11 +28,10 @@ async function buildCleanupPlan(config: BroomConfig, cwd?: string) {
 
   const mergedBranches = classified.merged
   const staleOnly = classified.stale
-  const unverifiedNames = new Set<string>()
-  const syncedNames =
+  const { synced: syncedNames, unverified: unverifiedNames } =
     staleOnly.length > 0
-      ? await getUpstreamSyncedBranches(cwd, { allowFetch: !config.dryRun, unverified: unverifiedNames })
-      : new Set<string>()
+      ? await getUpstreamSyncedBranches(cwd, { allowFetch: !config.dryRun })
+      : { synced: new Set<string>(), unverified: new Set<string>() }
   // Stale branches are only deletable when no commit would be lost: fully pushed to upstream.
   const staleSynced = staleOnly.filter((b) => syncedNames.has(b.name))
   const staleUnmerged = staleOnly.filter((b) => !syncedNames.has(b.name))

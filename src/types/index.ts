@@ -3,6 +3,12 @@ export interface BranchAuthor {
   email: string
 }
 
+export interface UpstreamSyncResult {
+  synced: Set<string>
+  // Branches left unsynced only because their remote tip is absent locally (possible when fetching is disabled).
+  unverified: Set<string>
+}
+
 export interface GitBranch {
   name: string
   lastCommitDate: Date

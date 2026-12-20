@@ -83,7 +83,7 @@ describe('JSON command output', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks()
-    gitMocks.getUpstreamSyncedBranches.mockResolvedValue(new Set())
+    gitMocks.getUpstreamSyncedBranches.mockResolvedValue({ synced: new Set(), unverified: new Set() })
     const actualSafety = await vi.importActual<typeof import('../core/safety.js')>('../core/safety.js')
     safetyMocks.filterSafeToDelete.mockImplementation(actualSafety.filterSafeToDelete)
     logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})

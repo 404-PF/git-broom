@@ -1,7 +1,13 @@
 import { execa, type Options } from 'execa'
 import { statSync, readdirSync } from 'fs'
 import { isAbsolute, join, resolve } from 'path'
-import { isDanglingObjectType, type BranchAuthor, type GitBranch, type DanglingObject } from '../types/index.js'
+import {
+  isDanglingObjectType,
+  type BranchAuthor,
+  type GitBranch,
+  type DanglingObject,
+  type UpstreamSyncResult,
+} from '../types/index.js'
 import { errorMessage } from '../utils/errors.js'
 import { CONTROL_CHAR_PATTERN } from '../utils/text.js'
 import { isValidStaleDays, STALE_DAYS_MESSAGE } from '../utils/stale-days.js'
@@ -268,15 +274,13 @@ async function fetchMissingRemoteRefs(
 interface UpstreamSyncOptions {
   // When false, never fetch: remote tips absent locally count as unsynced. Used by dry-run.
   allowFetch?: boolean
-  // When provided with allowFetch false, receives branches left unsynced only because their remote tip is absent locally.
-  unverified?: Set<string>
 }
 
 // Branches whose local tip is reachable from the live tip of their upstream on the remote.
 export async function getUpstreamSyncedBranches(
   cwd?: string,
-  { allowFetch = true, unverified }: UpstreamSyncOptions = {},
-): Promise<Set<string>> {
+  { allowFetch = true }: UpstreamSyncOptions = {},
+): Promise<UpstreamSyncResult> {
   const records = await readForEachRefRecords(
     '%(refname)%00%(objectname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream:track)',
     LOCAL_BRANCH_NAMESPACE,
@@ -295,17 +299,18 @@ export async function getUpstreamSyncedBranches(
     : new Set<string>()
 
   const synced = new Set<string>()
+  const unverified = new Set<string>()
   for (const { name, sha, remote, remoteRef } of candidates) {
     const remoteSha = remoteHeads.get(remote)?.get(remoteRef)
     if (!remoteSha) continue
     const needsCheck = !allowFetch || fetchedKeys.has(remoteRefKey(remote, remoteRef))
     if (needsCheck && !(await hasCommit(remoteSha, cwd))) {
-      if (!allowFetch) unverified?.add(name)
+      if (!allowFetch) unverified.add(name)
       continue
     }
     if (await isAncestor(sha, remoteSha, cwd)) synced.add(name)
   }
-  return synced
+  return { synced, unverified }
 }
 
 export async function getWorktreeBranches(cwd?: string): Promise<string[]> {
