@@ -95,48 +95,24 @@ describe('network git calls', () => {
     expect(args).toEqual(['-c', 'core.sshCommand=/opt/company-ssh -batch', 'remote', 'prune', 'origin'])
   })
 
-  it('leaves an unrecognized GIT_SSH wrapper unmodified, matching Git’s simple variant', async () => {
-    const { args, options } = await pruneCallWith({ env: { GIT_SSH: '/usr/local/bin/proxy-ssh' } })
+  it.each([
+    ['leaves an unrecognized wrapper unmodified, matching Git’s simple variant', '/usr/local/bin/proxy-ssh', false, '/usr/local/bin/proxy-ssh'],
+    ['adds BatchMode to a wrapper named ssh', '/usr/bin/ssh', false, '/usr/bin/ssh -o BatchMode=yes'],
+    ['shell-quotes a path with spaces and backslashes so it stays one program', 'C:\\Program Files\\PuTTY\\plink.exe', false, "'C:\\Program Files\\PuTTY\\plink.exe' -batch"],
+    ['keeps an apostrophe in an OpenSSH path intact', "/opt/o'brien/ssh", false, "'/opt/o'\\''brien/ssh' -o BatchMode=yes"],
+    ['keeps an apostrophe in a PuTTY-family path intact', "/opt/o'brien/plink", false, "'/opt/o'\\''brien/plink' -batch"],
+    ['quotes a first word containing "=" so the shell does not read it as an assignment', 'x=y/ssh', false, "'x=y/ssh' -o BatchMode=yes"],
+    ['adds OpenSSH options to an unrecognized wrapper that answers the -G probe', '/usr/local/bin/proxy-ssh', true, '/usr/local/bin/proxy-ssh -o BatchMode=yes'],
+  ])('GIT_SSH: %s', async (_label, gitSsh, probeSucceeds, expectedSshCommand) => {
+    const { args, options } = await pruneCallWith({ env: { GIT_SSH: gitSsh }, probeSucceeds })
 
-    expect(args).toEqual(['-c', 'core.sshCommand=/usr/local/bin/proxy-ssh', 'remote', 'prune', 'origin'])
+    expect(args).toEqual(['-c', `core.sshCommand=${expectedSshCommand}`, 'remote', 'prune', 'origin'])
     expect(options.env).not.toHaveProperty('GIT_SSH_COMMAND')
   })
 
-  it('adds BatchMode to a GIT_SSH wrapper named ssh when core.sshCommand is unset', async () => {
-    const { args, options } = await pruneCallWith({ env: { GIT_SSH: '/usr/bin/ssh' } })
+  it('runs the -G probe against an unrecognized GIT_SSH wrapper', async () => {
+    await pruneCallWith({ env: { GIT_SSH: '/usr/local/bin/proxy-ssh' }, probeSucceeds: true })
 
-    expect(args).toEqual(['-c', 'core.sshCommand=/usr/bin/ssh -o BatchMode=yes', 'remote', 'prune', 'origin'])
-    expect(options.env).not.toHaveProperty('GIT_SSH_COMMAND')
-  })
-
-  it('shell-quotes a GIT_SSH path containing spaces and backslashes so it stays one program', async () => {
-    const { args } = await pruneCallWith({ env: { GIT_SSH: 'C:\\Program Files\\PuTTY\\plink.exe' } })
-
-    expect(args).toEqual(['-c', "core.sshCommand='C:\\Program Files\\PuTTY\\plink.exe' -batch", 'remote', 'prune', 'origin'])
-  })
-
-  it('keeps an apostrophe in a GIT_SSH OpenSSH path intact before the BatchMode option', async () => {
-    const { args } = await pruneCallWith({ env: { GIT_SSH: "/opt/o'brien/ssh" } })
-
-    expect(args).toEqual(['-c', "core.sshCommand='/opt/o'\\''brien/ssh' -o BatchMode=yes", 'remote', 'prune', 'origin'])
-  })
-
-  it('keeps an apostrophe in a GIT_SSH PuTTY-family path intact before the -batch option', async () => {
-    const { args } = await pruneCallWith({ env: { GIT_SSH: "/opt/o'brien/plink" } })
-
-    expect(args).toEqual(['-c', "core.sshCommand='/opt/o'\\''brien/plink' -batch", 'remote', 'prune', 'origin'])
-  })
-
-  it('quotes a GIT_SSH program whose first word contains "=" so the shell does not read it as an assignment', async () => {
-    const { args } = await pruneCallWith({ env: { GIT_SSH: 'x=y/ssh' } })
-
-    expect(args).toEqual(['-c', "core.sshCommand='x=y/ssh' -o BatchMode=yes", 'remote', 'prune', 'origin'])
-  })
-
-  it('adds OpenSSH options to an unrecognized GIT_SSH wrapper that answers the -G probe, as Git does', async () => {
-    const { args } = await pruneCallWith({ env: { GIT_SSH: '/usr/local/bin/proxy-ssh' }, probeSucceeds: true })
-
-    expect(args).toEqual(['-c', 'core.sshCommand=/usr/local/bin/proxy-ssh -o BatchMode=yes', 'remote', 'prune', 'origin'])
     expect(vi.mocked(execa)).toHaveBeenCalledWith('/usr/local/bin/proxy-ssh', ['-G', 'localhost'], expect.any(Object))
   })
 
