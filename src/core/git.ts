@@ -28,13 +28,24 @@ const SSH_PROGRAM_PATTERN = /^\s*(?:"([^"]*)"|'([^']*)'|(\S+))/
 // PuTTY-family tools use `-batch` rather than OpenSSH's `-o BatchMode=yes`.
 // An explicit ssh.variant / GIT_SSH_VARIANT wins over basename detection, as it does in Git.
 // OpenSSH's flag goes right after the program so that user options cannot override it (first option wins).
-function withNoninteractiveSsh(sshCommand: string, variant: string | null): string {
+function parseSshCommand(sshCommand: string): { head: string; program: string; rest: string } {
   const match = sshCommand.match(SSH_PROGRAM_PATTERN)
-  const head = match?.[0].trim() ?? ''
-  const program = match?.[1] ?? match?.[2] ?? match?.[3] ?? ''
-  const rest = sshCommand.slice(match?.[0].length ?? 0).trim()
-  const base = (program.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '')
-  const family = variant && variant !== 'auto' ? variant : base
+  const matched = match?.[0] ?? ''
+  return {
+    head: matched.trim(),
+    program: match?.[1] ?? match?.[2] ?? match?.[3] ?? '',
+    rest: sshCommand.slice(matched.length).trim(),
+  }
+}
+
+function resolveSshFamily(program: string, variant: string | null): string {
+  if (variant && variant !== 'auto') return variant
+  return (program.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '')
+}
+
+function withNoninteractiveSsh(sshCommand: string, variant: string | null): string {
+  const { head, program, rest } = parseSshCommand(sshCommand)
+  const family = resolveSshFamily(program, variant)
   if (family === 'simple') return sshCommand.trim()
   if (PUTTY_FAMILY_VARIANTS.includes(family)) return `${sshCommand.trim()} -batch`
   return [head, '-o BatchMode=yes', rest].filter(Boolean).join(' ')
@@ -49,19 +60,14 @@ async function gitNetwork(args: string[], cwd?: string) {
     SSH_ASKPASS: '',
   }
   const variant = process.env.GIT_SSH_VARIANT || (await gitOrNullOnExitOne(['config', '--get', 'ssh.variant'], cwd))
+  const options = { timeout: NETWORK_TIMEOUT_MS, env }
   if (process.env.GIT_SSH_COMMAND) {
     const sshCommand = process.env.GIT_SSH_COMMAND
-    return git(args, cwd, {
-      timeout: NETWORK_TIMEOUT_MS,
-      env: { ...env, GIT_SSH_COMMAND: withNoninteractiveSsh(sshCommand, variant) },
-    })
+    return git(args, cwd, { ...options, env: { ...env, GIT_SSH_COMMAND: withNoninteractiveSsh(sshCommand, variant) } })
   }
   const configuredSshCommand = await gitOrNullOnExitOne(['config', '--get', 'core.sshCommand'], cwd)
   const sshCommand = configuredSshCommand || 'ssh'
-  return git(['-c', `core.sshCommand=${withNoninteractiveSsh(sshCommand, variant)}`, ...args], cwd, {
-    timeout: NETWORK_TIMEOUT_MS,
-    env,
-  })
+  return git(['-c', `core.sshCommand=${withNoninteractiveSsh(sshCommand, variant)}`, ...args], cwd, options)
 }
 
 function stripRefPrefix(ref: string, namespace: string): string {
