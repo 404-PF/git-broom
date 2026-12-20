@@ -60,8 +60,8 @@ async function buildCleanupPlan(config: BroomConfig, cwd?: string) {
       .map((b) => `${b.name} (protected)`),
   )
 
-  const safeSet = new Set(safe)
-  const safeCandidates = allCandidates.filter((c) => safeSet.has(c.branch))
+  const safeNames = new Set(safe.map((b) => b.name))
+  const safeCandidates = allCandidates.filter((c) => safeNames.has(c.branch.name))
 
   return { currentBranch, remotes, safe: safeCandidates, skipped }
 }
