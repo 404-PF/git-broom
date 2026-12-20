@@ -29,6 +29,7 @@ async function gitSucceeds(args: string[], cwd?: string): Promise<boolean> {
 const NETWORK_TIMEOUT_MS = 60_000
 
 const PUTTY_FAMILY_VARIANTS = ['plink', 'putty', 'tortoiseplink']
+const SSH_PROBE_TIMEOUT_MS = 10_000
 const SSH_PROGRAM_PATTERN = /^\s*(?:"([^"]*)"|'([^']*)'|(\S+))/
 
 // PuTTY-family tools use `-batch` rather than OpenSSH's `-o BatchMode=yes`.
@@ -49,12 +50,46 @@ function resolveSshFamily(program: string, variant: string | null): string {
   return (program.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '')
 }
 
+// `program` must be one complete shell word (already quoted if needed); it is never reparsed here.
+function applySshFamilyFlags(program: string, rest: string, family: string): string {
+  if (family === 'simple') return [program, rest].filter(Boolean).join(' ')
+  if (PUTTY_FAMILY_VARIANTS.includes(family)) return [program, rest, '-batch'].filter(Boolean).join(' ')
+  return [program, '-o BatchMode=yes', rest].filter(Boolean).join(' ')
+}
+
 function withNoninteractiveSsh(sshCommand: string, variant: string | null): string {
   const { head, program, rest } = parseSshCommand(sshCommand)
-  const family = resolveSshFamily(program, variant)
-  if (family === 'simple') return sshCommand.trim()
-  if (PUTTY_FAMILY_VARIANTS.includes(family)) return `${sshCommand.trim()} -batch`
-  return [head, '-o BatchMode=yes', rest].filter(Boolean).join(' ')
+  return applySshFamilyFlags(head, rest, resolveSshFamily(program, variant))
+}
+
+// core.sshCommand is run through a shell, so a GIT_SSH path with spaces or backslashes must be quoted to stay one program.
+function quoteShellProgram(program: string): string {
+  if (/^[A-Za-z0-9_./:@%+,-]+$/.test(program)) return program
+  return `'${program.replace(/'/g, `'\\''`)}'`
+}
+
+// Memoized per program path so repeated network calls in one run do not respawn the wrapper.
+const sshProbeCache = new Map<string, Promise<boolean>>()
+
+export function clearSshProbeCache(): void {
+  sshProbeCache.clear()
+}
+
+function probeOpenSshCompatible(program: string): Promise<boolean> {
+  let probe = sshProbeCache.get(program)
+  if (!probe) {
+    probe = execa(program, ['-G', 'localhost'], { timeout: SSH_PROBE_TIMEOUT_MS }).then(() => true, () => false)
+    sshProbeCache.set(program, probe)
+  }
+  return probe
+}
+
+// Like Git: basename-recognized families win, otherwise an OpenSSH-compatible wrapper answers `-G`; any other wrapper is "simple".
+async function resolveGitSshFamily(program: string, variant: string | null): Promise<string> {
+  if (variant && variant !== 'auto') return variant
+  const basename = resolveSshFamily(program, null)
+  if (['ssh', 'simple', ...PUTTY_FAMILY_VARIANTS].includes(basename)) return basename
+  return (await probeOpenSshCompatible(program)) ? 'ssh' : 'simple'
 }
 
 // GIT_SSH_COMMAND outranks core.sshCommand, so we avoid setting it unless the user already did.
@@ -72,8 +107,12 @@ async function gitNetwork(args: string[], cwd?: string) {
     return git(args, cwd, { ...options, env: { ...env, GIT_SSH_COMMAND: withNoninteractiveSsh(sshCommand, variant) } })
   }
   const configuredSshCommand = await gitOrNullOnExitOne(['config', '--get', 'core.sshCommand'], cwd)
-  const sshCommand = configuredSshCommand || 'ssh'
-  return git(['-c', `core.sshCommand=${withNoninteractiveSsh(sshCommand, variant)}`, ...args], cwd, options)
+  if (!configuredSshCommand && process.env.GIT_SSH) {
+    const family = await resolveGitSshFamily(process.env.GIT_SSH, variant)
+    const sshCommand = applySshFamilyFlags(quoteShellProgram(process.env.GIT_SSH), '', family)
+    return git(['-c', `core.sshCommand=${sshCommand}`, ...args], cwd, options)
+  }
+  return git(['-c', `core.sshCommand=${withNoninteractiveSsh(configuredSshCommand || 'ssh', variant)}`, ...args], cwd, options)
 }
 
 function stripRefPrefix(ref: string, namespace: string): string {
