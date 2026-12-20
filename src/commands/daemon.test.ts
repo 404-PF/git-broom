@@ -228,6 +228,7 @@ describe('daemonCommand', () => {
 
   it('escapes control characters in the schedule log file path before printing', async () => {
     const cwd = makeTempDir()
+    fsMocks.appendFileSync.mockImplementation(() => {})
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
 
     await daemonCommand(
