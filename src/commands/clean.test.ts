@@ -53,7 +53,7 @@ describe("cleanCommand remote prune failures", () => {
     gitMocks.getLocalBranches.mockResolvedValue([]);
     gitMocks.getMergedBranches.mockResolvedValue([]);
     gitMocks.getStaleBranches.mockResolvedValue([]);
-    gitMocks.getUpstreamSyncedBranches.mockResolvedValue(new Set());
+    gitMocks.getUpstreamSyncedBranches.mockResolvedValue({ synced: new Set(), unverified: new Set() });
     gitMocks.getWorktreeBranches.mockResolvedValue([]);
     gitMocks.getRemotes.mockResolvedValue(["origin", "backup"]);
     gitMocks.getGitDirSize.mockResolvedValue(1000);
@@ -117,7 +117,7 @@ describe("cleanCommand dry-run human output", () => {
     gitMocks.getLocalBranches.mockResolvedValue([]);
     gitMocks.getMergedBranches.mockResolvedValue([]);
     gitMocks.getStaleBranches.mockResolvedValue([]);
-    gitMocks.getUpstreamSyncedBranches.mockResolvedValue(new Set());
+    gitMocks.getUpstreamSyncedBranches.mockResolvedValue({ synced: new Set(), unverified: new Set() });
     gitMocks.getWorktreeBranches.mockResolvedValue([]);
     gitMocks.getRemotes.mockResolvedValue(["origin"]);
     gitMocks.getGitDirSize.mockResolvedValue(1000);
@@ -162,7 +162,7 @@ describe("cleanCommand unmerged stale branches", () => {
       branch("feature/unmerged"),
       branch("feature/pushed"),
     ]);
-    gitMocks.getUpstreamSyncedBranches.mockResolvedValue(new Set(["feature/pushed"]));
+    gitMocks.getUpstreamSyncedBranches.mockResolvedValue({ synced: new Set(["feature/pushed"]), unverified: new Set() });
     gitMocks.getWorktreeBranches.mockResolvedValue([]);
     gitMocks.getRemotes.mockResolvedValue([]);
     gitMocks.getGitDirSize.mockResolvedValue(1000);
@@ -188,12 +188,10 @@ describe("cleanCommand unmerged stale branches", () => {
   });
 
   it("reports dry-run branches whose remote tip could not be verified locally", async () => {
-    gitMocks.getUpstreamSyncedBranches.mockImplementation(
-      async (_cwd: string, opts: { unverified: Set<string> }) => {
-        opts.unverified.add("feature/unmerged");
-        return new Set(["feature/pushed"]);
-      },
-    );
+    gitMocks.getUpstreamSyncedBranches.mockResolvedValue({
+      synced: new Set(["feature/pushed"]),
+      unverified: new Set(["feature/unmerged"]),
+    });
 
     const result = await cleanCommand({ ...baseConfig, dryRun: true }, "/repo");
 

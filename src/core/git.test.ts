@@ -128,7 +128,7 @@ describe('getUpstreamSyncedBranches', () => {
       throw new Error(`unexpected git ${args.join(' ')}`)
     }) as any)
 
-    const synced = await getUpstreamSyncedBranches('/repo')
+    const { synced } = await getUpstreamSyncedBranches('/repo')
 
     expect([...synced]).toEqual(['pushed'])
     const calls = vi.mocked(execa).mock.calls.map((c) => (c[1] as string[]).join(' '))
@@ -165,7 +165,7 @@ describe('getUpstreamSyncedBranches', () => {
       throw new Error(`unexpected git ${args.join(' ')}`)
     }) as any)
 
-    const synced = await getUpstreamSyncedBranches('/repo')
+    const { synced } = await getUpstreamSyncedBranches('/repo')
 
     expect([...synced]).toEqual(['pushed'])
   })
@@ -192,7 +192,7 @@ describe('getUpstreamSyncedBranches', () => {
       throw new Error(`unexpected git ${args.join(' ')}`)
     }) as any)
 
-    const synced = await getUpstreamSyncedBranches('/repo')
+    const { synced } = await getUpstreamSyncedBranches('/repo')
 
     expect([...synced]).toEqual(['pushed'])
     expect(fetchCalls).toEqual([
@@ -219,7 +219,7 @@ describe('getUpstreamSyncedBranches', () => {
       throw new Error(`unexpected git ${args.join(' ')}`)
     }) as any)
 
-    const synced = await getUpstreamSyncedBranches('/repo')
+    const { synced } = await getUpstreamSyncedBranches('/repo')
 
     expect([...synced]).toEqual([])
   })
@@ -233,8 +233,7 @@ describe('getUpstreamSyncedBranches', () => {
       throw new Error(`unexpected git ${args.join(' ')}`)
     }) as any)
 
-    const unverified = new Set<string>()
-    const synced = await getUpstreamSyncedBranches('/repo', { allowFetch: false, unverified })
+    const { synced, unverified } = await getUpstreamSyncedBranches('/repo', { allowFetch: false })
 
     expect([...synced]).toEqual([])
     expect([...unverified]).toEqual(['pushed'])
