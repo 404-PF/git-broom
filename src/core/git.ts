@@ -51,6 +51,12 @@ function withNoninteractiveSsh(sshCommand: string, variant: string | null): stri
   return [head, '-o BatchMode=yes', rest].filter(Boolean).join(' ')
 }
 
+// core.sshCommand is run through a shell, so a GIT_SSH path with spaces or backslashes must be quoted to stay one program.
+function quoteShellProgram(program: string): string {
+  if (/^[A-Za-z0-9_./:@%+=,-]+$/.test(program)) return program
+  return `'${program.replace(/'/g, `'\\''`)}'`
+}
+
 // GIT_SSH_COMMAND outranks core.sshCommand, so we avoid setting it unless the user already did.
 // Otherwise the noninteractive flag is added to the configured core.sshCommand via a per-invocation `-c`.
 async function gitNetwork(args: string[], cwd?: string) {
@@ -66,7 +72,7 @@ async function gitNetwork(args: string[], cwd?: string) {
     return git(args, cwd, { ...options, env: { ...env, GIT_SSH_COMMAND: withNoninteractiveSsh(sshCommand, variant) } })
   }
   const configuredSshCommand = await gitOrNullOnExitOne(['config', '--get', 'core.sshCommand'], cwd)
-  const sshCommand = configuredSshCommand || process.env.GIT_SSH || 'ssh'
+  const sshCommand = configuredSshCommand || (process.env.GIT_SSH ? quoteShellProgram(process.env.GIT_SSH) : 'ssh')
   return git(['-c', `core.sshCommand=${withNoninteractiveSsh(sshCommand, variant)}`, ...args], cwd, options)
 }
 

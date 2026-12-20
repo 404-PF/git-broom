@@ -97,6 +97,12 @@ describe('network git calls', () => {
     expect(options.env).not.toHaveProperty('GIT_SSH_COMMAND')
   })
 
+  it('shell-quotes a GIT_SSH path containing spaces and backslashes so it stays one program', async () => {
+    const { args } = await pruneCallWith({ env: { GIT_SSH: 'C:\\Program Files\\PuTTY\\plink.exe' } })
+
+    expect(args).toEqual(['-c', "core.sshCommand='C:\\Program Files\\PuTTY\\plink.exe' -batch", 'remote', 'prune', 'origin'])
+  })
+
   it('lets GIT_SSH_VARIANT override the basename of GIT_SSH_COMMAND', async () => {
     const { args, options } = await pruneCallWith({ env: { GIT_SSH_COMMAND: '/usr/local/bin/plink', GIT_SSH_VARIANT: 'ssh' } })
 
