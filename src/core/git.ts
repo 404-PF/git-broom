@@ -92,6 +92,18 @@ async function resolveGitSshFamily(program: string, variant: string | null): Pro
   return (await probeOpenSshCompatible(program)) ? 'ssh' : 'simple'
 }
 
+// Returns the per-invocation `-c core.sshCommand=` argument pair, or null when GIT_SSH_COMMAND is set and must be used via env instead.
+async function resolveNetworkSshArgs(cwd: string | undefined, variant: string | null): Promise<string[] | null> {
+  if (process.env.GIT_SSH_COMMAND) return null
+  const configuredSshCommand = await gitOrNullOnExitOne(['config', '--get', 'core.sshCommand'], cwd)
+  if (!configuredSshCommand && process.env.GIT_SSH) {
+    const family = await resolveGitSshFamily(process.env.GIT_SSH, variant)
+    const sshCommand = applySshFamilyFlags(quoteShellProgram(process.env.GIT_SSH), '', family)
+    return ['-c', `core.sshCommand=${sshCommand}`]
+  }
+  return ['-c', `core.sshCommand=${withNoninteractiveSsh(configuredSshCommand || 'ssh', variant)}`]
+}
+
 // GIT_SSH_COMMAND outranks core.sshCommand, so we avoid setting it unless the user already did.
 // Otherwise the noninteractive flag is added to the configured core.sshCommand via a per-invocation `-c`.
 async function gitNetwork(args: string[], cwd?: string) {
@@ -101,18 +113,12 @@ async function gitNetwork(args: string[], cwd?: string) {
     SSH_ASKPASS: '',
   }
   const variant = process.env.GIT_SSH_VARIANT || (await gitOrNullOnExitOne(['config', '--get', 'ssh.variant'], cwd))
-  const options = { timeout: NETWORK_TIMEOUT_MS, env }
-  if (process.env.GIT_SSH_COMMAND) {
-    const sshCommand = process.env.GIT_SSH_COMMAND
-    return git(args, cwd, { ...options, env: { ...env, GIT_SSH_COMMAND: withNoninteractiveSsh(sshCommand, variant) } })
+  const sshArgs = await resolveNetworkSshArgs(cwd, variant)
+  if (sshArgs === null) {
+    const sshCommand = withNoninteractiveSsh(process.env.GIT_SSH_COMMAND as string, variant)
+    return git(args, cwd, { timeout: NETWORK_TIMEOUT_MS, env: { ...env, GIT_SSH_COMMAND: sshCommand } })
   }
-  const configuredSshCommand = await gitOrNullOnExitOne(['config', '--get', 'core.sshCommand'], cwd)
-  if (!configuredSshCommand && process.env.GIT_SSH) {
-    const family = await resolveGitSshFamily(process.env.GIT_SSH, variant)
-    const sshCommand = applySshFamilyFlags(quoteShellProgram(process.env.GIT_SSH), '', family)
-    return git(['-c', `core.sshCommand=${sshCommand}`, ...args], cwd, options)
-  }
-  return git(['-c', `core.sshCommand=${withNoninteractiveSsh(configuredSshCommand || 'ssh', variant)}`, ...args], cwd, options)
+  return git([...sshArgs, ...args], cwd, { timeout: NETWORK_TIMEOUT_MS, env })
 }
 
 function stripRefPrefix(ref: string, namespace: string): string {
