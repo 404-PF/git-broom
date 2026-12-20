@@ -226,6 +226,29 @@ describe('daemonCommand', () => {
     expect(logSpy).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('Failed to append cleanup log'))
   })
 
+  it('escapes control characters in the schedule log file path before printing', async () => {
+    const cwd = makeTempDir()
+    cleanMocks.cleanCommand.mockResolvedValue(makeResult())
+
+    await daemonCommand(
+      {
+        ...baseConfig,
+        schedule: {
+          interval: 'weekly',
+          logFile: 'logs/\u001b[2Jpwned.log',
+        },
+      },
+      { runOnce: true },
+      cwd,
+    )
+
+    const messages = logSpy.mock.calls.map((call) => String(call[1]))
+    expect(messages.some((message) => message.includes('Appended cleanup log to'))).toBe(true)
+    for (const message of messages) {
+      expect(message).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/)
+    }
+  })
+
   it('clears the daemon interval and exits cleanly on SIGTERM', async () => {
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
 
