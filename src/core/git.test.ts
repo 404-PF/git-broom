@@ -8,7 +8,7 @@ vi.mock('execa', () => ({
 }))
 
 import { execa } from 'execa'
-import { deleteBranch, getCurrentBranch, garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getLocalBranches, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
+import { clearSshProbeCache, deleteBranch, getCurrentBranch, garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getLocalBranches, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
 
 // Mocks execa as git: strips the per-invocation `-c` prefix and answers `config` lookups for core.sshCommand and ssh.variant (unset by default).
 // Non-git commands are SSH wrapper probes (`<wrapper> -G host`), which succeed only when probeSucceeds is set.
@@ -51,6 +51,24 @@ async function pruneCallWith({ env = {}, configuredSshCommand = null, configured
 describe('network git calls', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    clearSshProbeCache()
+  })
+
+  it('probes an unrecognized GIT_SSH wrapper only once across repeated network calls', async () => {
+    const saved = process.env.GIT_SSH
+    delete process.env.GIT_SSH_COMMAND
+    process.env.GIT_SSH = '/usr/local/bin/cached-ssh'
+    try {
+      vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' }), null, null, true) as any)
+      await pruneRemote('origin', '/repo')
+      await pruneRemote('origin', '/repo')
+
+      const probes = vi.mocked(execa).mock.calls.filter(([cmd]) => cmd === '/usr/local/bin/cached-ssh')
+      expect(probes).toHaveLength(1)
+    } finally {
+      if (saved === undefined) delete process.env.GIT_SSH
+      else process.env.GIT_SSH = saved
+    }
   })
 
   it('bounds remote prune with a timeout and disables credential and SSH prompts', async () => {

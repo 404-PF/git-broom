@@ -62,13 +62,28 @@ function quoteShellProgram(program: string): string {
   return `'${program.replace(/'/g, `'\\''`)}'`
 }
 
+// Memoized per program path so repeated network calls in one run do not respawn the wrapper.
+const sshProbeCache = new Map<string, Promise<boolean>>()
+
+export function clearSshProbeCache(): void {
+  sshProbeCache.clear()
+}
+
+function probeOpenSshCompatible(program: string): Promise<boolean> {
+  let probe = sshProbeCache.get(program)
+  if (!probe) {
+    probe = execa(program, ['-G', 'localhost'], { timeout: SSH_PROBE_TIMEOUT_MS }).then(() => true, () => false)
+    sshProbeCache.set(program, probe)
+  }
+  return probe
+}
+
 // Like Git: basename-recognized families win, otherwise an OpenSSH-compatible wrapper answers `-G`; any other wrapper is "simple".
 async function resolveGitSshFamily(program: string, variant: string | null): Promise<string> {
   if (variant && variant !== 'auto') return variant
   const basename = resolveSshFamily(program, null)
   if (['ssh', 'simple', ...PUTTY_FAMILY_VARIANTS].includes(basename)) return basename
-  const isOpenSshCompatible = await execa(program, ['-G', 'localhost'], { timeout: SSH_PROBE_TIMEOUT_MS }).then(() => true, () => false)
-  return isOpenSshCompatible ? 'ssh' : 'simple'
+  return (await probeOpenSshCompatible(program)) ? 'ssh' : 'simple'
 }
 
 // GIT_SSH_COMMAND outranks core.sshCommand, so we avoid setting it unless the user already did.
