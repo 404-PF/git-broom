@@ -29,13 +29,22 @@ function ageInDays(date: Date, now: Date): number {
   return Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24))
 }
 
-function formatDate(date: Date): string {
-  const diffDays = Math.max(0, ageInDays(date, new Date()))
+const RELATIVE_DATE_UNITS = [
+  { maxDays: 30, unitDays: 1, singular: 'day', plural: 'days' },
+  // Month/year singular forms match the plural wording so output stays unchanged.
+  { maxDays: 365, unitDays: 30, singular: 'months', plural: 'months' },
+  { maxDays: Infinity, unitDays: 365, singular: 'years', plural: 'years' },
+]
+
+export function formatDate(date: Date, now = new Date()): string {
+  const diffDays = Math.max(0, ageInDays(date, now))
   if (diffDays === 0) return 'today'
-  if (diffDays === 1) return '1 day ago'
-  if (diffDays < 30) return `${diffDays} days ago`
-  if (diffDays < 365) return `${Math.floor(diffDays / 30)} months ago`
-  return `${Math.floor(diffDays / 365)} years ago`
+  const unit =
+    RELATIVE_DATE_UNITS.find((candidate) => diffDays < candidate.maxDays) ??
+    RELATIVE_DATE_UNITS[RELATIVE_DATE_UNITS.length - 1]
+  const count = Math.floor(diffDays / unit.unitDays)
+  const label = count === 1 ? unit.singular : unit.plural
+  return `${count} ${label} ago`
 }
 
 function branchRow(branch: BranchReportEntry, category: string, showAuthors: boolean): string[] {
