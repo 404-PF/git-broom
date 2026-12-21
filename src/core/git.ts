@@ -16,8 +16,8 @@ import { logger } from '../utils/logger.js'
 const LOCAL_BRANCH_NAMESPACE = 'refs/heads/'
 const WORKTREE_BRANCH_PREFIX = `branch ${LOCAL_BRANCH_NAMESPACE}`
 
-async function git(args: string[], cwd: string | undefined, options: Pick<Options, 'timeout' | 'env'> = {}) {
-  const { stdout } = await execa('git', args, { cwd, timeout: options.timeout, env: options.env })
+async function git(args: string[], cwd: string | undefined, options: Pick<Options, 'timeout' | 'env' | 'input'> = {}) {
+  const { stdout } = await execa('git', args, { cwd, timeout: options.timeout, env: options.env, input: options.input })
   return stdout.trim()
 }
 
@@ -432,8 +432,7 @@ export async function getDanglingObjectsResult(
 export async function findMissingObjects(hashes: string[], cwd?: string): Promise<Set<string>> {
   const missing = new Set<string>()
   if (hashes.length === 0) return missing
-  const { stdout } = await execa('git', ['cat-file', '--batch-check'], {
-    cwd,
+  const stdout = await git(['cat-file', '--batch-check'], cwd, {
     input: `${hashes.join('\n')}\n`,
   })
   for (const line of splitGitLines(stdout)) {
