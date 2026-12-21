@@ -428,6 +428,10 @@ export async function getDanglingObjectsResult(
   }
 }
 
+export async function objectExists(hash: string, cwd?: string): Promise<boolean> {
+  return gitSucceeds(['cat-file', '-e', hash], cwd)
+}
+
 export async function getRemotes(cwd?: string): Promise<string[]> {
   try {
     const output = await git(['remote'], cwd)

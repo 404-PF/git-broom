@@ -137,5 +137,6 @@ export interface ObjectsReport {
   removed?: number
   remaining?: number
   fsckError?: string
+  postPruneError?: string
   gcError?: string
 }

@@ -4,7 +4,7 @@ import {
   type DanglingObjectType,
   type ObjectsReport,
 } from '../types/index.js'
-import { getDanglingObjectsResult } from '../core/git.js'
+import { getDanglingObjectsResult, objectExists } from '../core/git.js'
 import { logger } from '../utils/logger.js'
 import { confirmAction, dryRunWarning, requireYesForJsonMutation } from '../core/safety.js'
 import { runGarbageCollection } from '../core/gc.js'
@@ -26,13 +26,18 @@ async function pruneDanglingObjects(
   // gc cannot remove objects still held by reflogs, so count what actually survived.
   const after = await getDanglingObjectsResult(cwd)
   if (after.error !== undefined) {
-    report.fsckError = after.error
+    report.postPruneError = after.error
     process.exitCode = 1
     return false
   }
   const remainingHashes = new Set(after.objects.map(({ hash }) => hash))
   report.remaining = after.objects.length
-  report.removed = report.objects.filter(({ hash }) => !remainingHashes.has(hash)).length
+  // A hash can leave the unreachable list without being deleted (e.g. restored to a ref during confirmation),
+  // so confirm the object is gone before counting it as removed.
+  const gone = await Promise.all(
+    report.objects.map(async ({ hash }) => !remainingHashes.has(hash) && !(await objectExists(hash, cwd))),
+  )
+  report.removed = gone.filter(Boolean).length
   return true
 }
 
@@ -97,13 +102,17 @@ export async function objectsCommand(
     if (config.dryRun) {
       dryRunWarning()
       logger.info(
-        `Would prune up to ${objects.length} dangling objects (objects still referenced by reflogs are kept).`,
+        `Would prune up to ${objects.length} dangling objects (objects referenced by reflog entries are kept only while those entries have not expired).`,
       )
       return report
     }
 
     if (!(await pruneDanglingObjects(config, report, cwd))) {
-      if (report.fsckError) logger.error(`Could not check for dangling objects: ${report.fsckError}`)
+      if (report.postPruneError) {
+        logger.error(
+          `Pruning ran, but the remaining object count could not be verified: ${report.postPruneError}`,
+        )
+      } else if (report.fsckError) logger.error(`Could not check for dangling objects: ${report.fsckError}`)
       else if (!report.gcError) logger.info('Aborted.')
       return report
     }

@@ -11,6 +11,7 @@ const gitMocks = vi.hoisted(() => ({
     }
   }),
   garbageCollect: vi.fn(),
+  objectExists: vi.fn(async (_hash: string) => false),
 }))
 
 const safetyMocks = vi.hoisted(() => ({
@@ -146,6 +147,39 @@ describe('objectsCommand prune', () => {
     expect(report.pruned).toBe(true)
     expect(report.removed).toBe(1)
     expect(report.remaining).toBe(1)
+  })
+
+  it('does not count objects that left the dangling list but still exist', async () => {
+    safetyMocks.confirmAction.mockResolvedValue(true)
+    gitMocks.garbageCollect.mockImplementationOnce(async () => {
+      gitMocks.getDanglingObjects.mockResolvedValue([])
+    })
+    gitMocks.objectExists.mockImplementation(async (hash: string) => hash === 'abc123')
+
+    const report = await objectsCommand(
+      { ...baseConfig, json: true, skipConfirmation: true },
+      { prune: true },
+      '/repo',
+    )
+
+    expect(report.removed).toBe(1)
+    expect(report.remaining).toBe(0)
+    gitMocks.objectExists.mockImplementation(async () => false)
+  })
+
+  it('reports a post-GC scan failure in postPruneError, not fsckError', async () => {
+    safetyMocks.confirmAction.mockResolvedValue(true)
+    gitMocks.getDanglingObjects.mockResolvedValueOnce(danglingObjects).mockRejectedValueOnce(new Error('fsck boom'))
+
+    const report = await objectsCommand(
+      { ...baseConfig, json: true, skipConfirmation: true },
+      { prune: true },
+      '/repo',
+    )
+
+    expect(report.postPruneError).toBe('fsck boom')
+    expect(report.fsckError).toBeUndefined()
+    expect(report.pruned).toBe(false)
   })
 
   it('counts removals by hash when new dangling objects appear during prune', async () => {
