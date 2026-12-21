@@ -184,13 +184,16 @@ export async function getLocalBranches(cwd?: string): Promise<GitBranch[]> {
   })
 }
 
+function splitGitLines(output: string): string[] {
+  return output.split('\n').filter((line) => line.trim() !== '')
+}
+
 // Each record's first field is the ref with `namespace` stripped; remaining fields follow the format order.
 async function readForEachRefRecords(format: string, namespace: string, cwd?: string): Promise<string[][]> {
   const output = await git(['for-each-ref', `--format=${format}`, namespace], cwd)
   if (!output) return []
 
-  return output
-    .split('\n')
+  return splitGitLines(output)
     .map((line) => line.split('\0'))
     .filter((fields) => fields[0])
     .map((fields) => [stripRefPrefix(fields[0]!, namespace), ...fields.slice(1)])
@@ -215,8 +218,7 @@ export async function getMergedBranches(cwd?: string): Promise<string[]> {
   if (!head) return []
   const output = await git(['branch', '--merged'], cwd)
   if (!output) return []
-  return output
-    .split('\n')
+  return splitGitLines(output)
     .map((b) => b.trim().replace(/^[*+]\s+/, ''))
     // A detached HEAD appears as a pseudo-entry such as `(HEAD detached at abc123)`, not a branch.
     .filter((b) => b && !/^\((HEAD detached|no branch)/.test(b))
@@ -226,7 +228,7 @@ async function listRemoteHeads(remote: string, cwd?: string): Promise<Map<string
   try {
     const output = await gitNetwork(['ls-remote', '--heads', remote], cwd)
     const heads = new Map<string, string>()
-    for (const line of output.split('\n')) {
+    for (const line of splitGitLines(output)) {
       const [sha = '', ref = ''] = line.split('\t')
       if (sha && ref) heads.set(ref, sha)
     }
@@ -362,8 +364,7 @@ export async function getUpstreamSyncedBranches(
 export async function getWorktreeBranches(cwd?: string): Promise<string[]> {
   const output = await git(['worktree', 'list', '--porcelain'], cwd)
   if (!output) return []
-  return output
-    .split('\n')
+  return splitGitLines(output)
     .filter((line) => line.startsWith(WORKTREE_BRANCH_PREFIX))
     .map((line) => line.slice(WORKTREE_BRANCH_PREFIX.length))
 }
@@ -437,7 +438,7 @@ export async function findMissingObjects(hashes: string[], cwd?: string): Promis
     cwd,
     input: `${hashes.join('\n')}\n`,
   })
-  for (const line of stdout.split('\n')) {
+  for (const line of splitGitLines(stdout)) {
     const match = line.match(/^(\S+) missing$/)
     if (match) missing.add(match[1]!)
   }
@@ -448,7 +449,7 @@ export async function getRemotes(cwd?: string): Promise<string[]> {
   try {
     const output = await git(['remote'], cwd)
     if (!output) return []
-    return output.split('\n').filter(Boolean)
+    return splitGitLines(output)
   } catch {
     return []
   }
