@@ -11,7 +11,7 @@ const gitMocks = vi.hoisted(() => ({
     }
   }),
   garbageCollect: vi.fn(),
-  objectExists: vi.fn(async (_hash: string) => false),
+  findMissingObjects: vi.fn(async (hashes: string[]) => new Set(hashes)),
 }))
 
 const safetyMocks = vi.hoisted(() => ({
@@ -154,7 +154,7 @@ describe('objectsCommand prune', () => {
     gitMocks.garbageCollect.mockImplementationOnce(async () => {
       gitMocks.getDanglingObjects.mockResolvedValue([])
     })
-    gitMocks.objectExists.mockImplementation(async (hash: string) => hash === 'abc123')
+    gitMocks.findMissingObjects.mockImplementation(async (hashes: string[]) => new Set(hashes.filter((h) => h !== 'abc123')))
 
     const report = await objectsCommand(
       { ...baseConfig, json: true, skipConfirmation: true },
@@ -164,7 +164,23 @@ describe('objectsCommand prune', () => {
 
     expect(report.removed).toBe(1)
     expect(report.remaining).toBe(0)
-    gitMocks.objectExists.mockImplementation(async () => false)
+    gitMocks.findMissingObjects.mockImplementation(async (hashes: string[]) => new Set(hashes))
+  })
+
+  it('reports a verification failure as postPruneError instead of counting removals', async () => {
+    safetyMocks.confirmAction.mockResolvedValue(true)
+    gitMocks.getDanglingObjects.mockResolvedValueOnce(danglingObjects).mockResolvedValueOnce([])
+    gitMocks.findMissingObjects.mockRejectedValueOnce(new Error('cat-file boom'))
+
+    const report = await objectsCommand(
+      { ...baseConfig, json: true, skipConfirmation: true },
+      { prune: true },
+      '/repo',
+    )
+
+    expect(report.postPruneError).toBe('cat-file boom')
+    expect(report.removed).toBeUndefined()
+    expect(report.pruned).toBe(false)
   })
 
   it('reports a post-GC scan failure in postPruneError, not fsckError', async () => {

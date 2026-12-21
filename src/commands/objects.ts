@@ -4,7 +4,8 @@ import {
   type DanglingObjectType,
   type ObjectsReport,
 } from '../types/index.js'
-import { getDanglingObjectsResult, objectExists } from '../core/git.js'
+import { findMissingObjects, getDanglingObjectsResult } from '../core/git.js'
+import { errorMessage } from '../utils/errors.js'
 import { logger } from '../utils/logger.js'
 import { confirmAction, dryRunWarning, requireYesForJsonMutation } from '../core/safety.js'
 import { runGarbageCollection } from '../core/gc.js'
@@ -34,10 +35,15 @@ async function pruneDanglingObjects(
   report.remaining = after.objects.length
   // A hash can leave the unreachable list without being deleted (e.g. restored to a ref during confirmation),
   // so confirm the object is gone before counting it as removed.
-  const gone = await Promise.all(
-    report.objects.map(async ({ hash }) => !remainingHashes.has(hash) && !(await objectExists(hash, cwd))),
-  )
-  report.removed = gone.filter(Boolean).length
+  const candidates = report.objects.map(({ hash }) => hash).filter((hash) => !remainingHashes.has(hash))
+  try {
+    const missing = await findMissingObjects(candidates, cwd)
+    report.removed = candidates.filter((hash) => missing.has(hash)).length
+  } catch (error) {
+    report.postPruneError = errorMessage(error)
+    process.exitCode = 1
+    return false
+  }
   return true
 }
 
