@@ -251,7 +251,7 @@ async function hasCommit(sha: string, cwd?: string): Promise<boolean> {
 
 // `--refmap=` leaves remote-tracking refs untouched; `--no-write-fetch-head` preserves the user's FETCH_HEAD;
 // `--recurse-submodules=no` stops submodules from being fetched during this dry-run-safe ancestry check.
-async function fetchRemoteRefs(remote: string, remoteRefs: string[], cwd?: string): Promise<boolean> {
+async function fetchRemoteRefs(remote: string, remoteRefs: string[], cwd?: string): Promise<void> {
   try {
     await gitNetwork(
       [
@@ -266,10 +266,8 @@ async function fetchRemoteRefs(remote: string, remoteRefs: string[], cwd?: strin
       ],
       cwd,
     )
-    return true
   } catch (error) {
     logger.error(`Could not fetch ${remoteRefs.join(', ')} from remote "${remote}": ${errorMessage(error)}`)
-    return false
   }
 }
 
