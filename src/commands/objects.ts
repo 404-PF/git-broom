@@ -21,7 +21,18 @@ async function pruneDanglingObjects(
   if (!confirmed) return false
 
   report.gcError = await runGarbageCollection(config, cwd, true)
-  return !report.gcError
+  if (report.gcError) return false
+
+  // gc cannot remove objects still held by reflogs, so count what actually survived.
+  const after = await getDanglingObjectsResult(cwd)
+  if (after.error !== undefined) {
+    report.fsckError = after.error
+    process.exitCode = 1
+    return false
+  }
+  report.remaining = after.objects.length
+  report.removed = Math.max(0, report.total - report.remaining)
+  return true
 }
 
 export async function objectsCommand(
@@ -64,7 +75,9 @@ export async function objectsCommand(
     if (options.prune && !config.dryRun) {
       if (!requireYesForJsonMutation(config, 'object prune runs', report)) return report
 
-      report.pruned = await pruneDanglingObjects(config, report, cwd)
+      if (await pruneDanglingObjects(config, report, cwd)) {
+        report.pruned = (report.removed ?? 0) > 0
+      }
     }
 
     return finish()
@@ -82,17 +95,28 @@ export async function objectsCommand(
   if (options.prune) {
     if (config.dryRun) {
       dryRunWarning()
-      logger.info(`Would prune ${objects.length} dangling objects.`)
+      logger.info(
+        `Would prune up to ${objects.length} dangling objects (objects still referenced by reflogs are kept).`,
+      )
       return report
     }
 
     if (!(await pruneDanglingObjects(config, report, cwd))) {
-      if (!report.gcError) logger.info('Aborted.')
+      if (!report.gcError && !report.fsckError) logger.info('Aborted.')
       return report
     }
 
-    report.pruned = true
-    logger.success('Dangling objects pruned.')
+    report.pruned = (report.removed ?? 0) > 0
+    if (report.pruned) {
+      logger.success(`Pruned ${report.removed ?? 0} dangling objects.`)
+    } else {
+      logger.info('No dangling objects were removed.')
+    }
+    if ((report.remaining ?? 0) > 0) {
+      logger.info(
+        `${report.remaining} objects remain, held by reflogs. To remove them, run 'git reflog expire --expire-unreachable=now --all' and then 'git gc --prune=now' (this makes history unrecoverable).`,
+      )
+    }
   } else {
     logger.info('Use --prune to remove dangling objects.')
   }

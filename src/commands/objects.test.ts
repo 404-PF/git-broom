@@ -52,6 +52,9 @@ describe('objectsCommand prune', () => {
     originalExitCode = process.exitCode
     process.exitCode = undefined
     gitMocks.getDanglingObjects.mockResolvedValue(danglingObjects)
+    gitMocks.garbageCollect.mockImplementation(async () => {
+      gitMocks.getDanglingObjects.mockResolvedValue([])
+    })
   })
 
   afterEach(() => {
@@ -110,6 +113,39 @@ describe('objectsCommand prune', () => {
     expect(gitMocks.garbageCollect).toHaveBeenCalledWith(false, '/repo', { pruneNow: true })
     expect(report.pruned).toBe(true)
     expect(JSON.parse(logSpy.mock.calls[0]?.[0] as string).pruned).toBe(true)
+  })
+
+  it('does not report pruned when reflog-held objects survive garbage collection', async () => {
+    safetyMocks.confirmAction.mockResolvedValue(true)
+    gitMocks.garbageCollect.mockResolvedValueOnce(undefined)
+
+    const report = await objectsCommand(
+      { ...baseConfig, json: true, skipConfirmation: true },
+      { prune: true },
+      '/repo',
+    )
+
+    expect(report.pruned).toBe(false)
+    expect(report.removed).toBe(0)
+    expect(report.remaining).toBe(2)
+    expect(JSON.parse(logSpy.mock.calls[0]?.[0] as string)).toMatchObject({ pruned: false, removed: 0, remaining: 2 })
+  })
+
+  it('reports only the objects actually removed', async () => {
+    safetyMocks.confirmAction.mockResolvedValue(true)
+    gitMocks.garbageCollect.mockImplementationOnce(async () => {
+      gitMocks.getDanglingObjects.mockResolvedValue([danglingObjects[0]])
+    })
+
+    const report = await objectsCommand(
+      { ...baseConfig, json: true, skipConfirmation: true },
+      { prune: true },
+      '/repo',
+    )
+
+    expect(report.pruned).toBe(true)
+    expect(report.removed).toBe(1)
+    expect(report.remaining).toBe(1)
   })
 
   it('emits JSON with gcError and exit code 1 when garbage collection fails', async () => {
