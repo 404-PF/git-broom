@@ -24,19 +24,15 @@ async function pruneDanglingObjects(
   report.gcError = await runGarbageCollection(config, cwd, true)
   if (report.gcError) return false
 
-  // gc cannot remove objects still held by reflogs, so count what actually survived.
-  const after = await getDanglingObjectsResult(cwd)
-  if (after.error !== undefined) {
-    report.postPruneError = after.error
-    process.exitCode = 1
-    return false
-  }
-  const remainingHashes = new Set(after.objects.map(({ hash }) => hash))
-  report.remaining = after.objects.length
-  // A hash can leave the unreachable list without being deleted (e.g. restored to a ref during confirmation),
-  // so confirm the object is gone before counting it as removed.
-  const candidates = report.objects.map(({ hash }) => hash).filter((hash) => !remainingHashes.has(hash))
   try {
+    // gc cannot remove objects still held by reflogs, so count what actually survived.
+    const after = await getDanglingObjectsResult(cwd)
+    if (after.error !== undefined) throw new Error(after.error)
+    const remainingHashes = new Set(after.objects.map(({ hash }) => hash))
+    report.remaining = after.objects.length
+    // A hash can leave the unreachable list without being deleted (e.g. restored to a ref during confirmation),
+    // so confirm the object is gone before counting it as removed.
+    const candidates = report.objects.map(({ hash }) => hash).filter((hash) => !remainingHashes.has(hash))
     const missing = await findMissingObjects(candidates, cwd)
     report.removed = candidates.filter((hash) => missing.has(hash)).length
   } catch (error) {
@@ -119,8 +115,7 @@ export async function objectsCommand(
         logger.error(
           `Pruning ran, but the ${unverified} object count could not be verified: ${report.postPruneError}`,
         )
-      } else if (report.fsckError) logger.error(`Could not check for dangling objects: ${report.fsckError}`)
-      else if (!report.gcError) logger.info('Aborted.')
+      } else if (!report.gcError) logger.info('Aborted.')
       return report
     }
 
