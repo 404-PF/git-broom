@@ -428,6 +428,22 @@ export async function getDanglingObjectsResult(
   }
 }
 
+// Batched via `cat-file --batch-check` so large prunes don't spawn one process per object.
+// Only lines reported as `missing` count as absent; command or repository failures throw.
+export async function findMissingObjects(hashes: string[], cwd?: string): Promise<Set<string>> {
+  const missing = new Set<string>()
+  if (hashes.length === 0) return missing
+  const { stdout } = await execa('git', ['cat-file', '--batch-check'], {
+    cwd,
+    input: `${hashes.join('\n')}\n`,
+  })
+  for (const line of stdout.split('\n')) {
+    const match = line.match(/^(\S+) missing$/)
+    if (match) missing.add(match[1]!)
+  }
+  return missing
+}
+
 export async function getRemotes(cwd?: string): Promise<string[]> {
   try {
     const output = await git(['remote'], cwd)

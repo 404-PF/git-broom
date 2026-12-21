@@ -4,7 +4,8 @@ import {
   type DanglingObjectType,
   type ObjectsReport,
 } from '../types/index.js'
-import { getDanglingObjectsResult } from '../core/git.js'
+import { findMissingObjects, getDanglingObjectsResult } from '../core/git.js'
+import { errorMessage } from '../utils/errors.js'
 import { logger } from '../utils/logger.js'
 import { confirmAction, dryRunWarning, requireYesForJsonMutation } from '../core/safety.js'
 import { runGarbageCollection } from '../core/gc.js'
@@ -21,7 +22,29 @@ async function pruneDanglingObjects(
   if (!confirmed) return false
 
   report.gcError = await runGarbageCollection(config, cwd, true)
-  return !report.gcError
+  if (report.gcError) return false
+
+  // gc cannot remove objects still held by reflogs, so count what actually survived.
+  const after = await getDanglingObjectsResult(cwd)
+  if (after.error !== undefined) {
+    report.postPruneError = after.error
+    process.exitCode = 1
+    return false
+  }
+  const remainingHashes = new Set(after.objects.map(({ hash }) => hash))
+  report.remaining = after.objects.length
+  // A hash can leave the unreachable list without being deleted (e.g. restored to a ref during confirmation),
+  // so confirm the object is gone before counting it as removed.
+  const candidates = report.objects.map(({ hash }) => hash).filter((hash) => !remainingHashes.has(hash))
+  try {
+    const missing = await findMissingObjects(candidates, cwd)
+    report.removed = candidates.filter((hash) => missing.has(hash)).length
+  } catch (error) {
+    report.postPruneError = errorMessage(error)
+    process.exitCode = 1
+    return false
+  }
+  return true
 }
 
 export async function objectsCommand(
@@ -64,7 +87,9 @@ export async function objectsCommand(
     if (options.prune && !config.dryRun) {
       if (!requireYesForJsonMutation(config, 'object prune runs', report)) return report
 
-      report.pruned = await pruneDanglingObjects(config, report, cwd)
+      if (await pruneDanglingObjects(config, report, cwd)) {
+        report.pruned = (report.removed ?? 0) > 0
+      }
     }
 
     return finish()
@@ -82,17 +107,34 @@ export async function objectsCommand(
   if (options.prune) {
     if (config.dryRun) {
       dryRunWarning()
-      logger.info(`Would prune ${objects.length} dangling objects.`)
+      logger.info(
+        `Would prune up to ${objects.length} dangling objects (objects referenced by reflog entries are kept only while those entries have not expired).`,
+      )
       return report
     }
 
     if (!(await pruneDanglingObjects(config, report, cwd))) {
-      if (!report.gcError) logger.info('Aborted.')
+      if (report.postPruneError) {
+        const unverified = report.remaining === undefined ? 'remaining' : 'removed'
+        logger.error(
+          `Pruning ran, but the ${unverified} object count could not be verified: ${report.postPruneError}`,
+        )
+      } else if (report.fsckError) logger.error(`Could not check for dangling objects: ${report.fsckError}`)
+      else if (!report.gcError) logger.info('Aborted.')
       return report
     }
 
-    report.pruned = true
-    logger.success('Dangling objects pruned.')
+    report.pruned = (report.removed ?? 0) > 0
+    if (report.pruned) {
+      logger.success(`Pruned ${report.removed ?? 0} dangling objects.`)
+    } else {
+      logger.info('No dangling objects were removed.')
+    }
+    if ((report.remaining ?? 0) > 0) {
+      logger.info(
+        `${report.remaining} objects remain after garbage collection. Reflog-held objects can be removed with 'git reflog expire --expire-unreachable=now --all' followed by 'git gc --prune=now' (this makes history unrecoverable).`,
+      )
+    }
   } else {
     logger.info('Use --prune to remove dangling objects.')
   }

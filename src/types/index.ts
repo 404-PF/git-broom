@@ -134,6 +134,9 @@ export interface ObjectsReport {
   byType: Record<DanglingObjectType, number>
   objects: DanglingObject[]
   pruned: boolean
+  removed?: number
+  remaining?: number
   fsckError?: string
+  postPruneError?: string
   gcError?: string
 }

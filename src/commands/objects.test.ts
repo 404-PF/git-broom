@@ -11,6 +11,7 @@ const gitMocks = vi.hoisted(() => ({
     }
   }),
   garbageCollect: vi.fn(),
+  findMissingObjects: vi.fn(async (hashes: string[]) => new Set(hashes)),
 }))
 
 const safetyMocks = vi.hoisted(() => ({
@@ -52,6 +53,9 @@ describe('objectsCommand prune', () => {
     originalExitCode = process.exitCode
     process.exitCode = undefined
     gitMocks.getDanglingObjects.mockResolvedValue(danglingObjects)
+    gitMocks.garbageCollect.mockImplementation(async () => {
+      gitMocks.getDanglingObjects.mockResolvedValue([])
+    })
   })
 
   afterEach(() => {
@@ -110,6 +114,105 @@ describe('objectsCommand prune', () => {
     expect(gitMocks.garbageCollect).toHaveBeenCalledWith(false, '/repo', { pruneNow: true })
     expect(report.pruned).toBe(true)
     expect(JSON.parse(logSpy.mock.calls[0]?.[0] as string).pruned).toBe(true)
+  })
+
+  it('does not report pruned when reflog-held objects survive garbage collection', async () => {
+    safetyMocks.confirmAction.mockResolvedValue(true)
+    gitMocks.garbageCollect.mockResolvedValueOnce(undefined)
+
+    const report = await objectsCommand(
+      { ...baseConfig, json: true, skipConfirmation: true },
+      { prune: true },
+      '/repo',
+    )
+
+    expect(report.pruned).toBe(false)
+    expect(report.removed).toBe(0)
+    expect(report.remaining).toBe(2)
+    expect(JSON.parse(logSpy.mock.calls[0]?.[0] as string)).toMatchObject({ pruned: false, removed: 0, remaining: 2 })
+  })
+
+  it('reports only the objects actually removed', async () => {
+    safetyMocks.confirmAction.mockResolvedValue(true)
+    gitMocks.garbageCollect.mockImplementationOnce(async () => {
+      gitMocks.getDanglingObjects.mockResolvedValue([danglingObjects[0]])
+    })
+
+    const report = await objectsCommand(
+      { ...baseConfig, json: true, skipConfirmation: true },
+      { prune: true },
+      '/repo',
+    )
+
+    expect(report.pruned).toBe(true)
+    expect(report.removed).toBe(1)
+    expect(report.remaining).toBe(1)
+  })
+
+  it('does not count objects that left the dangling list but still exist', async () => {
+    safetyMocks.confirmAction.mockResolvedValue(true)
+    gitMocks.garbageCollect.mockImplementationOnce(async () => {
+      gitMocks.getDanglingObjects.mockResolvedValue([])
+    })
+    gitMocks.findMissingObjects.mockImplementation(async (hashes: string[]) => new Set(hashes.filter((h) => h !== 'abc123')))
+
+    const report = await objectsCommand(
+      { ...baseConfig, json: true, skipConfirmation: true },
+      { prune: true },
+      '/repo',
+    )
+
+    expect(report.removed).toBe(1)
+    expect(report.remaining).toBe(0)
+    gitMocks.findMissingObjects.mockImplementation(async (hashes: string[]) => new Set(hashes))
+  })
+
+  it('reports a verification failure as postPruneError instead of counting removals', async () => {
+    safetyMocks.confirmAction.mockResolvedValue(true)
+    gitMocks.getDanglingObjects.mockResolvedValueOnce(danglingObjects).mockResolvedValueOnce([])
+    gitMocks.findMissingObjects.mockRejectedValueOnce(new Error('cat-file boom'))
+
+    const report = await objectsCommand(
+      { ...baseConfig, json: true, skipConfirmation: true },
+      { prune: true },
+      '/repo',
+    )
+
+    expect(report.postPruneError).toBe('cat-file boom')
+    expect(report.removed).toBeUndefined()
+    expect(report.pruned).toBe(false)
+  })
+
+  it('reports a post-GC scan failure in postPruneError, not fsckError', async () => {
+    safetyMocks.confirmAction.mockResolvedValue(true)
+    gitMocks.getDanglingObjects.mockResolvedValueOnce(danglingObjects).mockRejectedValueOnce(new Error('fsck boom'))
+
+    const report = await objectsCommand(
+      { ...baseConfig, json: true, skipConfirmation: true },
+      { prune: true },
+      '/repo',
+    )
+
+    expect(report.postPruneError).toBe('fsck boom')
+    expect(report.fsckError).toBeUndefined()
+    expect(report.pruned).toBe(false)
+  })
+
+  it('counts removals by hash when new dangling objects appear during prune', async () => {
+    safetyMocks.confirmAction.mockResolvedValue(true)
+    const newObject = { type: 'blob' as const, hash: 'new789' }
+    gitMocks.garbageCollect.mockImplementationOnce(async () => {
+      gitMocks.getDanglingObjects.mockResolvedValue([danglingObjects[1], newObject])
+    })
+
+    const report = await objectsCommand(
+      { ...baseConfig, json: true, skipConfirmation: true },
+      { prune: true },
+      '/repo',
+    )
+
+    expect(report.removed).toBe(1)
+    expect(report.remaining).toBe(2)
   })
 
   it('emits JSON with gcError and exit code 1 when garbage collection fails', async () => {
