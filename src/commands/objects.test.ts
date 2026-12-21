@@ -148,6 +148,23 @@ describe('objectsCommand prune', () => {
     expect(report.remaining).toBe(1)
   })
 
+  it('counts removals by hash when new dangling objects appear during prune', async () => {
+    safetyMocks.confirmAction.mockResolvedValue(true)
+    const newObject = { type: 'blob' as const, hash: 'new789' }
+    gitMocks.garbageCollect.mockImplementationOnce(async () => {
+      gitMocks.getDanglingObjects.mockResolvedValue([danglingObjects[1], newObject])
+    })
+
+    const report = await objectsCommand(
+      { ...baseConfig, json: true, skipConfirmation: true },
+      { prune: true },
+      '/repo',
+    )
+
+    expect(report.removed).toBe(1)
+    expect(report.remaining).toBe(2)
+  })
+
   it('emits JSON with gcError and exit code 1 when garbage collection fails', async () => {
     safetyMocks.confirmAction.mockResolvedValue(true)
     gitMocks.garbageCollect.mockRejectedValueOnce(new Error('gc.pid exists'))

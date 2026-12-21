@@ -30,8 +30,9 @@ async function pruneDanglingObjects(
     process.exitCode = 1
     return false
   }
+  const remainingHashes = new Set(after.objects.map(({ hash }) => hash))
   report.remaining = after.objects.length
-  report.removed = Math.max(0, report.total - report.remaining)
+  report.removed = report.objects.filter(({ hash }) => !remainingHashes.has(hash)).length
   return true
 }
 
@@ -102,7 +103,8 @@ export async function objectsCommand(
     }
 
     if (!(await pruneDanglingObjects(config, report, cwd))) {
-      if (!report.gcError && !report.fsckError) logger.info('Aborted.')
+      if (report.fsckError) logger.error(`Could not check for dangling objects: ${report.fsckError}`)
+      else if (!report.gcError) logger.info('Aborted.')
       return report
     }
 
@@ -114,7 +116,7 @@ export async function objectsCommand(
     }
     if ((report.remaining ?? 0) > 0) {
       logger.info(
-        `${report.remaining} objects remain, held by reflogs. To remove them, run 'git reflog expire --expire-unreachable=now --all' and then 'git gc --prune=now' (this makes history unrecoverable).`,
+        `${report.remaining} objects remain after garbage collection. Reflog-held objects can be removed with 'git reflog expire --expire-unreachable=now --all' followed by 'git gc --prune=now' (this makes history unrecoverable).`,
       )
     }
   } else {
