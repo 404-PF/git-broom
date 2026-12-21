@@ -278,6 +278,8 @@ interface UpstreamCandidate {
   remoteRef: string
 }
 
+type ResolvedUpstreamCandidate = UpstreamCandidate & { remoteSha: string }
+
 // Local upstreams (remote '.') are not pushed and are excluded.
 function collectUpstreamCandidates(records: string[][]): UpstreamCandidate[] {
   const candidates: UpstreamCandidate[] = []
@@ -294,15 +296,13 @@ const remoteRefKey = (remote: string, remoteRef: string) => `${remote}\0${remote
 // Fetches, in one batch per remote, the remote refs whose tip is not present locally.
 // Returns the keys of the refs that were fetched so callers can recheck only those.
 async function fetchMissingRemoteRefs(
-  candidates: UpstreamCandidate[],
-  remoteHeads: Map<string, Map<string, string> | null>,
+  candidates: ResolvedUpstreamCandidate[],
   cwd?: string,
 ): Promise<Set<string>> {
   const missingByRemote = new Map<string, Set<string>>()
   const fetchedKeys = new Set<string>()
-  for (const { remote, remoteRef } of candidates) {
-    const remoteSha = remoteHeads.get(remote)?.get(remoteRef)
-    if (!remoteSha || (await hasCommit(remoteSha, cwd))) continue
+  for (const { remote, remoteRef, remoteSha } of candidates) {
+    if (await hasCommit(remoteSha, cwd)) continue
     const refs = missingByRemote.get(remote) ?? new Set<string>()
     refs.add(remoteRef)
     missingByRemote.set(remote, refs)
@@ -339,16 +339,17 @@ export async function getUpstreamSyncedBranches(
     if (!remoteHeads.has(remote)) remoteHeads.set(remote, await listRemoteHeads(remote, cwd))
   }
 
+  const resolved = candidates.flatMap((c): ResolvedUpstreamCandidate[] => {
+    const remoteSha = remoteHeads.get(c.remote)?.get(c.remoteRef)
+    return remoteSha ? [{ ...c, remoteSha }] : []
+  })
+
   // Refs verified present locally need no recheck; without fetching, every tip must be verified here.
-  const fetchedKeys = allowFetch
-    ? await fetchMissingRemoteRefs(candidates, remoteHeads, cwd)
-    : new Set<string>()
+  const fetchedKeys = allowFetch ? await fetchMissingRemoteRefs(resolved, cwd) : new Set<string>()
 
   const synced = new Set<string>()
   const unverified = new Set<string>()
-  for (const { name, sha, remote, remoteRef } of candidates) {
-    const remoteSha = remoteHeads.get(remote)?.get(remoteRef)
-    if (!remoteSha) continue
+  for (const { name, sha, remote, remoteRef, remoteSha } of resolved) {
     const needsCheck = !allowFetch || fetchedKeys.has(remoteRefKey(remote, remoteRef))
     if (needsCheck && !(await hasCommit(remoteSha, cwd))) {
       if (!allowFetch) unverified.add(name)
