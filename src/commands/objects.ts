@@ -115,8 +115,9 @@ export async function objectsCommand(
 
     if (!(await pruneDanglingObjects(config, report, cwd))) {
       if (report.postPruneError) {
+        const unverified = report.remaining === undefined ? 'remaining' : 'removed'
         logger.error(
-          `Pruning ran, but the remaining object count could not be verified: ${report.postPruneError}`,
+          `Pruning ran, but the ${unverified} object count could not be verified: ${report.postPruneError}`,
         )
       } else if (report.fsckError) logger.error(`Could not check for dangling objects: ${report.fsckError}`)
       else if (!report.gcError) logger.info('Aborted.')
