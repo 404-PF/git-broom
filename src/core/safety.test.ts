@@ -27,7 +27,7 @@ describe('confirmAction', () => {
     }
   })
 
-  it('does not confirm on a bare Enter or Tab-then-Enter (no typed y)', async () => {
+  it('does not confirm on an empty answer', async () => {
     inputMock.mockResolvedValue('')
 
     await expect(confirmAction('about to delete', false)).resolves.toBe(false)
