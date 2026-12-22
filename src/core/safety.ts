@@ -1,4 +1,4 @@
-import { confirm } from '@inquirer/prompts'
+import { input } from '@inquirer/prompts'
 import type { BroomConfig, GitBranch } from '../types/index.js'
 import { logger } from '../utils/logger.js'
 import { matchesGlob } from '../utils/glob.js'
@@ -48,7 +48,8 @@ export async function confirmAction(message: string, skip: boolean): Promise<boo
   if (skip) return true
   logger.info(message)
   try {
-    return await confirm({ message: 'Proceed?', default: false })
+    const answer = await input({ message: 'Type y to proceed (Enter to cancel):' })
+    return answer.trim().toLowerCase() === 'y'
   } catch (error) {
     if (error instanceof Error && error.name === 'ExitPromptError') {
       process.exitCode = 130

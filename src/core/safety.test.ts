@@ -1,15 +1,15 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
-const confirmMock = vi.hoisted(() => vi.fn())
+const inputMock = vi.hoisted(() => vi.fn())
 
-vi.mock('@inquirer/prompts', () => ({ confirm: confirmMock }))
+vi.mock('@inquirer/prompts', () => ({ input: inputMock }))
 
 import { confirmAction, filterSafeToDelete, isProtectedBranch } from './safety.js'
 import type { BroomConfig, GitBranch } from '../types/index.js'
 
 describe('confirmAction', () => {
   beforeEach(() => {
-    confirmMock.mockReset()
+    inputMock.mockReset()
     vi.spyOn(console, 'log').mockImplementation(() => {})
   })
 
@@ -17,7 +17,7 @@ describe('confirmAction', () => {
     const originalExitCode = process.exitCode
     const err = new Error('User force closed the prompt')
     err.name = 'ExitPromptError'
-    confirmMock.mockRejectedValue(err)
+    inputMock.mockRejectedValue(err)
 
     try {
       await expect(confirmAction('about to delete', false)).resolves.toBe(false)
@@ -27,15 +27,26 @@ describe('confirmAction', () => {
     }
   })
 
-  it('defaults to No so a bare Enter does not confirm the mutation', async () => {
-    confirmMock.mockResolvedValue(false)
+  it('does not confirm on a bare Enter or Tab-then-Enter (no typed y)', async () => {
+    inputMock.mockResolvedValue('')
 
     await expect(confirmAction('about to delete', false)).resolves.toBe(false)
-    expect(confirmMock).toHaveBeenCalledWith({ message: 'Proceed?', default: false })
+  })
+
+  it('confirms only when the user types y', async () => {
+    inputMock.mockResolvedValue(' Y ')
+
+    await expect(confirmAction('about to delete', false)).resolves.toBe(true)
+  })
+
+  it('rejects any answer other than y', async () => {
+    inputMock.mockResolvedValue('yes')
+
+    await expect(confirmAction('about to delete', false)).resolves.toBe(false)
   })
 
   it('rethrows unexpected errors', async () => {
-    confirmMock.mockRejectedValue(new Error('boom'))
+    inputMock.mockRejectedValue(new Error('boom'))
 
     await expect(confirmAction('about to delete', false)).rejects.toThrow('boom')
   })
