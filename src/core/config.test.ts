@@ -104,6 +104,10 @@ const SAFETY_CASES: Array<[string, boolean]> = [
   ['.+-\\d+', false],
   ['\\w+\\d+', false],
   ['\\d+\\b-[0-9]+', true],
+  ['a*$a*X', false],
+  ['a*^a*X', false],
+  ['[A-Z]+é[A-Z]+', true],
+  ['.+é.+', false],
   ['x'.repeat(129), false],
 ]
 

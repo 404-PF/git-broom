@@ -87,6 +87,9 @@ function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
         text: value.slice(index, characterClass.end + 1),
       })
       index = characterClass.end
+    } else if (character === '^' || character === '$') {
+      // Anchors are zero-width, so they must not act as separators between quantifiers.
+      continue
     } else if (character === '.') {
       tokens.push({ type: 'atom', kind: 'dot', broad: true, text: '.' })
     } else if (character === '-') {
@@ -174,15 +177,18 @@ function applyAtom(state: AmbiguityScanState, token: AtomToken): void {
 // A literal only separates two unbounded quantifiers when the atom before the first one
 // and every atom after it cannot consume that character.
 function addSeparatorCharacter(state: AmbiguityScanState, character: string): void {
-  if (!/^[\x00-\x7f]$/.test(character)) return
   const before = state.atomBeforeUnbounded
   if (before !== null && atomMayMatchCharacter(before, character)) return
   state.separatorCharacters.add(character)
 }
 
-// Conservative: atoms whose ASCII matches cannot be enumerated are assumed to match.
+// Conservative: atoms whose ASCII matches cannot be enumerated are assumed to match. Non-ASCII
+// characters are only known to be excluded by a non-broad ASCII class or an exact literal.
 function atomMayMatchCharacter(atom: AtomToken, character: string): boolean {
   if (atom.kind === 'literal') return atom.text === character
+  if (!/^[\x00-\x7f]$/.test(character)) {
+    return !(atom.kind === 'class' && !atom.broad && asciiCharacterSet(atom) !== null)
+  }
   const characters = asciiCharacterSet(atom)
   return characters === null || characters.has(character)
 }
