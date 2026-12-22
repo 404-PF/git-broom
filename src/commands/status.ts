@@ -7,7 +7,8 @@ import {
   getGitDirSize,
 } from '../core/git.js'
 import { getDeletableMerged, loadCleanupState } from '../core/classify.js'
-import { logger, formatBytes } from '../utils/logger.js'
+import { formatBytes } from '../utils/format.js'
+import { logger } from '../utils/logger.js'
 import { pluralize } from '../utils/text.js'
 
 export function countBranchesByAuthor(

@@ -1,5 +1,7 @@
 import chalk from 'chalk'
 
+import { formatBytes } from './format.js'
+
 export const logger = {
   info(msg: string) {
     console.log(chalk.blue('ℹ'), msg)
@@ -78,11 +80,4 @@ const ANSI_PATTERN = /\u001b\[[0-9;]*m/g
 
 function visibleLength(text: string): number {
   return text.replace(ANSI_PATTERN, '').length
-}
-
-export function formatBytes(bytes: number): string {
-  if (bytes === 0) return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1)
-  return `${(bytes / 1024 ** i).toFixed(1)} ${units[i]}`
 }
