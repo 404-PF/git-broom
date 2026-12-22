@@ -40,6 +40,7 @@ async function pruneDanglingObjects(
     process.exitCode = 1
     return false
   }
+  report.pruned = (report.removed ?? 0) > 0
   return true
 }
 
@@ -83,9 +84,7 @@ export async function objectsCommand(
     if (options.prune && !config.dryRun) {
       if (!requireYesForJsonMutation(config, 'object prune runs', report)) return report
 
-      if (await pruneDanglingObjects(config, report, cwd)) {
-        report.pruned = (report.removed ?? 0) > 0
-      }
+      await pruneDanglingObjects(config, report, cwd)
     }
 
     return finish()
@@ -119,7 +118,6 @@ export async function objectsCommand(
       return report
     }
 
-    report.pruned = (report.removed ?? 0) > 0
     if (report.pruned) {
       logger.success(`Pruned ${report.removed ?? 0} dangling objects.`)
     } else {
