@@ -187,9 +187,11 @@ function atomMayMatchCharacter(atom: AtomToken, character: string): boolean {
   return characters === null || characters.has(character)
 }
 
-// Returns the only character an atom can match, e.g. `-`, `_` or `\.`.
+// Returns the only character an atom can match, e.g. `-`, `_` or `\.`. A negated class such as
+// `[^\x00-~]` has a singleton ASCII set but also matches non-ASCII text, so it is rejected.
 function singleCharacterOf(atom: AtomToken): string | null {
   if (atom.kind === 'literal') return atom.text
+  if (atom.kind === 'class' && atom.text.includes('[^')) return null
   const characters = asciiCharacterSet(atom)
   return characters?.size === 1 ? [...characters][0] : null
 }

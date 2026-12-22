@@ -99,6 +99,8 @@ const SAFETY_CASES: Array<[string, boolean]> = [
   ['JIRA-\\d+-\\w+', true],
   ['\\d+-\\w+', true],
   ['é+-é+', true],
+  ['é+[^\\x00-~]é+!', false],
+  ['é+\\W+é+!', false],
   ['.+-\\d+', false],
   ['\\w+\\d+', false],
   ['\\d+\\b-[0-9]+', true],
