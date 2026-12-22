@@ -191,7 +191,8 @@ function applyHookInstall(hooksDirectory: string, installed: HookName[]): void {
     }
   } catch (error: unknown) {
     const rolledBack = rollbackHookInstall(applied);
-    const backups = applied
+    const backups = [...applied]
+      .reverse()
       .filter((entry) => entry.backedUp)
       .map((entry) => backupPathFor(entry.hookPath));
     const message = rolledBack
@@ -218,7 +219,7 @@ export async function installHooks(
 // Best-effort: restores hooks changed before a failed install. Returns false if any step failed.
 function rollbackHookInstall(applied: { hookPath: string; backedUp: boolean }[]): boolean {
   let restored = true;
-  for (const { hookPath, backedUp } of applied.reverse()) {
+  for (const { hookPath, backedUp } of [...applied].reverse()) {
     try {
       unlinkSync(hookPath);
     } catch (error: unknown) {
