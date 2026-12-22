@@ -27,6 +27,13 @@ describe('confirmAction', () => {
     }
   })
 
+  it('defaults to No so a bare Enter does not confirm the mutation', async () => {
+    confirmMock.mockResolvedValue(false)
+
+    await expect(confirmAction('about to delete', false)).resolves.toBe(false)
+    expect(confirmMock).toHaveBeenCalledWith({ message: 'Proceed?', default: false })
+  })
+
   it('rethrows unexpected errors', async () => {
     confirmMock.mockRejectedValue(new Error('boom'))
 

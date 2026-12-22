@@ -48,7 +48,7 @@ export async function confirmAction(message: string, skip: boolean): Promise<boo
   if (skip) return true
   logger.info(message)
   try {
-    return await confirm({ message: 'Proceed?' })
+    return await confirm({ message: 'Proceed?', default: false })
   } catch (error) {
     if (error instanceof Error && error.name === 'ExitPromptError') {
       process.exitCode = 130
