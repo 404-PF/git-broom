@@ -92,9 +92,8 @@ async function resolveGitSshFamily(program: string, variant: string | null): Pro
   return (await probeOpenSshCompatible(program)) ? 'ssh' : 'simple'
 }
 
-// Returns the per-invocation `-c core.sshCommand=` argument pair, or null when GIT_SSH_COMMAND is set and must be used via env instead.
-async function resolveNetworkSshArgs(cwd: string | undefined, variant: string | null): Promise<string[] | null> {
-  if (process.env.GIT_SSH_COMMAND) return null
+// Returns the per-invocation `-c core.sshCommand=` argument pair; only used when GIT_SSH_COMMAND is unset.
+async function resolveCoreSshCommandArgs(cwd: string | undefined, variant: string | null): Promise<string[]> {
   const configuredSshCommand = await gitOrNullOnExitOne(['config', '--get', 'core.sshCommand'], cwd)
   if (!configuredSshCommand && process.env.GIT_SSH) {
     const family = await resolveGitSshFamily(process.env.GIT_SSH, variant)
@@ -113,11 +112,12 @@ async function gitNetwork(args: string[], cwd?: string) {
     SSH_ASKPASS: '',
   }
   const variant = process.env.GIT_SSH_VARIANT || (await gitOrNullOnExitOne(['config', '--get', 'ssh.variant'], cwd))
-  const sshArgs = await resolveNetworkSshArgs(cwd, variant)
-  if (sshArgs === null) {
-    const sshCommand = withNoninteractiveSsh(process.env.GIT_SSH_COMMAND as string, variant)
+  const envSshCommand = process.env.GIT_SSH_COMMAND
+  if (envSshCommand) {
+    const sshCommand = withNoninteractiveSsh(envSshCommand, variant)
     return git(args, cwd, { timeout: NETWORK_TIMEOUT_MS, env: { ...env, GIT_SSH_COMMAND: sshCommand } })
   }
+  const sshArgs = await resolveCoreSshCommandArgs(cwd, variant)
   return git([...sshArgs, ...args], cwd, { timeout: NETWORK_TIMEOUT_MS, env })
 }
 
