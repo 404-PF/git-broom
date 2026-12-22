@@ -18,12 +18,28 @@ export interface CleanupState {
   worktreeBranches: string[]
 }
 
+export interface LoadedClassifiedBranches {
+  localBranches: GitBranch[]
+  mergedNames: Set<string>
+  staleNames: Set<string>
+  classified: ClassifiedBranches
+}
+
+export async function loadClassifiedBranches(
+  config: BroomConfig,
+  staleDays: number,
+  cwd?: string,
+): Promise<LoadedClassifiedBranches> {
+  const { localBranches, mergedNames, staleNames } = await loadBranchState(staleDays, cwd)
+  const classified = classifyBranches(localBranches, mergedNames, staleNames, config)
+  return { localBranches, mergedNames, staleNames, classified }
+}
+
 export async function loadCleanupState(config: BroomConfig, cwd?: string): Promise<CleanupState> {
   const currentBranch = await getCurrentBranch(cwd)
-  const { localBranches, mergedNames, staleNames } = await loadBranchState(config.staleDays, cwd)
-  const classified = classifyBranches(localBranches, mergedNames, staleNames, config)
+  const loaded = await loadClassifiedBranches(config, config.staleDays, cwd)
   const worktreeBranches = await getWorktreeBranches(cwd)
-  return { currentBranch, localBranches, mergedNames, staleNames, classified, worktreeBranches }
+  return { currentBranch, ...loaded, worktreeBranches }
 }
 
 // Shared by `status` and `clean` so the merged count always matches what `clean` would delete.
