@@ -9,8 +9,8 @@ import type {
   BranchReportEntry,
   GitBranch,
 } from '../types/index.js'
-import { getBranchAuthors, loadBranchState } from '../core/git.js'
-import { classifyBranches, type ClassifiedBranches } from '../core/classify.js'
+import { getBranchAuthors } from '../core/git.js'
+import { loadClassifiedBranches, type ClassifiedBranches } from '../core/classify.js'
 import { logger } from '../utils/logger.js'
 
 const AGE_BUCKET_LIMITS: readonly { maxDays: number; bucket: BranchAgeBucket }[] = [
@@ -237,10 +237,9 @@ export async function branchesCommand(
 ): Promise<BranchesReport> {
   const showAuthors = Boolean(options.showAuthors || options.author)
   const staleDays = options.staleDays ?? config.staleDays
-  const { localBranches, mergedNames, staleNames } = await loadBranchState(staleDays, cwd)
+  const { localBranches, classified } = await loadClassifiedBranches(config, staleDays, cwd)
   const authors = showAuthors ? await getBranchAuthors(cwd) : new Map<string, BranchAuthor>()
 
-  const classified = classifyBranches(localBranches, mergedNames, staleNames, config)
   const report = buildBranchesReport(
     classified,
     { totalBranches: localBranches.length, staleDays, authors, showAuthors },
