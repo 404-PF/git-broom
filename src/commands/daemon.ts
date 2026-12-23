@@ -8,6 +8,7 @@ import { isPathInside, pathEntryExists } from '../utils/fs.js'
 import { cleanCommand } from './clean.js'
 import { intervalToMs, startRepeatingTimer } from '../core/schedule.js'
 import { requireYesForJsonMutation } from '../core/safety.js'
+import { getGitDirectories } from '../core/git.js'
 
 export interface DaemonOptions {
   runOnce?: boolean
@@ -38,7 +39,7 @@ function realpathOfExistingPrefix(path: string): string {
 
 const LOG_FILE_OUTSIDE_REPO_ERROR = 'schedule.logFile must be a path inside the repository'
 
-function writeScheduleLog(logFile: string, result: CleanResult, cwd?: string) {
+async function writeScheduleLog(logFile: string, result: CleanResult, cwd?: string) {
   const root = resolve(cwd ?? process.cwd())
   const resolvedPath = resolve(root, logFile)
   // Lexical checks short-circuit so realpath is only consulted for paths that pass them.
@@ -47,6 +48,14 @@ function writeScheduleLog(logFile: string, result: CleanResult, cwd?: string) {
     !isPathInside(root, resolvedPath) ||
     !isPathInside(realpathOfExistingPrefix(root), realpathOfExistingPrefix(resolvedPath))
   ) {
+    throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
+  }
+  // Git metadata (config, hooks, refs) must never be written by a scheduled log.
+  const gitDirs = await getGitDirectories(root)
+  const insideGitDir = gitDirs.some(
+    (gitDir) => resolvedPath === gitDir || isPathInside(gitDir, resolvedPath),
+  )
+  if (insideGitDir || logFile.split(/[\\/]/).includes('.git')) {
     throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
   }
   mkdirSync(dirname(resolvedPath), { recursive: true })
@@ -78,7 +87,7 @@ function createCycleRunner(
 
       if (schedule.logFile) {
         try {
-          writeScheduleLog(schedule.logFile, result, cwd)
+          await writeScheduleLog(schedule.logFile, result, cwd)
           out.info(`Appended cleanup log to ${escapeControlChars(schedule.logFile)}`)
         } catch (error: unknown) {
           out.warn(

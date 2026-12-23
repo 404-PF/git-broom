@@ -1,3 +1,4 @@
+import { execFileSync } from 'child_process'
 import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -184,6 +185,28 @@ describe('daemonCommand', () => {
 
     expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
     expect(existsSync(join(outside, 'activity.log'))).toBe(false)
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('must be a path inside the repository'))
+    warnSpy.mockRestore()
+  })
+
+  it('refuses schedule log files inside the git directory', async () => {
+    cleanMocks.cleanCommand.mockResolvedValue(makeResult())
+    const cwd = makeTempDir()
+    execFileSync('git', ['init', '-q'], { cwd })
+    const configPath = join(cwd, '.git', 'config')
+    const before = readFileSync(configPath, 'utf8')
+    const warnSpy = vi.spyOn(logger, 'warn')
+
+    for (const logFile of ['.git/config', '.git/hooks/pre-commit']) {
+      await daemonCommand(
+        { ...baseConfig, schedule: { interval: 'daily', logFile } },
+        { runOnce: true },
+        cwd,
+      )
+    }
+
+    expect(readFileSync(configPath, 'utf8')).toBe(before)
+    expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('must be a path inside the repository'))
     warnSpy.mockRestore()
   })

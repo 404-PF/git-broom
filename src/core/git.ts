@@ -143,6 +143,16 @@ export async function getGitPath(path: string, cwd?: string): Promise<string> {
   return resolveFromCwd(gitPath, cwd)
 }
 
+// Returns the per-worktree and shared git directories; empty when cwd is not a repository.
+export async function getGitDirectories(cwd?: string): Promise<string[]> {
+  try {
+    const output = await git(['rev-parse', '--absolute-git-dir', '--git-common-dir'], cwd)
+    return output.split(/\r?\n/).map((line) => resolveFromCwd(line.trim(), cwd))
+  } catch {
+    return []
+  }
+}
+
 // Only exit code 1 maps to null; other failures throw so callers fail closed.
 async function gitOrNullOnExitOne(args: string[], cwd?: string): Promise<string | null> {
   try {
