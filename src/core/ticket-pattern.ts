@@ -6,7 +6,12 @@ const multiCharacterEscape = /^\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|c[A-Za-z]|0[
 type TicketPatternToken =
   | { type: 'atom'; kind: 'literal' | 'escape' | 'class' | 'dot'; broad: boolean; text: string }
   | { type: 'hyphen'; escaped: boolean }
-  | { type: 'quantifier'; text: string; min: number; max: number | null }
+  | {
+      type: 'quantifier'
+      kind: 'star' | 'plus' | 'optional' | 'braced'
+      min: number
+      max: number | null
+    }
 
 // Returns true when a class item list could match '-' (literal or inside a range).
 function itemsMayMatchHyphen(items: string[]): boolean {
@@ -89,7 +94,7 @@ function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
     } else if (character === '*' || character === '+' || character === '?') {
       tokens.push({
         type: 'quantifier',
-        text: character,
+        kind: character === '*' ? 'star' : character === '+' ? 'plus' : 'optional',
         min: character === '+' ? 1 : 0,
         max: character === '?' ? 1 : null,
       })
@@ -101,7 +106,7 @@ function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
       }
       tokens.push({
         type: 'quantifier',
-        text: '{}',
+        kind: 'braced',
         min: Number(bounds[1]),
         max: parseBraceMax(bounds),
       })
@@ -114,6 +119,7 @@ function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
 }
 
 type AtomToken = Extract<TicketPatternToken, { type: 'atom' }>
+type HyphenToken = Extract<TicketPatternToken, { type: 'hyphen' }>
 
 interface AmbiguityScanState {
   hasUnboundedQuantifier: boolean
@@ -142,7 +148,7 @@ function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean
     } else if (token.max === null) {
       if (isAmbiguousUnboundedQuantifier(state)) return true
       applyUnboundedQuantifier(state)
-    } else if (token.text === '?') {
+    } else if (token.kind === 'optional') {
       applyBoundedQuantifier(state)
     }
   }
@@ -150,10 +156,7 @@ function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean
   return false
 }
 
-function applyHyphen(
-  state: AmbiguityScanState,
-  token: Extract<TicketPatternToken, { type: 'hyphen' }>,
-): void {
+function applyHyphen(state: AmbiguityScanState, token: HyphenToken): void {
   if (!token.escaped) state.hasLiteralHyphenSinceUnbounded = true
   state.previousAtomIsHyphen = true
 }
@@ -197,10 +200,7 @@ function applyBoundedQuantifier(state: AmbiguityScanState): void {
 }
 
 // Conservative: atoms are only disjoint when their ASCII character sets are provably disjoint.
-function atomsMayOverlap(
-  first: Extract<TicketPatternToken, { type: 'atom' }> | null,
-  second: Extract<TicketPatternToken, { type: 'atom' }> | null,
-): boolean {
+function atomsMayOverlap(first: AtomToken | null, second: AtomToken | null): boolean {
   if (!first || !second) return true
   if (first.broad || second.broad || first.text === second.text) return true
   const firstChars = asciiCharacterSet(first)
@@ -213,9 +213,7 @@ function atomsMayOverlap(
 }
 
 // Returns null when the atom may match non-ASCII text, since only ASCII is enumerated.
-function asciiCharacterSet(
-  atom: Extract<TicketPatternToken, { type: 'atom' }>,
-): Set<string> | null {
+function asciiCharacterSet(atom: AtomToken): Set<string> | null {
   if (/[^\x00-\x7f]/.test(atom.text)) return null
   if (atom.kind === 'literal') return new Set([atom.text])
   // Multi-character escapes such as \x2d, \u002d or \055 are not single characters.
