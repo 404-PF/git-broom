@@ -43,16 +43,15 @@ async function writeScheduleLog(logFile: string, result: CleanResult, cwd?: stri
   const root = resolve(cwd ?? process.cwd())
   const resolvedPath = resolve(root, logFile)
   // Lexical checks short-circuit so realpath is only consulted for paths that pass them.
-  if (
-    isAbsolute(logFile) ||
-    !isPathInside(root, resolvedPath) ||
-    !isPathInside(realpathOfExistingPrefix(root), realpathOfExistingPrefix(resolvedPath))
-  ) {
+  if (isAbsolute(logFile) || !isPathInside(root, resolvedPath)) {
+    throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
+  }
+  const canonicalLogPath = realpathOfExistingPrefix(resolvedPath)
+  if (!isPathInside(realpathOfExistingPrefix(root), canonicalLogPath)) {
     throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
   }
   // Git metadata (config, hooks, refs) must never be written by a scheduled log.
   const gitDirs = await getGitDirectories(root)
-  const canonicalLogPath = realpathOfExistingPrefix(resolvedPath)
   const insideGitDir = gitDirs.some((gitDir) => {
     const canonicalGitDir = realpathOfExistingPrefix(gitDir)
     return canonicalLogPath === canonicalGitDir || isPathInside(canonicalGitDir, canonicalLogPath)
@@ -148,14 +147,16 @@ export async function daemonCommand(
     logger.error(`Scheduled cleanup failed: ${errorMessage(error)}`)
   }
 
-  void runCycle().catch(reportCycleError)
+  const runScheduledCycle = () => {
+    void runCycle().catch(reportCycleError)
+  }
+
+  runScheduledCycle()
 
   const intervalMs = intervalToMs(schedule.interval)
   humanLog(config).info(`Daemon mode active; next cleanup runs every ${schedule.interval}.`)
 
-  const stopTimer = startRepeatingTimer(intervalMs, () => {
-    void runCycle().catch(reportCycleError)
-  })
+  const stopTimer = startRepeatingTimer(intervalMs, runScheduledCycle)
 
   installShutdownHandlers(stopTimer, config)
 }
