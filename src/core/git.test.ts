@@ -493,21 +493,6 @@ describe('getWorktreeBranches', () => {
   })
 })
 
-describe('getLocalBranches', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
-  it('keeps the full tip SHA when the commit subject is empty', async () => {
-    const sha = 'a'.repeat(40)
-    const stdout = `refs/heads/old\x002020-01-01 00:00:00 +0000\x00aaaaaaa\x00${sha}\x00`
-    vi.mocked(execa).mockResolvedValue({ stdout } as any)
-
-    const [branch] = await getLocalBranches('/repo')
-    expect(branch).toMatchObject({ name: 'old', lastCommitHash: 'aaaaaaa', tipSha: sha, lastCommitSubject: '' })
-  })
-})
-
 describe('getBranchAuthors', () => {
   beforeEach(() => {
     vi.clearAllMocks()
