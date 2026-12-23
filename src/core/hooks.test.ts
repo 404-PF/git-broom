@@ -43,7 +43,7 @@ vi.mock("fs", async (importOriginal) => {
   };
 });
 
-import { getBranchNamingWarnings, HOOK_MARKER, installHooks } from "./hooks.js";
+import { applyHookPlan, getBranchNamingWarnings, HOOK_MARKER, installHooks } from "./hooks.js";
 import { makeTempDir as makeSharedTempDir } from "../test-utils/temp-dir.js";
 
 const baseConfig: BroomConfig = {
@@ -319,6 +319,19 @@ describe("branch naming hooks", () => {
     await expect(installHooks(cwd)).rejects.toThrow("no hooks were changed");
     expect(existsSync(join(hooksDirectory, "pre-commit"))).toBe(false);
     expect(existsSync(join(hooksDirectory, "pre-push"))).toBe(false);
+  });
+
+  it("re-checks conflicts when applying a plan made earlier", async () => {
+    const cwd = makeTempDir();
+    const hooksDirectory = join(cwd, "hooks");
+    mkdirSync(hooksDirectory);
+    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+
+    const plan = await installHooks(cwd, { dryRun: true });
+    writeFileSync(join(hooksDirectory, "pre-push.git-broom-backup"), "# old\n");
+
+    expect(() => applyHookPlan(plan)).toThrow("no hooks were changed");
+    expect(existsSync(join(hooksDirectory, "pre-commit"))).toBe(false);
   });
 
   it("reports planned installs without writing in dry-run mode", async () => {

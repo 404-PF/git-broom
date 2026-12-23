@@ -1,5 +1,6 @@
 import type { BroomConfig } from "../types/index.js";
 import {
+  applyHookPlan,
   getBranchNamingWarnings,
   HookInstallError,
   installHooks,
@@ -47,7 +48,7 @@ async function runHooksInstall(config: BroomConfig, cwd?: string): Promise<void>
       return;
     }
     if (!requireYesForJsonMutation(config, "hook installation", plan)) return;
-    logger.json({ ...(await installHooks(cwd)), applied: true });
+    logger.json({ ...applyHookPlan(plan), applied: true });
     return;
   }
 
@@ -68,7 +69,7 @@ async function runHooksInstall(config: BroomConfig, cwd?: string): Promise<void>
     return;
   }
 
-  const result = await installHooks(cwd);
+  const result = applyHookPlan(plan);
   logger.success(`Git hooks installed in ${result.hooksDirectory}`);
   logger.info(`Installed: ${result.installed.join(", ")}`);
   if (result.alreadyInstalled.length > 0) {

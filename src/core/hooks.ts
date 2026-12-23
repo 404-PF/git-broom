@@ -202,18 +202,22 @@ function applyHookInstall(hooksDirectory: string, installed: HookName[]): void {
   }
 }
 
+// Re-runs the preflight so hooks changed since the plan was made still abort before any write.
+export function applyHookPlan(plan: HookInstallResult): HookInstallResult {
+  const { installed, alreadyInstalled } = planHookInstall(plan.hooksDirectory);
+  applyHookInstall(plan.hooksDirectory, installed);
+  return { hooksDirectory: plan.hooksDirectory, installed, alreadyInstalled };
+}
+
 export async function installHooks(
   cwd?: string,
   options: { dryRun?: boolean } = {},
 ): Promise<HookInstallResult> {
   const hooksDirectory = await getGitPath("hooks", cwd);
-  const { installed, alreadyInstalled } = planHookInstall(hooksDirectory);
+  const plan = planHookInstall(hooksDirectory);
+  const result: HookInstallResult = { hooksDirectory, ...plan };
 
-  if (!options.dryRun) {
-    applyHookInstall(hooksDirectory, installed);
-  }
-
-  return { hooksDirectory, installed, alreadyInstalled };
+  return options.dryRun ? result : applyHookPlan(result);
 }
 
 // Best-effort: restores hooks changed before a failed install. Returns false if any step failed.
