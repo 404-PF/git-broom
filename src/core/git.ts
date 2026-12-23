@@ -21,6 +21,12 @@ async function git(args: string[], cwd: string | undefined, options: Pick<Option
   return stdout.trim()
 }
 
+// Keeps path output exact: only the terminating newline is removed, so trailing whitespace in a path survives.
+async function gitRawLine(args: string[], cwd: string | undefined): Promise<string> {
+  const { stdout } = await execa('git', args, { cwd })
+  return stdout.replace(/\r?\n$/, '')
+}
+
 async function gitSucceeds(args: string[], cwd?: string): Promise<boolean> {
   return git(args, cwd).then(() => true, () => false)
 }
@@ -148,8 +154,8 @@ export async function getGitPath(path: string, cwd?: string): Promise<string> {
 export async function getGitDirectories(cwd?: string): Promise<string[]> {
   try {
     const [absoluteGitDir, commonGitDir] = await Promise.all([
-      git(['rev-parse', '--absolute-git-dir'], cwd),
-      git(['rev-parse', '--git-common-dir'], cwd),
+      gitRawLine(['rev-parse', '--absolute-git-dir'], cwd),
+      gitRawLine(['rev-parse', '--git-common-dir'], cwd),
     ])
     return [absoluteGitDir, commonGitDir].map((path) => resolveFromCwd(path, cwd))
   } catch {
