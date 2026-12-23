@@ -20,6 +20,7 @@ const gitMocks = vi.hoisted(() => ({
 const fsFaults = vi.hoisted(() => ({
   failWriteTo: null as string | null,
   failBackupRestore: false,
+  createBackupBeforeLink: null as string | null,
 }));
 
 vi.mock("./git.js", () => gitMocks);
@@ -28,8 +29,15 @@ vi.mock("fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("fs")>();
   return {
     ...actual,
+    // Simulates a volume without hard-link support; installs must not depend on linkSync.
+    linkSync: () => {
+      throw Object.assign(new Error("EPERM: operation not permitted, link"), { code: "EPERM" });
+    },
     writeFileSync: (path: Parameters<typeof actual.writeFileSync>[0], ...rest: unknown[]) => {
-      if (fsFaults.failWriteTo && String(path) === fsFaults.failWriteTo) {
+      if (fsFaults.createBackupBeforeLink && String(path) === fsFaults.createBackupBeforeLink) {
+        actual.writeFileSync(path, "# racing backup\n");
+      }
+      if (fsFaults.failWriteTo && String(path).startsWith(`${fsFaults.failWriteTo}.git-broom-tmp-`)) {
         throw new Error("simulated write failure");
       }
       return (actual.writeFileSync as (...args: unknown[]) => void)(path, ...rest);
@@ -43,7 +51,7 @@ vi.mock("fs", async (importOriginal) => {
   };
 });
 
-import { getBranchNamingWarnings, HOOK_MARKER, installHooks } from "./hooks.js";
+import { applyHookPlan, getBranchNamingWarnings, HOOK_MARKER, installHooks } from "./hooks.js";
 import { makeTempDir as makeSharedTempDir } from "../test-utils/temp-dir.js";
 
 const baseConfig: BroomConfig = {
@@ -72,6 +80,7 @@ describe("branch naming hooks", () => {
     vi.clearAllMocks();
     fsFaults.failWriteTo = null;
     fsFaults.failBackupRestore = false;
+    fsFaults.createBackupBeforeLink = null;
   });
 
   it("warns when a branch has no recognized prefix or ticket", () => {
@@ -319,6 +328,33 @@ describe("branch naming hooks", () => {
     await expect(installHooks(cwd)).rejects.toThrow("no hooks were changed");
     expect(existsSync(join(hooksDirectory, "pre-commit"))).toBe(false);
     expect(existsSync(join(hooksDirectory, "pre-push"))).toBe(false);
+  });
+
+  it("re-checks conflicts when applying a plan made earlier", async () => {
+    const cwd = makeTempDir();
+    const hooksDirectory = join(cwd, "hooks");
+    mkdirSync(hooksDirectory);
+    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+
+    const plan = await installHooks(cwd, { dryRun: true });
+    writeFileSync(join(hooksDirectory, "pre-push.git-broom-backup"), "# old\n");
+
+    expect(() => applyHookPlan(plan)).toThrow("no hooks were changed");
+    expect(existsSync(join(hooksDirectory, "pre-commit"))).toBe(false);
+  });
+
+  it("never replaces an existing backup when one appears after preflight", async () => {
+    const cwd = makeTempDir();
+    const hooksDirectory = join(cwd, "hooks");
+    mkdirSync(hooksDirectory);
+    writeFileSync(join(hooksDirectory, "pre-commit"), "# existing hook\n");
+    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+    fsFaults.createBackupBeforeLink = join(hooksDirectory, "pre-commit.git-broom-backup");
+
+    const error = await installHooks(cwd).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ name: "HookInstallError", rolledBack: true });
+    expect((error as Error).message).toContain("EEXIST");
   });
 
   it("reports planned installs without writing in dry-run mode", async () => {

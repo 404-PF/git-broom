@@ -1,8 +1,10 @@
+import { randomUUID } from "crypto";
 import {
   lstatSync,
   mkdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   unlinkSync,
   writeFileSync,
 } from "fs";
@@ -173,28 +175,65 @@ function planHookInstall(hooksDirectory: string): {
   return { installed, alreadyInstalled };
 }
 
+// Portable no-clobber rename without hard links (unsupported on some volumes, e.g. FAT/exFAT).
+// An exclusive create claims `to` atomically, failing with EEXIST if it is taken; the rename then replaces our own placeholder.
+function renameNoClobber(from: string, to: string): void {
+  writeFileSync(to, "", { flag: "wx" });
+  try {
+    renameSync(from, to);
+  } catch (error: unknown) {
+    rmSync(to, { force: true });
+    throw error;
+  }
+}
+
+// Writes the hook via an operation-owned temp file so hookPath never holds a partial script.
+function writeHookNoClobber(hookPath: string, content: string): void {
+  const tempPath = `${hookPath}.git-broom-tmp-${randomUUID()}`;
+  try {
+    writeFileSync(tempPath, content, { encoding: "utf8", mode: 0o755, flag: "wx" });
+    renameNoClobber(tempPath, hookPath);
+  } finally {
+    // Removes the temp file only if the rename did not move it; git never runs a leftover temp file.
+    try {
+      rmSync(tempPath, { force: true });
+    } catch {
+      // Ignored: see above.
+    }
+  }
+}
+
 function applyHookInstall(hooksDirectory: string, installed: HookName[]): void {
   mkdirSync(hooksDirectory, { recursive: true });
   const applied: { hookPath: string; backedUp: boolean }[] = [];
+  // Set only while an original hook has been moved aside and must be restored on failure.
+  let pendingPath: string | undefined;
   try {
     for (const hook of installed) {
       const hookPath = hookPathFor(hooksDirectory, hook);
       const backedUp = pathEntryExists(hookPath);
       if (backedUp) {
-        renameSync(hookPath, backupPathFor(hookPath));
+        // renameNoClobber fails with EEXIST if a backup appeared after preflight.
+        renameNoClobber(hookPath, backupPathFor(hookPath));
+        // Recorded right after the move so any later failure is reported with the backup.
+        pendingPath = hookPath;
       }
+      writeHookNoClobber(hookPath, renderHookScript(hook));
       applied.push({ hookPath, backedUp });
-      writeFileSync(hookPath, renderHookScript(hook), {
-        encoding: "utf8",
-        mode: 0o755,
-      });
+      pendingPath = undefined;
     }
   } catch (error: unknown) {
-    const rolledBack = rollbackHookInstall(applied);
-    const backups = [...applied]
-      .reverse()
-      .filter((entry) => entry.backedUp)
-      .map((entry) => backupPathFor(entry.hookPath));
+    const pendingRestored = pendingPath === undefined || restoreBackupNoClobber(pendingPath);
+    const pendingBackups =
+      pendingPath !== undefined && !pendingRestored ? [backupPathFor(pendingPath)] : [];
+    const rolledBack = rollbackHookInstall(applied) && pendingRestored;
+    const backups = [
+      ...pendingBackups,
+      ...[...applied]
+        .reverse()
+        .filter((entry) => entry.backedUp)
+        .map((entry) => backupPathFor(entry.hookPath)),
+    ];
     const message = rolledBack
       ? errorMessage(error)
       : `${errorMessage(error)}; hooks may be partially installed. Restore manually from backups if needed:\n  ${backups.join("\n  ")}`;
@@ -202,18 +241,32 @@ function applyHookInstall(hooksDirectory: string, installed: HookName[]): void {
   }
 }
 
+// Re-runs the preflight so hooks changed since the plan was made still abort before any write.
+export function applyHookPlan(plan: HookInstallResult): HookInstallResult {
+  const { installed, alreadyInstalled } = planHookInstall(plan.hooksDirectory);
+  applyHookInstall(plan.hooksDirectory, installed);
+  return { hooksDirectory: plan.hooksDirectory, installed, alreadyInstalled };
+}
+
 export async function installHooks(
   cwd?: string,
   options: { dryRun?: boolean } = {},
 ): Promise<HookInstallResult> {
   const hooksDirectory = await getGitPath("hooks", cwd);
-  const { installed, alreadyInstalled } = planHookInstall(hooksDirectory);
+  const plan = planHookInstall(hooksDirectory);
+  const result: HookInstallResult = { hooksDirectory, ...plan };
 
-  if (!options.dryRun) {
-    applyHookInstall(hooksDirectory, installed);
+  return options.dryRun ? result : applyHookPlan(result);
+}
+
+// Restores a moved-aside hook without overwriting whatever now occupies its path. Returns false if it could not.
+function restoreBackupNoClobber(hookPath: string): boolean {
+  try {
+    renameNoClobber(backupPathFor(hookPath), hookPath);
+  } catch {
+    return false;
   }
-
-  return { hooksDirectory, installed, alreadyInstalled };
+  return true;
 }
 
 // Best-effort: restores hooks changed before a failed install. Returns false if any step failed.
