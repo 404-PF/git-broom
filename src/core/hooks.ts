@@ -224,21 +224,27 @@ function applyHookInstall(hooksDirectory: string, installed: HookName[]): void {
     }
   } catch (error: unknown) {
     const pendingRestored = pendingPath === undefined || restoreBackupNoClobber(pendingPath);
-    const pendingBackups =
-      pendingPath !== undefined && !pendingRestored ? [backupPathFor(pendingPath)] : [];
     const rolledBack = rollbackHookInstall(applied) && pendingRestored;
     const backups = [
-      ...pendingBackups,
-      ...[...applied]
-        .reverse()
+      ...(pendingPath !== undefined && !pendingRestored ? [backupPathFor(pendingPath)] : []),
+      ...applied
         .filter((entry) => entry.backedUp)
+        .reverse()
         .map((entry) => backupPathFor(entry.hookPath)),
     ];
-    const message = rolledBack
-      ? errorMessage(error)
-      : `${errorMessage(error)}; hooks may be partially installed. Restore manually from backups if needed:\n  ${backups.join("\n  ")}`;
-    throw new HookInstallError(message, rolledBack, { cause: error });
+    throw buildInstallFailure(error, rolledBack, backups);
   }
+}
+
+function buildInstallFailure(
+  error: unknown,
+  rolledBack: boolean,
+  backups: string[],
+): HookInstallError {
+  const message = rolledBack
+    ? errorMessage(error)
+    : `${errorMessage(error)}; hooks may be partially installed. Restore manually from backups if needed:\n  ${backups.join("\n  ")}`;
+  return new HookInstallError(message, rolledBack, { cause: error });
 }
 
 // Re-runs the preflight so hooks changed since the plan was made still abort before any write.
