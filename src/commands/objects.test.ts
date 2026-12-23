@@ -26,16 +26,9 @@ vi.mock('../core/safety.js', async (importOriginal) => ({
 }))
 
 import { objectsCommand } from './objects.js'
+import { makeConfig } from '../test-utils/config.js'
 
-const baseConfig: BroomConfig = {
-  protectedBranches: ['main', 'master', 'develop'],
-  staleDays: 90,
-  dryRun: false,
-  aggressive: false,
-  skipConfirmation: false,
-  verbose: false,
-  json: false,
-}
+const baseConfig: BroomConfig = makeConfig()
 
 const danglingObjects = [
   { type: 'blob' as const, hash: 'abc123' },

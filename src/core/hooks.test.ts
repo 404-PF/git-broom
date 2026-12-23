@@ -53,15 +53,11 @@ vi.mock("fs", async (importOriginal) => {
 
 import { applyHookPlan, getBranchNamingWarnings, HOOK_MARKER, installHooks } from "./hooks.js";
 import { makeTempDir as makeSharedTempDir } from "../test-utils/temp-dir.js";
+import { makeConfig } from "../test-utils/config.js";
 
-const baseConfig: BroomConfig = {
+const baseConfig: BroomConfig = makeConfig({
   protectedBranches: ["main"],
-  staleDays: 90,
   dryRun: true,
-  aggressive: false,
-  skipConfirmation: false,
-  verbose: false,
-  json: false,
   branchNaming: {
     requireTicket: true,
     requirePrefix: true,
@@ -69,7 +65,7 @@ const baseConfig: BroomConfig = {
     allowedPrefixes: ["feature", "fix"],
     ignorePatterns: [],
   },
-};
+});
 
 function makeTempDir() {
   return makeSharedTempDir("hooks");

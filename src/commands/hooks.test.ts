@@ -25,16 +25,12 @@ vi.mock("../core/hooks.js", () => hookMocks);
 vi.mock("../utils/logger.js", () => ({ logger: loggerMocks }));
 
 import { hooksCheckCommand } from "./hooks.js";
+import { makeConfig } from "../test-utils/config.js";
 
-const baseConfig: BroomConfig = {
+const baseConfig: BroomConfig = makeConfig({
   protectedBranches: ["main"],
-  staleDays: 90,
   dryRun: true,
-  aggressive: false,
-  skipConfirmation: false,
-  verbose: false,
-  json: false,
-};
+});
 
 describe("hooks check command", () => {
   beforeEach(() => {
