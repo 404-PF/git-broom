@@ -1,4 +1,5 @@
 import {
+  linkSync,
   lstatSync,
   mkdirSync,
   readFileSync,
@@ -176,25 +177,44 @@ function planHookInstall(hooksDirectory: string): {
 function applyHookInstall(hooksDirectory: string, installed: HookName[]): void {
   mkdirSync(hooksDirectory, { recursive: true });
   const applied: { hookPath: string; backedUp: boolean }[] = [];
+  let pending: { hookPath: string; backedUp: boolean } | undefined;
   try {
     for (const hook of installed) {
       const hookPath = hookPathFor(hooksDirectory, hook);
       const backedUp = pathEntryExists(hookPath);
       if (backedUp) {
-        renameSync(hookPath, backupPathFor(hookPath));
+        // linkSync fails with EEXIST if a backup appeared after preflight; renameSync would overwrite it.
+        linkSync(hookPath, backupPathFor(hookPath));
+        try {
+          unlinkSync(hookPath);
+        } catch (error: unknown) {
+          unlinkSync(backupPathFor(hookPath));
+          throw error;
+        }
       }
-      applied.push({ hookPath, backedUp });
+      // Once the original is moved aside, a failed write must not unlink the path: someone else may now own it.
+      pending = { hookPath, backedUp };
+      // "wx" refuses to clobber a hook created after preflight.
       writeFileSync(hookPath, renderHookScript(hook), {
         encoding: "utf8",
         mode: 0o755,
+        flag: "wx",
       });
+      applied.push(pending);
+      pending = undefined;
     }
   } catch (error: unknown) {
-    const rolledBack = rollbackHookInstall(applied);
-    const backups = [...applied]
-      .reverse()
-      .filter((entry) => entry.backedUp)
-      .map((entry) => backupPathFor(entry.hookPath));
+    const pendingRestored = pending?.backedUp ? restoreBackupNoClobber(pending.hookPath) : true;
+    const pendingBackups =
+      pending?.backedUp && !pendingRestored ? [backupPathFor(pending.hookPath)] : [];
+    const rolledBack = rollbackHookInstall(applied) && pendingRestored;
+    const backups = [
+      ...pendingBackups,
+      ...[...applied]
+        .reverse()
+        .filter((entry) => entry.backedUp)
+        .map((entry) => backupPathFor(entry.hookPath)),
+    ];
     const message = rolledBack
       ? errorMessage(error)
       : `${errorMessage(error)}; hooks may be partially installed. Restore manually from backups if needed:\n  ${backups.join("\n  ")}`;
@@ -218,6 +238,22 @@ export async function installHooks(
   const result: HookInstallResult = { hooksDirectory, ...plan };
 
   return options.dryRun ? result : applyHookPlan(result);
+}
+
+// Restores a moved-aside hook without overwriting whatever now occupies its path. Returns false if it could not.
+function restoreBackupNoClobber(hookPath: string): boolean {
+  const backupPath = backupPathFor(hookPath);
+  try {
+    linkSync(backupPath, hookPath);
+  } catch {
+    return false;
+  }
+  try {
+    unlinkSync(backupPath);
+  } catch {
+    return false;
+  }
+  return true;
 }
 
 // Best-effort: restores hooks changed before a failed install. Returns false if any step failed.

@@ -20,6 +20,7 @@ const gitMocks = vi.hoisted(() => ({
 const fsFaults = vi.hoisted(() => ({
   failWriteTo: null as string | null,
   failBackupRestore: false,
+  createBackupBeforeLink: null as string | null,
 }));
 
 vi.mock("./git.js", () => gitMocks);
@@ -28,6 +29,13 @@ vi.mock("fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("fs")>();
   return {
     ...actual,
+    linkSync: (existingPath: Parameters<typeof actual.linkSync>[0], newPath: Parameters<typeof actual.linkSync>[1]) => {
+      if (fsFaults.createBackupBeforeLink && String(newPath) === fsFaults.createBackupBeforeLink) {
+        actual.writeFileSync(newPath, "# racing backup\n");
+      }
+      return actual.linkSync(existingPath, newPath);
+    },
+
     writeFileSync: (path: Parameters<typeof actual.writeFileSync>[0], ...rest: unknown[]) => {
       if (fsFaults.failWriteTo && String(path) === fsFaults.failWriteTo) {
         throw new Error("simulated write failure");
@@ -72,6 +80,7 @@ describe("branch naming hooks", () => {
     vi.clearAllMocks();
     fsFaults.failWriteTo = null;
     fsFaults.failBackupRestore = false;
+    fsFaults.createBackupBeforeLink = null;
   });
 
   it("warns when a branch has no recognized prefix or ticket", () => {
@@ -332,6 +341,20 @@ describe("branch naming hooks", () => {
 
     expect(() => applyHookPlan(plan)).toThrow("no hooks were changed");
     expect(existsSync(join(hooksDirectory, "pre-commit"))).toBe(false);
+  });
+
+  it("never replaces an existing backup when one appears after preflight", async () => {
+    const cwd = makeTempDir();
+    const hooksDirectory = join(cwd, "hooks");
+    mkdirSync(hooksDirectory);
+    writeFileSync(join(hooksDirectory, "pre-commit"), "# existing hook\n");
+    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+    fsFaults.createBackupBeforeLink = join(hooksDirectory, "pre-commit.git-broom-backup");
+
+    const error = await installHooks(cwd).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ name: "HookInstallError", rolledBack: true });
+    expect((error as Error).message).toContain("EEXIST");
   });
 
   it("reports planned installs without writing in dry-run mode", async () => {
