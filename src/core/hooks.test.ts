@@ -29,14 +29,14 @@ vi.mock("fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("fs")>();
   return {
     ...actual,
-    linkSync: (existingPath: Parameters<typeof actual.linkSync>[0], newPath: Parameters<typeof actual.linkSync>[1]) => {
-      if (fsFaults.createBackupBeforeLink && String(newPath) === fsFaults.createBackupBeforeLink) {
-        actual.writeFileSync(newPath, "# racing backup\n");
-      }
-      return actual.linkSync(existingPath, newPath);
+    // Simulates a volume without hard-link support; installs must not depend on linkSync.
+    linkSync: () => {
+      throw Object.assign(new Error("EPERM: operation not permitted, link"), { code: "EPERM" });
     },
-
     writeFileSync: (path: Parameters<typeof actual.writeFileSync>[0], ...rest: unknown[]) => {
+      if (fsFaults.createBackupBeforeLink && String(path) === fsFaults.createBackupBeforeLink) {
+        actual.writeFileSync(path, "# racing backup\n");
+      }
       if (fsFaults.failWriteTo && String(path).startsWith(`${fsFaults.failWriteTo}.git-broom-tmp-`)) {
         throw new Error("simulated write failure");
       }

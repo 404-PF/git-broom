@@ -1,6 +1,5 @@
 import { randomUUID } from "crypto";
 import {
-  linkSync,
   lstatSync,
   mkdirSync,
   readFileSync,
@@ -176,15 +175,26 @@ function planHookInstall(hooksDirectory: string): {
   return { installed, alreadyInstalled };
 }
 
+// Portable no-clobber rename without hard links (unsupported on some volumes, e.g. FAT/exFAT).
+// An exclusive create claims `to` atomically, failing with EEXIST if it is taken; the rename then replaces our own placeholder.
+function renameNoClobber(from: string, to: string): void {
+  writeFileSync(to, "", { flag: "wx" });
+  try {
+    renameSync(from, to);
+  } catch (error: unknown) {
+    rmSync(to, { force: true });
+    throw error;
+  }
+}
+
 // Writes the hook via an operation-owned temp file so hookPath never holds a partial script.
 function writeHookNoClobber(hookPath: string, content: string): void {
   const tempPath = `${hookPath}.git-broom-tmp-${randomUUID()}`;
   try {
     writeFileSync(tempPath, content, { encoding: "utf8", mode: 0o755, flag: "wx" });
-    // linkSync fails with EEXIST if something claimed hookPath after preflight.
-    linkSync(tempPath, hookPath);
+    renameNoClobber(tempPath, hookPath);
   } finally {
-    // The installed hook is complete at this point; a leftover temp file is inert because git never runs it.
+    // Removes the temp file only if the rename did not move it; git never runs a leftover temp file.
     try {
       rmSync(tempPath, { force: true });
     } catch {
@@ -203,11 +213,10 @@ function applyHookInstall(hooksDirectory: string, installed: HookName[]): void {
       const hookPath = hookPathFor(hooksDirectory, hook);
       const backedUp = pathEntryExists(hookPath);
       if (backedUp) {
-        // linkSync fails with EEXIST if a backup appeared after preflight; renameSync would overwrite it.
-        linkSync(hookPath, backupPathFor(hookPath));
-        // Recorded before unlinking so any later failure (including a failed unlink) is reported with the backup.
+        // renameNoClobber fails with EEXIST if a backup appeared after preflight.
+        renameNoClobber(hookPath, backupPathFor(hookPath));
+        // Recorded right after the move so any later failure is reported with the backup.
         pendingPath = hookPath;
-        unlinkSync(hookPath);
       }
       writeHookNoClobber(hookPath, renderHookScript(hook));
       applied.push({ hookPath, backedUp });
@@ -252,14 +261,8 @@ export async function installHooks(
 
 // Restores a moved-aside hook without overwriting whatever now occupies its path. Returns false if it could not.
 function restoreBackupNoClobber(hookPath: string): boolean {
-  const backupPath = backupPathFor(hookPath);
   try {
-    linkSync(backupPath, hookPath);
-  } catch {
-    return false;
-  }
-  try {
-    unlinkSync(backupPath);
+    renameNoClobber(backupPathFor(hookPath), hookPath);
   } catch {
     return false;
   }
