@@ -48,16 +48,12 @@ import { cleanCommand } from './clean.js'
 import { objectsCommand } from './objects.js'
 import { hooksInstallCommand } from './hooks.js'
 import { daemonCommand } from './daemon.js'
+import { makeConfig } from '../test-utils/config.js'
 
-const baseConfig: BroomConfig = {
-  protectedBranches: ['main', 'master', 'develop'],
-  staleDays: 90,
+const baseConfig: BroomConfig = makeConfig({
   dryRun: true,
-  aggressive: false,
-  skipConfirmation: false,
-  verbose: false,
   json: true,
-}
+})
 
 function makeBranch(
   name: string,

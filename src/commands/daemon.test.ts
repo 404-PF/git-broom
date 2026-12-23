@@ -28,19 +28,14 @@ vi.mock('./clean.js', () => ({ cleanCommand: cleanMocks.cleanCommand }))
 
 import { daemonCommand } from './daemon.js'
 import { makeTempDir as makeSharedTempDir } from '../test-utils/temp-dir.js'
+import { makeConfig } from '../test-utils/config.js'
 
-const baseConfig: BroomConfig = {
-  protectedBranches: ['main', 'master', 'develop'],
-  staleDays: 90,
+const baseConfig: BroomConfig = makeConfig({
   dryRun: true,
-  aggressive: false,
-  skipConfirmation: false,
-  verbose: false,
-  json: false,
   schedule: {
     interval: 'daily',
   },
-}
+})
 
 function makeTempDir() {
   return makeSharedTempDir('daemon')

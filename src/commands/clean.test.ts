@@ -35,16 +35,13 @@ vi.mock("../core/safety.js", async (importOriginal) => ({
 }));
 
 import { cleanCommand } from "./clean.js";
+import { makeConfig } from "../test-utils/config.js";
 
-const baseConfig: BroomConfig = {
+const baseConfig: BroomConfig = makeConfig({
   protectedBranches: ["main"],
-  staleDays: 90,
-  dryRun: false,
-  aggressive: false,
   skipConfirmation: true,
-  verbose: false,
   json: true,
-};
+});
 
 describe("cleanCommand remote prune failures", () => {
   beforeEach(() => {
