@@ -37,7 +37,7 @@ vi.mock("fs", async (importOriginal) => {
     },
 
     writeFileSync: (path: Parameters<typeof actual.writeFileSync>[0], ...rest: unknown[]) => {
-      if (fsFaults.failWriteTo && String(path) === fsFaults.failWriteTo) {
+      if (fsFaults.failWriteTo && String(path).startsWith(`${fsFaults.failWriteTo}.git-broom-tmp-`)) {
         throw new Error("simulated write failure");
       }
       return (actual.writeFileSync as (...args: unknown[]) => void)(path, ...rest);

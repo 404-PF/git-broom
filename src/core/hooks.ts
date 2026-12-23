@@ -1,9 +1,11 @@
+import { randomUUID } from "crypto";
 import {
   linkSync,
   lstatSync,
   mkdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   unlinkSync,
   writeFileSync,
 } from "fs";
@@ -174,10 +176,28 @@ function planHookInstall(hooksDirectory: string): {
   return { installed, alreadyInstalled };
 }
 
+// Writes the hook via an operation-owned temp file so hookPath never holds a partial script.
+function writeHookNoClobber(hookPath: string, content: string): void {
+  const tempPath = `${hookPath}.git-broom-tmp-${randomUUID()}`;
+  try {
+    writeFileSync(tempPath, content, { encoding: "utf8", mode: 0o755, flag: "wx" });
+    // linkSync fails with EEXIST if something claimed hookPath after preflight.
+    linkSync(tempPath, hookPath);
+  } finally {
+    // The installed hook is complete at this point; a leftover temp file is inert because git never runs it.
+    try {
+      rmSync(tempPath, { force: true });
+    } catch {
+      // Ignored: see above.
+    }
+  }
+}
+
 function applyHookInstall(hooksDirectory: string, installed: HookName[]): void {
   mkdirSync(hooksDirectory, { recursive: true });
   const applied: { hookPath: string; backedUp: boolean }[] = [];
-  let pending: { hookPath: string; backedUp: boolean } | undefined;
+  // Set only while an original hook has been moved aside and must be restored on failure.
+  let pendingPath: string | undefined;
   try {
     for (const hook of installed) {
       const hookPath = hookPathFor(hooksDirectory, hook);
@@ -185,28 +205,18 @@ function applyHookInstall(hooksDirectory: string, installed: HookName[]): void {
       if (backedUp) {
         // linkSync fails with EEXIST if a backup appeared after preflight; renameSync would overwrite it.
         linkSync(hookPath, backupPathFor(hookPath));
-        try {
-          unlinkSync(hookPath);
-        } catch (error: unknown) {
-          unlinkSync(backupPathFor(hookPath));
-          throw error;
-        }
+        // Recorded before unlinking so any later failure (including a failed unlink) is reported with the backup.
+        pendingPath = hookPath;
+        unlinkSync(hookPath);
       }
-      // Once the original is moved aside, a failed write must not unlink the path: someone else may now own it.
-      pending = { hookPath, backedUp };
-      // "wx" refuses to clobber a hook created after preflight.
-      writeFileSync(hookPath, renderHookScript(hook), {
-        encoding: "utf8",
-        mode: 0o755,
-        flag: "wx",
-      });
-      applied.push(pending);
-      pending = undefined;
+      writeHookNoClobber(hookPath, renderHookScript(hook));
+      applied.push({ hookPath, backedUp });
+      pendingPath = undefined;
     }
   } catch (error: unknown) {
-    const pendingRestored = pending?.backedUp ? restoreBackupNoClobber(pending.hookPath) : true;
+    const pendingRestored = pendingPath === undefined || restoreBackupNoClobber(pendingPath);
     const pendingBackups =
-      pending?.backedUp && !pendingRestored ? [backupPathFor(pending.hookPath)] : [];
+      pendingPath !== undefined && !pendingRestored ? [backupPathFor(pendingPath)] : [];
     const rolledBack = rollbackHookInstall(applied) && pendingRestored;
     const backups = [
       ...pendingBackups,
