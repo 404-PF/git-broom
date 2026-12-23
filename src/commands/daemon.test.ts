@@ -122,6 +122,7 @@ describe('daemonCommand', () => {
 
   it('appends cleanup activity to the configured log file', async () => {
     const cwd = makeTempDir()
+    execFileSync('git', ['init', '-q'], { cwd })
     const logFile = 'logs/git-broom.log'
     cleanMocks.cleanCommand.mockResolvedValue(
       makeResult({
@@ -211,6 +212,23 @@ describe('daemonCommand', () => {
     warnSpy.mockRestore()
   })
 
+  it('refuses schedule log files whose .git component differs only in case', async () => {
+    cleanMocks.cleanCommand.mockResolvedValue(makeResult())
+    const cwd = makeTempDir()
+    execFileSync('git', ['init', '-q'], { cwd })
+    const warnSpy = vi.spyOn(logger, 'warn')
+
+    await daemonCommand(
+      { ...baseConfig, schedule: { interval: 'daily', logFile: '.GIT/config' } },
+      { runOnce: true },
+      cwd,
+    )
+
+    expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('must be a path inside the repository'))
+    warnSpy.mockRestore()
+  })
+
   it.skipIf(process.platform === 'win32')('refuses schedule log files reached through a symlink into the git directory', async () => {
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
     const cwd = makeTempDir()
@@ -235,6 +253,7 @@ describe('daemonCommand', () => {
   it('allows schedule log file names that start with two dots', async () => {
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
     const cwd = makeTempDir()
+    execFileSync('git', ['init', '-q'], { cwd })
     mkdirSync(join(cwd, 'logs'))
 
     await daemonCommand(
@@ -272,6 +291,7 @@ describe('daemonCommand', () => {
 
   it('escapes control characters in the schedule log file path before printing', async () => {
     const cwd = makeTempDir()
+    execFileSync('git', ['init', '-q'], { cwd })
     fsMocks.appendFileSync.mockImplementation(() => {})
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
 

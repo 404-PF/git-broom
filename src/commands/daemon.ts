@@ -57,7 +57,8 @@ async function writeScheduleLog(logFile: string, result: CleanResult, cwd?: stri
     const canonicalGitDir = realpathOfExistingPrefix(gitDir)
     return canonicalLogPath === canonicalGitDir || isPathInside(canonicalGitDir, canonicalLogPath)
   })
-  if (insideGitDir || logFile.split(/[\\/]/).includes('.git')) {
+  // Case-folded so `.GIT` is rejected on case-insensitive volumes where it names the same directory.
+  if (insideGitDir || logFile.split(/[\\/]/).some((part) => part.toLowerCase() === '.git')) {
     throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
   }
   mkdirSync(dirname(resolvedPath), { recursive: true })

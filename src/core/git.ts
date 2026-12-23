@@ -21,9 +21,9 @@ async function git(args: string[], cwd: string | undefined, options: Pick<Option
   return stdout.trim()
 }
 
-// Keeps path output exact: only the terminating newline is removed, so trailing whitespace in a path survives.
+// Keeps path output exact: execa's own newline stripping is disabled so only Git's single terminator is removed.
 async function gitRawLine(args: string[], cwd: string | undefined): Promise<string> {
-  const { stdout } = await execa('git', args, { cwd })
+  const { stdout } = await execa('git', args, { cwd, stripFinalNewline: false })
   return stdout.replace(/\r?\n$/, '')
 }
 
@@ -149,18 +149,14 @@ export async function getGitPath(path: string, cwd?: string): Promise<string> {
   return resolveFromCwd(gitPath, cwd)
 }
 
-// Returns the per-worktree and shared git directories; empty when cwd is not a repository.
-// Queried separately so a path containing a newline cannot be split into two entries.
+// Returns the per-worktree and shared git directories. Rejects when cwd is not a repository or the lookup fails,
+// so callers that guard Git metadata fail closed. Queried separately so a path containing a newline cannot be split into two entries.
 export async function getGitDirectories(cwd?: string): Promise<string[]> {
-  try {
-    const [absoluteGitDir, commonGitDir] = await Promise.all([
-      gitRawLine(['rev-parse', '--absolute-git-dir'], cwd),
-      gitRawLine(['rev-parse', '--git-common-dir'], cwd),
-    ])
-    return [absoluteGitDir, commonGitDir].map((path) => resolveFromCwd(path, cwd))
-  } catch {
-    return []
-  }
+  const [absoluteGitDir, commonGitDir] = await Promise.all([
+    gitRawLine(['rev-parse', '--absolute-git-dir'], cwd),
+    gitRawLine(['rev-parse', '--git-common-dir'], cwd),
+  ])
+  return [absoluteGitDir, commonGitDir].map((path) => resolveFromCwd(path, cwd))
 }
 
 // Only exit code 1 maps to null; other failures throw so callers fail closed.
