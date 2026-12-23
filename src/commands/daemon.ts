@@ -52,16 +52,21 @@ async function writeScheduleLog(logFile: string, result: CleanResult, cwd?: stri
   }
   // Git metadata (config, hooks, refs) must never be written by a scheduled log.
   const gitDirs = await getGitDirectories(root)
+  // Re-canonicalize after the await so a symlink swapped in during it is caught before the write.
+  const writePath = realpathOfExistingPrefix(resolvedPath)
+  if (!isPathInside(realpathOfExistingPrefix(root), writePath)) {
+    throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
+  }
   const insideGitDir = gitDirs.some((gitDir) => {
     const canonicalGitDir = realpathOfExistingPrefix(gitDir)
-    return canonicalLogPath === canonicalGitDir || isPathInside(canonicalGitDir, canonicalLogPath)
+    return writePath === canonicalGitDir || isPathInside(canonicalGitDir, writePath)
   })
   // Case-folded so `.GIT` is rejected on case-insensitive volumes where it names the same directory.
   if (insideGitDir || logFile.split(/[\\/]/).some((part) => part.toLowerCase() === '.git')) {
     throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
   }
-  mkdirSync(dirname(resolvedPath), { recursive: true })
-  appendFileSync(resolvedPath, formatLogLine(result), 'utf8')
+  mkdirSync(dirname(writePath), { recursive: true })
+  appendFileSync(writePath, formatLogLine(result), 'utf8')
 }
 
 function createCycleRunner(
