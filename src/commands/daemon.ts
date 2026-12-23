@@ -52,9 +52,11 @@ async function writeScheduleLog(logFile: string, result: CleanResult, cwd?: stri
   }
   // Git metadata (config, hooks, refs) must never be written by a scheduled log.
   const gitDirs = await getGitDirectories(root)
-  const insideGitDir = gitDirs.some(
-    (gitDir) => resolvedPath === gitDir || isPathInside(gitDir, resolvedPath),
-  )
+  const canonicalLogPath = realpathOfExistingPrefix(resolvedPath)
+  const insideGitDir = gitDirs.some((gitDir) => {
+    const canonicalGitDir = realpathOfExistingPrefix(gitDir)
+    return canonicalLogPath === canonicalGitDir || isPathInside(canonicalGitDir, canonicalLogPath)
+  })
   if (insideGitDir || logFile.split(/[\\/]/).includes('.git')) {
     throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
   }

@@ -211,6 +211,27 @@ describe('daemonCommand', () => {
     warnSpy.mockRestore()
   })
 
+  it.skipIf(process.platform === 'win32')('refuses schedule log files reached through a symlink into the git directory', async () => {
+    cleanMocks.cleanCommand.mockResolvedValue(makeResult())
+    const cwd = makeTempDir()
+    execFileSync('git', ['init', '-q'], { cwd })
+    symlinkSync(join(cwd, '.git'), join(cwd, 'git-alias'), 'dir')
+    const configPath = join(cwd, '.git', 'config')
+    const before = readFileSync(configPath, 'utf8')
+    const warnSpy = vi.spyOn(logger, 'warn')
+
+    await daemonCommand(
+      { ...baseConfig, schedule: { interval: 'daily', logFile: 'git-alias/config' } },
+      { runOnce: true },
+      cwd,
+    )
+
+    expect(readFileSync(configPath, 'utf8')).toBe(before)
+    expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('must be a path inside the repository'))
+    warnSpy.mockRestore()
+  })
+
   it('allows schedule log file names that start with two dots', async () => {
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
     const cwd = makeTempDir()

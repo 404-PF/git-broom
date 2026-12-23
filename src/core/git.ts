@@ -144,10 +144,14 @@ export async function getGitPath(path: string, cwd?: string): Promise<string> {
 }
 
 // Returns the per-worktree and shared git directories; empty when cwd is not a repository.
+// Queried separately so a path containing a newline cannot be split into two entries.
 export async function getGitDirectories(cwd?: string): Promise<string[]> {
   try {
-    const output = await git(['rev-parse', '--absolute-git-dir', '--git-common-dir'], cwd)
-    return output.split(/\r?\n/).map((line) => resolveFromCwd(line.trim(), cwd))
+    const [absoluteGitDir, commonGitDir] = await Promise.all([
+      git(['rev-parse', '--absolute-git-dir'], cwd),
+      git(['rev-parse', '--git-common-dir'], cwd),
+    ])
+    return [absoluteGitDir, commonGitDir].map((path) => resolveFromCwd(path, cwd))
   } catch {
     return []
   }
