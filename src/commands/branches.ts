@@ -26,7 +26,7 @@ const AGE_BUCKETS: readonly BranchAgeBucket[] = [
 const HISTOGRAM_BAR_WIDTH = 20
 
 function ageInDays(date: Date, now: Date): number {
-  return Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24))
+  return Math.max(0, Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24)))
 }
 
 const RELATIVE_DATE_UNITS = [
@@ -37,7 +37,7 @@ const RELATIVE_DATE_UNITS = [
 ]
 
 export function formatDate(date: Date, now = new Date()): string {
-  const diffDays = Math.max(0, ageInDays(date, now))
+  const diffDays = ageInDays(date, now)
   if (diffDays === 0) return 'today'
   const unit =
     RELATIVE_DATE_UNITS.find((candidate) => diffDays < candidate.maxDays) ??
@@ -98,7 +98,7 @@ export function getBranchAgeBucket(
   lastCommitDate: Date,
   now = new Date(),
 ): BranchAgeBucket {
-  const ageDays = Math.max(0, ageInDays(lastCommitDate, now))
+  const ageDays = ageInDays(lastCommitDate, now)
 
   const match = AGE_BUCKET_LIMITS.find((limit) => ageDays <= limit.maxDays)
   return match?.bucket ?? AGE_BUCKET_FALLBACK

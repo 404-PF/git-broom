@@ -17,6 +17,10 @@ describe('branch age histogram', () => {
     expect(getBranchAgeBucket(daysAgo(91), now)).toBe('90d+')
   })
 
+  it('clamps future-dated commits into the newest bucket', () => {
+    expect(getBranchAgeBucket(daysAgo(-3), now)).toBe('0-7d')
+  })
+
   it('includes every bucket and counts branches', () => {
     expect(
       buildBranchAgeHistogram(
@@ -43,6 +47,7 @@ describe('branch relative date formatting', () => {
       [364, '12 months ago'],
       [365, '1 years ago'],
       [730, '2 years ago'],
+      [-3, 'today'],
     ]
     for (const [days, expected] of cases) {
       expect(formatDate(daysAgo(days), now)).toBe(expected)
