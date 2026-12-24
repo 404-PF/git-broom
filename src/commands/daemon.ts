@@ -1,5 +1,5 @@
-import { appendFileSync, mkdirSync, realpathSync } from 'fs'
-import { basename, dirname, isAbsolute, resolve } from 'path'
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readlinkSync, realpathSync, statSync } from 'fs'
+import { basename, dirname, isAbsolute, join, parse, resolve } from 'path'
 import type { BroomConfig, CleanResult } from '../types/index.js'
 import { logger, humanLog } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
@@ -26,15 +26,59 @@ function formatLogLine(result: CleanResult): string {
   ].join(' ') + '\n'
 }
 
-// Canonicalizes a path whose trailing components may not exist yet, so symlinks in existing ancestors are followed.
-function realpathOfExistingPrefix(path: string): string {
+const MAX_SYMLINK_HOPS = 40
+
+function isDanglingSymlink(path: string): boolean {
+  return lstatSync(path).isSymbolicLink() && !existsSync(path)
+}
+
+interface HopBudget {
+  hops: number
+}
+
+// Walks a symlink target in filesystem order so `..` applies to the directory the kernel would reach,
+// not the lexically collapsed path (e.g. `alias/../x` with `alias -> nested/deep` is `nested/x`).
+function resolveLinkTarget(base: string, target: string, budget: HopBudget): string {
+  const root = parse(target).root
+  let current = isAbsolute(target) ? root : base
+  const separator = process.platform === 'win32' ? /[\\/]+/ : /\/+/
+  for (const part of target.slice(root.length).split(separator)) {
+    if (part === '' || part === '.') {
+      continue
+    }
+    if (part === '..') {
+      if (!existsSync(current) || !statSync(current).isDirectory()) {
+        throw new Error(`Cannot resolve ${target}: ${current} is not a directory`)
+      }
+      current = dirname(current)
+    } else {
+      current = canonicalize(join(current, part), budget)
+    }
+  }
+  return current
+}
+
+function canonicalize(path: string, budget: HopBudget): string {
   let current = path
   const missing: string[] = []
   while (!pathEntryExists(current) && dirname(current) !== current) {
     missing.unshift(basename(current))
     current = dirname(current)
   }
-  return resolve(realpathSync(current), ...missing)
+  if (!isDanglingSymlink(current)) {
+    return resolve(realpathSync(current), ...missing)
+  }
+  if (budget.hops++ >= MAX_SYMLINK_HOPS) {
+    throw new Error(`Too many levels of symbolic links resolving ${path}`)
+  }
+  const target = resolveLinkTarget(realpathSync(dirname(current)), readlinkSync(current), budget)
+  return resolve(target, ...missing)
+}
+
+// Canonicalizes a path whose trailing components may not exist yet, so symlinks in existing ancestors are followed.
+// A dangling symlink is replaced by its target so the containment checks apply to where the write actually lands.
+function realpathOfExistingPrefix(path: string): string {
+  return canonicalize(path, { hops: 0 })
 }
 
 const LOG_FILE_OUTSIDE_REPO_ERROR = 'schedule.logFile must be a path inside the repository'

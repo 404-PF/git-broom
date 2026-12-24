@@ -62,6 +62,11 @@ function makeResult(overrides: Partial<CleanResult> = {}): CleanResult {
   }
 }
 
+function runOnceWithLogFile(cwd: string, logFile: string, result: CleanResult = makeResult()) {
+  cleanMocks.cleanCommand.mockResolvedValue(result)
+  return daemonCommand({ ...baseConfig, schedule: { interval: 'daily', logFile } }, { runOnce: true }, cwd)
+}
+
 function createDeferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void
   let reject!: (reason?: unknown) => void
@@ -146,6 +151,66 @@ describe('daemonCommand', () => {
     expect(contents).toContain('deleted=1')
     expect(contents).toContain('prunedRemotes=1')
     expect(contents).toContain('garbageCollectionRun=true')
+  })
+
+  it.skipIf(process.platform === 'win32')('appends to the in-repo target of a dangling logFile symlink', async () => {
+    const cwd = makeTempDir()
+    execFileSync('git', ['init', '-q'], { cwd })
+    mkdirSync(join(cwd, 'logs'))
+    symlinkSync(join(cwd, 'missing', 'target.log'), join(cwd, 'logs', 'out.log'))
+
+    await runOnceWithLogFile(cwd, 'logs/out.log', makeResult({ deletedBranches: ['feature/old'] }))
+
+    expect(readFileSync(join(cwd, 'missing', 'target.log'), 'utf8')).toContain('deleted=1')
+  })
+
+  it.skipIf(process.platform === 'win32')('resolves `..` in a dangling logFile symlink target after following directory symlinks', async () => {
+    const cwd = makeTempDir()
+    execFileSync('git', ['init', '-q'], { cwd })
+    mkdirSync(join(cwd, 'nested', 'deep'), { recursive: true })
+    symlinkSync(join(cwd, 'nested', 'deep'), join(cwd, 'alias'), 'dir')
+    symlinkSync('alias/../target.log', join(cwd, 'out.log'))
+
+    await runOnceWithLogFile(cwd, 'out.log', makeResult({ deletedBranches: ['feature/old'] }))
+
+    expect(readFileSync(join(cwd, 'nested', 'target.log'), 'utf8')).toContain('deleted=1')
+    expect(existsSync(join(cwd, 'target.log'))).toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')('refuses a dangling logFile symlink whose target leaves the repository', async () => {
+    const cwd = makeTempDir()
+    const outside = makeTempDir()
+    symlinkSync(join(outside, 'missing', 'target.log'), join(cwd, 'out.log'))
+    const warnSpy = vi.spyOn(logger, 'warn')
+
+    await runOnceWithLogFile(cwd, 'out.log')
+
+    expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
+    expect(existsSync(join(outside, 'missing'))).toBe(false)
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('must be a path inside the repository'))
+    warnSpy.mockRestore()
+  })
+
+  it.skipIf(process.platform === 'win32')('refuses `..` after a missing component in a dangling logFile symlink target', async () => {
+    const cwd = makeTempDir()
+    execFileSync('git', ['init', '-q'], { cwd })
+    symlinkSync('missing/../inside.log', join(cwd, 'out.log'))
+
+    await runOnceWithLogFile(cwd, 'out.log')
+
+    expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
+    expect(existsSync(join(cwd, 'inside.log'))).toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')('treats backslashes in a POSIX logFile symlink target as filename characters', async () => {
+    const cwd = makeTempDir()
+    execFileSync('git', ['init', '-q'], { cwd })
+    symlinkSync('dir\\target.log', join(cwd, 'out.log'))
+
+    await runOnceWithLogFile(cwd, 'out.log', makeResult({ deletedBranches: ['feature/old'] }))
+
+    expect(readFileSync(join(cwd, 'dir\\target.log'), 'utf8')).toContain('deleted=1')
+    expect(existsSync(join(cwd, 'dir', 'target.log'))).toBe(false)
   })
 
   it('refuses schedule log files outside the repository', async () => {
