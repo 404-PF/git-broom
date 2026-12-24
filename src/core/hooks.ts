@@ -55,12 +55,7 @@ export interface HookCheckResult {
 }
 
 function compileTicketPattern(pattern: string): RegExp | null {
-  if (!isSafeTicketPattern(pattern)) return null;
-  try {
-    return new RegExp(pattern);
-  } catch {
-    return null;
-  }
+  return isSafeTicketPattern(pattern) ? new RegExp(pattern) : null;
 }
 
 function getBranchNamingReasons(
