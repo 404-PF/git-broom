@@ -440,6 +440,17 @@ describe('getMergedBranches', () => {
     expect(await getMergedBranches('/repo')).toEqual(['main', 'feature/in-worktree', 'feature/merged'])
   })
 
+  it('queries the local branch namespace with --merged=HEAD and strips the ref prefix', async () => {
+    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      if (args[0] === 'rev-parse') return { stdout: 'abc123' }
+      return { stdout: 'refs/heads/main\nrefs/heads/feat-done' }
+    }) as any)
+
+    expect(await getMergedBranches('/repo')).toEqual(['main', 'feat-done'])
+    const forEachRef = vi.mocked(execa).mock.calls.find((c) => (c[1] as string[])[0] === 'for-each-ref')!
+    expect(forEachRef[1]).toEqual(['for-each-ref', '--merged=HEAD', '--format=%(refname)', 'refs/heads/'])
+  })
+
   it('is not affected by color.ui=always, which colors `git branch` output', async () => {
     const colored = '\u001b[32m  feat-done\u001b[m\n\u001b[32m  main\u001b[m'
     vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
