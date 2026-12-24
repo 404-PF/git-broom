@@ -52,21 +52,19 @@ function resolveLinkTarget(base: string, target: string, budget: HopBudget): str
 
 function canonicalize(path: string, budget: HopBudget): string {
   let current = path
-  let missing: string[] = []
-  for (;;) {
-    while (!pathEntryExists(current) && dirname(current) !== current) {
-      missing.unshift(basename(current))
-      current = dirname(current)
-    }
-    if (!isDanglingSymlink(current)) {
-      return resolve(realpathSync(current), ...missing)
-    }
-    if (budget.hops++ >= MAX_SYMLINK_HOPS) {
-      throw new Error(`Too many levels of symbolic links resolving ${path}`)
-    }
-    const target = resolveLinkTarget(realpathSync(dirname(current)), readlinkSync(current), budget)
-    return resolve(target, ...missing)
+  const missing: string[] = []
+  while (!pathEntryExists(current) && dirname(current) !== current) {
+    missing.unshift(basename(current))
+    current = dirname(current)
   }
+  if (!isDanglingSymlink(current)) {
+    return resolve(realpathSync(current), ...missing)
+  }
+  if (budget.hops++ >= MAX_SYMLINK_HOPS) {
+    throw new Error(`Too many levels of symbolic links resolving ${path}`)
+  }
+  const target = resolveLinkTarget(realpathSync(dirname(current)), readlinkSync(current), budget)
+  return resolve(target, ...missing)
 }
 
 // Canonicalizes a path whose trailing components may not exist yet, so symlinks in existing ancestors are followed.
