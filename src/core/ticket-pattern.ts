@@ -9,7 +9,6 @@ type TicketPatternToken =
   | {
       type: 'quantifier'
       kind: 'star' | 'plus' | 'optional' | 'braced'
-      min: number
       max: number | null
     }
 
@@ -95,7 +94,6 @@ function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
       tokens.push({
         type: 'quantifier',
         kind: character === '*' ? 'star' : character === '+' ? 'plus' : 'optional',
-        min: character === '+' ? 1 : 0,
         max: character === '?' ? 1 : null,
       })
     } else if (character === '{') {
@@ -107,7 +105,6 @@ function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
       tokens.push({
         type: 'quantifier',
         kind: 'braced',
-        min: Number(bounds[1]),
         max: parseBraceMax(bounds),
       })
       index = end
