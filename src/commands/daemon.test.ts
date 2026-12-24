@@ -191,6 +191,28 @@ describe('daemonCommand', () => {
     warnSpy.mockRestore()
   })
 
+  it.skipIf(process.platform === 'win32')('refuses `..` after a missing component in a dangling logFile symlink target', async () => {
+    const cwd = makeTempDir()
+    execFileSync('git', ['init', '-q'], { cwd })
+    symlinkSync('missing/../inside.log', join(cwd, 'out.log'))
+
+    await runOnceWithLogFile(cwd, 'out.log')
+
+    expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
+    expect(existsSync(join(cwd, 'inside.log'))).toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')('treats backslashes in a POSIX logFile symlink target as filename characters', async () => {
+    const cwd = makeTempDir()
+    execFileSync('git', ['init', '-q'], { cwd })
+    symlinkSync('dir\\target.log', join(cwd, 'out.log'))
+
+    await runOnceWithLogFile(cwd, 'out.log', makeResult({ deletedBranches: ['feature/old'] }))
+
+    expect(readFileSync(join(cwd, 'dir\\target.log'), 'utf8')).toContain('deleted=1')
+    expect(existsSync(join(cwd, 'dir', 'target.log'))).toBe(false)
+  })
+
   it('refuses schedule log files outside the repository', async () => {
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
     const cwd = makeTempDir()

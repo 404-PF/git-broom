@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readlinkSync, realpathSync } from 'fs'
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readlinkSync, realpathSync, statSync } from 'fs'
 import { basename, dirname, isAbsolute, join, parse, resolve } from 'path'
 import type { BroomConfig, CleanResult } from '../types/index.js'
 import { logger, humanLog } from '../utils/logger.js'
@@ -41,11 +41,19 @@ interface HopBudget {
 function resolveLinkTarget(base: string, target: string, budget: HopBudget): string {
   const root = parse(target).root
   let current = isAbsolute(target) ? root : base
-  for (const part of target.slice(root.length).split(/[\\/]+/)) {
+  const separator = process.platform === 'win32' ? /[\\/]+/ : /\/+/
+  for (const part of target.slice(root.length).split(separator)) {
     if (part === '' || part === '.') {
       continue
     }
-    current = part === '..' ? dirname(current) : canonicalize(join(current, part), budget)
+    if (part === '..') {
+      if (!existsSync(current) || !statSync(current).isDirectory()) {
+        throw new Error(`Cannot resolve ${target}: ${current} is not a directory`)
+      }
+      current = dirname(current)
+    } else {
+      current = canonicalize(join(current, part), budget)
+    }
   }
   return current
 }
