@@ -210,8 +210,8 @@ function splitGitLines(output: string): string[] {
 }
 
 // Each record's first field is the ref with `namespace` stripped; remaining fields follow the format order.
-async function readForEachRefRecords(format: string, namespace: string, cwd?: string): Promise<string[][]> {
-  const output = await git(['for-each-ref', `--format=${format}`, namespace], cwd)
+async function readForEachRefRecords(format: string, namespace: string, cwd?: string, extraArgs: string[] = []): Promise<string[][]> {
+  const output = await git(['for-each-ref', ...extraArgs, `--format=${format}`, namespace], cwd)
   if (!output) return []
 
   return splitGitLines(output)
@@ -238,9 +238,8 @@ export async function getMergedBranches(cwd?: string): Promise<string[]> {
   const head = await gitOrNullOnExitOne(['rev-parse', '--verify', '--quiet', 'HEAD'], cwd)
   if (!head) return []
   // Plumbing output is not affected by color.ui and carries no current/worktree markers.
-  const output = await git(['for-each-ref', '--merged=HEAD', '--format=%(refname:lstrip=2)', 'refs/heads/'], cwd)
-  if (!output) return []
-  return splitGitLines(output).map((b) => b.trim())
+  const records = await readForEachRefRecords('%(refname)', LOCAL_BRANCH_NAMESPACE, cwd, ['--merged=HEAD'])
+  return records.map(([name = '']) => name)
 }
 
 async function listRemoteHeads(remote: string, cwd?: string): Promise<Map<string, string> | null> {
