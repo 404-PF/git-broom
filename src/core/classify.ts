@@ -9,20 +9,16 @@ export interface ClassifiedBranches {
   protected: GitBranch[]
 }
 
-export interface CleanupState {
-  currentBranch: string | null
-  localBranches: GitBranch[]
-  mergedNames: Set<string>
-  staleNames: Set<string>
-  classified: ClassifiedBranches
-  worktreeBranches: string[]
-}
-
 export interface LoadedClassifiedBranches {
   localBranches: GitBranch[]
   mergedNames: Set<string>
   staleNames: Set<string>
   classified: ClassifiedBranches
+}
+
+export interface CleanupState extends LoadedClassifiedBranches {
+  currentBranch: string | null
+  worktreeBranches: string[]
 }
 
 export async function loadClassifiedBranches(
