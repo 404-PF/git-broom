@@ -104,14 +104,6 @@ function findConfigFile(startDir: string): string | null {
   return dir === null ? null : join(dir, '.gitbroomrc')
 }
 
-function formatConfigError(error: unknown): string {
-  if (error instanceof SyntaxError) return error.message
-  if (error instanceof z.ZodError) {
-    return error.issues.map((issue) => `${issue.path.join('.') || 'root'}: ${issue.message}`).join('; ')
-  }
-  return errorMessage(error)
-}
-
 function issueDetails(prefix: string, issues: z.ZodIssue[]): string[] {
   return issues.map((issue) => `${[prefix, ...issue.path].join('.')}: ${issue.message}`)
 }
@@ -172,7 +164,7 @@ function parseConfigFile(path: string): Partial<BroomConfig> {
   try {
     parsed = JSON.parse(readFileSync(path, 'utf-8'))
   } catch (error) {
-    warnInvalidConfig(path, [formatConfigError(error)])
+    warnInvalidConfig(path, [errorMessage(error)])
     return {}
   }
 
