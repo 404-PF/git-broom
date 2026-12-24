@@ -41,6 +41,12 @@ function makeTempDir() {
   return makeSharedTempDir('daemon')
 }
 
+function makeGitRepo() {
+  const cwd = makeTempDir()
+  execFileSync('git', ['init', '-q'], { cwd })
+  return cwd
+}
+
 function makeResult(overrides: Partial<CleanResult> = {}): CleanResult {
   return {
     dryRun: true,
@@ -121,8 +127,7 @@ describe('daemonCommand', () => {
   })
 
   it('appends cleanup activity to the configured log file', async () => {
-    const cwd = makeTempDir()
-    execFileSync('git', ['init', '-q'], { cwd })
+    const cwd = makeGitRepo()
     const logFile = 'logs/git-broom.log'
     cleanMocks.cleanCommand.mockResolvedValue(
       makeResult({
@@ -154,8 +159,7 @@ describe('daemonCommand', () => {
   })
 
   it.skipIf(process.platform === 'win32')('appends to the in-repo target of a dangling logFile symlink', async () => {
-    const cwd = makeTempDir()
-    execFileSync('git', ['init', '-q'], { cwd })
+    const cwd = makeGitRepo()
     mkdirSync(join(cwd, 'logs'))
     symlinkSync(join(cwd, 'missing', 'target.log'), join(cwd, 'logs', 'out.log'))
 
@@ -165,8 +169,7 @@ describe('daemonCommand', () => {
   })
 
   it.skipIf(process.platform === 'win32')('resolves `..` in a dangling logFile symlink target after following directory symlinks', async () => {
-    const cwd = makeTempDir()
-    execFileSync('git', ['init', '-q'], { cwd })
+    const cwd = makeGitRepo()
     mkdirSync(join(cwd, 'nested', 'deep'), { recursive: true })
     symlinkSync(join(cwd, 'nested', 'deep'), join(cwd, 'alias'), 'dir')
     symlinkSync('alias/../target.log', join(cwd, 'out.log'))
@@ -192,8 +195,7 @@ describe('daemonCommand', () => {
   })
 
   it.skipIf(process.platform === 'win32')('refuses `..` after a missing component in a dangling logFile symlink target', async () => {
-    const cwd = makeTempDir()
-    execFileSync('git', ['init', '-q'], { cwd })
+    const cwd = makeGitRepo()
     symlinkSync('missing/../inside.log', join(cwd, 'out.log'))
 
     await runOnceWithLogFile(cwd, 'out.log')
@@ -203,8 +205,7 @@ describe('daemonCommand', () => {
   })
 
   it.skipIf(process.platform === 'win32')('treats backslashes in a POSIX logFile symlink target as filename characters', async () => {
-    const cwd = makeTempDir()
-    execFileSync('git', ['init', '-q'], { cwd })
+    const cwd = makeGitRepo()
     symlinkSync('dir\\target.log', join(cwd, 'out.log'))
 
     await runOnceWithLogFile(cwd, 'out.log', makeResult({ deletedBranches: ['feature/old'] }))
@@ -252,8 +253,7 @@ describe('daemonCommand', () => {
 
   it('refuses schedule log files inside the git directory', async () => {
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
-    const cwd = makeTempDir()
-    execFileSync('git', ['init', '-q'], { cwd })
+    const cwd = makeGitRepo()
     const configPath = join(cwd, '.git', 'config')
     const before = readFileSync(configPath, 'utf8')
     const warnSpy = vi.spyOn(logger, 'warn')
@@ -274,8 +274,7 @@ describe('daemonCommand', () => {
 
   it('refuses schedule log files whose .git component differs only in case', async () => {
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
-    const cwd = makeTempDir()
-    execFileSync('git', ['init', '-q'], { cwd })
+    const cwd = makeGitRepo()
     const warnSpy = vi.spyOn(logger, 'warn')
 
     await daemonCommand(
@@ -291,8 +290,7 @@ describe('daemonCommand', () => {
 
   it.skipIf(process.platform === 'win32')('refuses schedule log files reached through a symlink into the git directory', async () => {
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
-    const cwd = makeTempDir()
-    execFileSync('git', ['init', '-q'], { cwd })
+    const cwd = makeGitRepo()
     symlinkSync(join(cwd, '.git'), join(cwd, 'git-alias'), 'dir')
     const configPath = join(cwd, '.git', 'config')
     const before = readFileSync(configPath, 'utf8')
@@ -312,8 +310,7 @@ describe('daemonCommand', () => {
 
   it('allows schedule log file names that start with two dots', async () => {
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
-    const cwd = makeTempDir()
-    execFileSync('git', ['init', '-q'], { cwd })
+    const cwd = makeGitRepo()
     mkdirSync(join(cwd, 'logs'))
 
     await daemonCommand(
@@ -350,8 +347,7 @@ describe('daemonCommand', () => {
   })
 
   it('escapes control characters in the schedule log file path before printing', async () => {
-    const cwd = makeTempDir()
-    execFileSync('git', ['init', '-q'], { cwd })
+    const cwd = makeGitRepo()
     fsMocks.appendFileSync.mockImplementation(() => {})
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
 
