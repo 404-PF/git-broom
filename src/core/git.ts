@@ -154,9 +154,14 @@ export async function getGitPath(path: string, cwd?: string): Promise<string> {
 export async function getGitDirectories(cwd?: string): Promise<string[]> {
   const [absoluteGitDir, commonGitDir] = await Promise.all([
     gitRawLine(['rev-parse', '--absolute-git-dir'], cwd),
-    gitRawLine(['rev-parse', '--git-common-dir'], cwd),
+    getGitCommonDir(cwd),
   ])
-  return [absoluteGitDir, commonGitDir].map((path) => resolveFromCwd(path, cwd))
+  return [resolveFromCwd(absoluteGitDir, cwd), commonGitDir]
+}
+
+export async function getGitCommonDir(cwd?: string): Promise<string> {
+  const commonGitDir = await gitRawLine(['rev-parse', '--git-common-dir'], cwd)
+  return resolveFromCwd(commonGitDir, cwd)
 }
 
 // Only exit code 1 maps to null; other failures throw so callers fail closed.
@@ -173,7 +178,7 @@ async function gitOrNullOnExitOne(args: string[], cwd?: string): Promise<string 
 export async function getCurrentBranch(cwd?: string): Promise<string | null> {
   const ref = await gitOrNullOnExitOne(['symbolic-ref', '--quiet', 'HEAD'], cwd)
   if (ref === null) return null
-  return ref.startsWith(LOCAL_BRANCH_NAMESPACE) ? ref.slice(LOCAL_BRANCH_NAMESPACE.length) : null
+  return ref.startsWith(LOCAL_BRANCH_NAMESPACE) ? stripRefPrefix(ref, LOCAL_BRANCH_NAMESPACE) : null
 }
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{4}$/
@@ -470,8 +475,7 @@ export async function getRemotes(cwd?: string): Promise<string[]> {
 }
 
 export async function getGitDirSize(cwd?: string): Promise<number> {
-  const gitCommonDir = await git(['rev-parse', '--git-common-dir'], cwd)
-  return dirSize(resolve(cwd ?? process.cwd(), gitCommonDir))
+  return dirSize(await getGitCommonDir(cwd))
 }
 
 function dirSize(dir: string): number {

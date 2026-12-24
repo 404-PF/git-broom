@@ -581,7 +581,7 @@ describe('getGitDirSize', () => {
       const size = await getGitDirSize(worktree)
 
       expect(size).toBe(15)
-      expect(execa).toHaveBeenCalledWith('git', ['rev-parse', '--git-common-dir'], { cwd: worktree })
+      expect(execa).toHaveBeenCalledWith('git', ['rev-parse', '--git-common-dir'], { cwd: worktree, stripFinalNewline: false })
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
