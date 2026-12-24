@@ -394,6 +394,8 @@ describe('loadBranchState', () => {
 
   it('derives stale names from last commit date and merged names from git branch --merged', async () => {
     vi.mocked(execa).mockImplementation(gitMock((args) => {
+      if (args[0] === 'rev-parse') return { stdout: 'abc123' }
+      if (args.includes('--merged=HEAD')) return { stdout: 'main\nold-merged' }
       if (args[0] === 'for-each-ref') {
         return {
           stdout: [
@@ -402,7 +404,7 @@ describe('loadBranchState', () => {
           ].join('\n'),
         }
       }
-      return { stdout: '* main\n  old-merged' }
+      return { stdout: '' }
     }) as any)
 
     const state = await loadBranchState(90, '/repo')
@@ -432,16 +434,30 @@ describe('getMergedBranches', () => {
     vi.clearAllMocks()
   })
 
-  it('strips current (*) and worktree (+) markers from merged branch names', async () => {
-    vi.mocked(execa).mockResolvedValue({ stdout: '* main\n+ feature/in-worktree\n  feature/merged' } as any)
+  it('returns merged branch names from for-each-ref output', async () => {
+    vi.mocked(execa).mockResolvedValue({ stdout: 'main\nfeature/in-worktree\nfeature/merged' } as any)
 
     expect(await getMergedBranches('/repo')).toEqual(['main', 'feature/in-worktree', 'feature/merged'])
   })
 
-  it('ignores the detached HEAD pseudo-entry in merged branch output', async () => {
-    vi.mocked(execa).mockResolvedValue({ stdout: '* (HEAD detached at b35b641)\n  feature\n  master\n  old' } as any)
+  it('is not affected by color.ui=always in the user config', async () => {
+    const saved = { key: process.env.GIT_CONFIG_KEY_0, value: process.env.GIT_CONFIG_VALUE_0 }
+    process.env.GIT_CONFIG_KEY_0 = 'color.ui'
+    process.env.GIT_CONFIG_VALUE_0 = 'always'
+    try {
+      vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+        if (args[0] === 'rev-parse') return { stdout: 'abc123' }
+        return { stdout: 'main\nfeat-done' }
+      }) as any)
 
-    expect(await getMergedBranches('/repo')).toEqual(['feature', 'master', 'old'])
+      expect(await getMergedBranches('/repo')).toEqual(['main', 'feat-done'])
+      expect(vi.mocked(execa).mock.calls.some((c) => (c[1] as string[]).includes('--merged=HEAD'))).toBe(true)
+    } finally {
+      if (saved.key === undefined) delete process.env.GIT_CONFIG_KEY_0
+      else process.env.GIT_CONFIG_KEY_0 = saved.key
+      if (saved.value === undefined) delete process.env.GIT_CONFIG_VALUE_0
+      else process.env.GIT_CONFIG_VALUE_0 = saved.value
+    }
   })
 
   it('returns [] and skips branch --merged when HEAD is unborn (empty repo)', async () => {
