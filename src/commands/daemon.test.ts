@@ -164,6 +164,19 @@ describe('daemonCommand', () => {
     expect(readFileSync(join(cwd, 'missing', 'target.log'), 'utf8')).toContain('deleted=1')
   })
 
+  it.skipIf(process.platform === 'win32')('resolves `..` in a dangling logFile symlink target after following directory symlinks', async () => {
+    const cwd = makeTempDir()
+    execFileSync('git', ['init', '-q'], { cwd })
+    mkdirSync(join(cwd, 'nested', 'deep'), { recursive: true })
+    symlinkSync(join(cwd, 'nested', 'deep'), join(cwd, 'alias'), 'dir')
+    symlinkSync('alias/../target.log', join(cwd, 'out.log'))
+
+    await runOnceWithLogFile(cwd, 'out.log', makeResult({ deletedBranches: ['feature/old'] }))
+
+    expect(readFileSync(join(cwd, 'nested', 'target.log'), 'utf8')).toContain('deleted=1')
+    expect(existsSync(join(cwd, 'target.log'))).toBe(false)
+  })
+
   it.skipIf(process.platform === 'win32')('refuses a dangling logFile symlink whose target leaves the repository', async () => {
     const cwd = makeTempDir()
     const outside = makeTempDir()
