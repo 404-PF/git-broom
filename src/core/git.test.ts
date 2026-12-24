@@ -440,24 +440,16 @@ describe('getMergedBranches', () => {
     expect(await getMergedBranches('/repo')).toEqual(['main', 'feature/in-worktree', 'feature/merged'])
   })
 
-  it('is not affected by color.ui=always in the user config', async () => {
-    const saved = { key: process.env.GIT_CONFIG_KEY_0, value: process.env.GIT_CONFIG_VALUE_0 }
-    process.env.GIT_CONFIG_KEY_0 = 'color.ui'
-    process.env.GIT_CONFIG_VALUE_0 = 'always'
-    try {
-      vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
-        if (args[0] === 'rev-parse') return { stdout: 'abc123' }
-        return { stdout: 'main\nfeat-done' }
-      }) as any)
+  it('is not affected by color.ui=always, which colors `git branch` output', async () => {
+    const colored = '\u001b[32m  feat-done\u001b[m\n\u001b[32m  main\u001b[m'
+    vi.mocked(execa).mockImplementation((async (_cmd: string, args: string[]) => {
+      if (args[0] === 'rev-parse') return { stdout: 'abc123' }
+      if (args[0] === 'branch') return { stdout: colored }
+      return { stdout: 'main\nfeat-done' }
+    }) as any)
 
-      expect(await getMergedBranches('/repo')).toEqual(['main', 'feat-done'])
-      expect(vi.mocked(execa).mock.calls.some((c) => (c[1] as string[]).includes('--merged=HEAD'))).toBe(true)
-    } finally {
-      if (saved.key === undefined) delete process.env.GIT_CONFIG_KEY_0
-      else process.env.GIT_CONFIG_KEY_0 = saved.key
-      if (saved.value === undefined) delete process.env.GIT_CONFIG_VALUE_0
-      else process.env.GIT_CONFIG_VALUE_0 = saved.value
-    }
+    expect(await getMergedBranches('/repo')).toEqual(['main', 'feat-done'])
+    expect(vi.mocked(execa).mock.calls.some((c) => (c[1] as string[])[0] === 'branch')).toBe(false)
   })
 
   it('returns [] and skips branch --merged when HEAD is unborn (empty repo)', async () => {
