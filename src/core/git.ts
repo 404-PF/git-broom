@@ -237,12 +237,10 @@ export async function getMergedBranches(cwd?: string): Promise<string[]> {
   // An unborn HEAD (no commits yet) makes `git branch --merged` fail, so there is nothing merged.
   const head = await gitOrNullOnExitOne(['rev-parse', '--verify', '--quiet', 'HEAD'], cwd)
   if (!head) return []
-  const output = await git(['branch', '--merged'], cwd)
+  // Plumbing output is not affected by color.ui and carries no current/worktree markers.
+  const output = await git(['for-each-ref', '--merged=HEAD', '--format=%(refname:lstrip=2)', 'refs/heads/'], cwd)
   if (!output) return []
-  return splitGitLines(output)
-    .map((b) => b.trim().replace(/^[*+]\s+/, ''))
-    // A detached HEAD appears as a pseudo-entry such as `(HEAD detached at abc123)`, not a branch.
-    .filter((b) => b && !/^\((HEAD detached|no branch)/.test(b))
+  return splitGitLines(output).map((b) => b.trim())
 }
 
 async function listRemoteHeads(remote: string, cwd?: string): Promise<Map<string, string> | null> {
