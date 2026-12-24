@@ -39,8 +39,8 @@ function buildSafetyCorpus(): string[] {
 
 // Characterization of isSafeTicketPattern: adjacent unbounded quantifiers are only rejected
 // when their atoms can match the same text (e.g. `a*b*` and `[A-Z]+\d+` are accepted).
-const SAFETY_CORPUS_ACCEPT_COUNT = 31751
-const SAFETY_CORPUS_FINGERPRINT = '9644f70df0ecd7e36f416822928b2e9b5872738394d45abbe1a3f9c08fba74f2'
+const SAFETY_CORPUS_ACCEPT_COUNT = 31931
+const SAFETY_CORPUS_FINGERPRINT = '245061dc4c9aac2211be6ce407bed9b5b9ca08e3eedd2e6d96874bf84ba6b061'
 
 const SAFETY_CASES: Array<[string, boolean]> = [
   ['[A-Z]+-\\d+', true],
@@ -98,8 +98,28 @@ const SAFETY_CASES: Array<[string, boolean]> = [
   ['x'.repeat(129), false],
 ]
 
+const SEPARATOR_SAFETY_CASES: Array<[string, boolean]> = [
+  ['[A-Z]+_[A-Z]+', true],
+  ['[A-Z]+\\.[A-Z]+', true],
+  ['[A-Z]+:[A-Z]+', true],
+  ['[A-Z]+_[A-Z]+-\\d+', false],
+  ['[A-Z]+_[A-Z0-9]+', true],
+  ['[A-Z]+_[A-Z]+_[A-Z]+', false],
+  ['[A-Z]+[_-][A-Z]+', false],
+]
+
+const NON_ASCII_AND_ANCHOR_SAFETY_CASES: Array<[string, boolean]> = [
+  ['é+[^\\x00-~]é+!', false],
+  ['é+\\W+é+!', false],
+  ['a*$a*X', false],
+  ['a*^a*X', false],
+  ['[A-Z]+é[A-Z]+', true],
+  ['.+é.+', false],
+]
+
 describe('isSafeTicketPattern characterization', () => {
-  it.each(SAFETY_CASES)('classifies %j as safe=%s', (pattern, expected) => {
+  const allSafetyCases = [...SAFETY_CASES, ...SEPARATOR_SAFETY_CASES, ...NON_ASCII_AND_ANCHOR_SAFETY_CASES]
+  it.each(allSafetyCases)('classifies %j as safe=%s', (pattern, expected) => {
     expect(isSafeTicketPattern(pattern)).toBe(expected)
   })
 

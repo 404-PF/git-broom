@@ -86,6 +86,9 @@ function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
         text: value.slice(index, characterClass.end + 1),
       })
       index = characterClass.end
+    } else if (character === '^' || character === '$') {
+      // Anchors are zero-width, so they must not act as separators between quantifiers.
+      continue
     } else if (character === '.') {
       tokens.push({ type: 'atom', kind: 'dot', broad: true, text: '.' })
     } else if (character === '-') {
@@ -120,9 +123,9 @@ type HyphenToken = Extract<TicketPatternToken, { type: 'hyphen' }>
 
 interface AmbiguityScanState {
   hasUnboundedQuantifier: boolean
-  hasLiteralHyphenSinceUnbounded: boolean
+  // ASCII literal characters seen since the last unbounded quantifier that no atom matches.
+  separatorCharacters: Set<string>
   previousAtomIsHyphen: boolean
-  hasHyphenMatchingAtomSinceUnbounded: boolean
   lastAtom: AtomToken | null
   atomBeforeUnbounded: AtomToken | null
 }
@@ -130,9 +133,8 @@ interface AmbiguityScanState {
 function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean {
   const state: AmbiguityScanState = {
     hasUnboundedQuantifier: false,
-    hasLiteralHyphenSinceUnbounded: false,
+    separatorCharacters: new Set(),
     previousAtomIsHyphen: false,
-    hasHyphenMatchingAtomSinceUnbounded: false,
     lastAtom: null,
     atomBeforeUnbounded: null,
   }
@@ -154,39 +156,67 @@ function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean
 }
 
 function applyHyphen(state: AmbiguityScanState, token: HyphenToken): void {
-  if (!token.escaped) state.hasLiteralHyphenSinceUnbounded = true
+  if (!token.escaped) addSeparatorCharacter(state, '-')
   state.previousAtomIsHyphen = true
 }
 
 function applyAtom(state: AmbiguityScanState, token: AtomToken): void {
-  state.hasHyphenMatchingAtomSinceUnbounded ||= atomMayMatchHyphen(token)
   state.previousAtomIsHyphen = false
   state.lastAtom = token
+  // Removes candidates first so a literal does not invalidate itself.
+  for (const character of state.separatorCharacters) {
+    if (atomMayMatchCharacter(token, character)) state.separatorCharacters.delete(character)
+  }
+  const single = singleCharacterOf(token)
+  if (single !== null) addSeparatorCharacter(state, single)
 }
 
-// A literal hyphen only separates two unbounded quantifiers when no atom can consume it.
-function atomMayMatchHyphen(atom: AtomToken): boolean {
-  if (atom.kind === 'literal') return atom.text === '-'
+// A literal only separates two unbounded quantifiers when the atom before the first one
+// and every atom after it cannot consume that character.
+function addSeparatorCharacter(state: AmbiguityScanState, character: string): void {
+  const before = state.atomBeforeUnbounded
+  if (before !== null && atomMayMatchCharacter(before, character)) return
+  state.separatorCharacters.add(character)
+}
+
+// Conservative: atoms whose ASCII matches cannot be enumerated are assumed to match. Non-ASCII
+// characters are only known to be excluded by a non-broad ASCII class or an exact literal.
+function atomMayMatchCharacter(atom: AtomToken, character: string): boolean {
+  if (atom.kind === 'literal') return atom.text === character
+  if (!/^[\x00-\x7f]$/.test(character)) {
+    return !(atom.kind === 'class' && !atom.broad && asciiCharacterSet(atom) !== null)
+  }
   const characters = asciiCharacterSet(atom)
-  return characters === null || characters.has('-')
+  return characters === null || characters.has(character)
 }
 
-// Two unbounded quantifiers only conflict when their atoms can match the same text.
+// Returns the only character an atom can match, e.g. `-`, `_` or `\.`. A negated class such as
+// `[^\x00-~]` has a singleton ASCII set but also matches non-ASCII text, so it is rejected.
+function singleCharacterOf(atom: AtomToken): string | null {
+  if (atom.kind === 'literal') return atom.text
+  if (atom.kind === 'class' && atom.text.includes('[^')) return null
+  const characters = asciiCharacterSet(atom)
+  return characters?.size === 1 ? [...characters][0] : null
+}
+
+// Two unbounded quantifiers only conflict when their atoms can match the same text, unless a
+// separator character sits between them that the quantified atom cannot consume.
 function isAmbiguousUnboundedQuantifier(state: AmbiguityScanState): boolean {
   if (state.previousAtomIsHyphen) return true
+  const lastAtom = state.lastAtom
+  const hasSeparator =
+    lastAtom !== null &&
+    [...state.separatorCharacters].some((character) => !atomMayMatchCharacter(lastAtom, character))
   return (
     state.hasUnboundedQuantifier &&
-    (!state.hasLiteralHyphenSinceUnbounded ||
-      state.hasHyphenMatchingAtomSinceUnbounded ||
-      (state.atomBeforeUnbounded !== null && atomMayMatchHyphen(state.atomBeforeUnbounded))) &&
+    !hasSeparator &&
     atomsMayOverlap(state.atomBeforeUnbounded, state.lastAtom)
   )
 }
 
 function applyUnboundedQuantifier(state: AmbiguityScanState): void {
   state.hasUnboundedQuantifier = true
-  state.hasLiteralHyphenSinceUnbounded = false
-  state.hasHyphenMatchingAtomSinceUnbounded = false
+  state.separatorCharacters.clear()
   state.previousAtomIsHyphen = false
   state.atomBeforeUnbounded = state.lastAtom
 }
