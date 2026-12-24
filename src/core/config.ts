@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { readFileSync, existsSync, realpathSync } from 'fs'
+import { readFileSync, existsSync } from 'fs'
 import { join, dirname, resolve } from 'path'
 import { homedir } from 'os'
 import { logger } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
-import { isPathInside } from '../utils/fs.js'
+import { canonicalPath, isPathInside } from '../utils/fs.js'
 import { isValidStaleDays, STALE_DAYS_MESSAGE } from '../utils/stale-days.js'
 import { SCHEDULE_INTERVALS, type BranchNamingConfig, type BroomConfig } from '../types/index.js'
 import { BUILT_IN_PROTECTED_BRANCHES } from './safety.js'
@@ -216,16 +216,6 @@ const CLI_ONLY_SAFETY_KEYS = ['dryRun', 'skipConfirmation'] as const
 // `aggressive` is also CLI-only when set in a repo-local file, but a user's home-level
 // .gitbroomrc is trusted and may still set it.
 const REPO_LOCAL_CLI_ONLY_KEYS = ['aggressive'] as const
-
-// Symlinks are resolved so that lexical ancestry matches the real filesystem layout.
-function canonicalPath(path: string): string {
-  const absolute = resolve(path)
-  try {
-    return realpathSync(absolute)
-  } catch {
-    return absolute
-  }
-}
 
 function isHomeLevelConfig(configFile: string, repoDir: string): boolean {
   const home = canonicalPath(homedir())
