@@ -148,6 +148,42 @@ describe('daemonCommand', () => {
     expect(contents).toContain('garbageCollectionRun=true')
   })
 
+  it.skipIf(process.platform === 'win32')('appends to the in-repo target of a dangling logFile symlink', async () => {
+    cleanMocks.cleanCommand.mockResolvedValue(makeResult({ deletedBranches: ['feature/old'] }))
+    const cwd = makeTempDir()
+    execFileSync('git', ['init', '-q'], { cwd })
+    mkdirSync(join(cwd, 'logs'))
+    symlinkSync(join(cwd, 'missing', 'target.log'), join(cwd, 'logs', 'out.log'))
+
+    await daemonCommand(
+      { ...baseConfig, schedule: { interval: 'daily', logFile: 'logs/out.log' } },
+      { runOnce: true },
+      cwd,
+    )
+
+    const contents = readFileSync(join(cwd, 'missing', 'target.log'), 'utf8')
+    expect(contents).toContain('deleted=1')
+  })
+
+  it.skipIf(process.platform === 'win32')('refuses a dangling logFile symlink whose target leaves the repository', async () => {
+    cleanMocks.cleanCommand.mockResolvedValue(makeResult())
+    const cwd = makeTempDir()
+    const outside = makeTempDir()
+    symlinkSync(join(outside, 'missing', 'target.log'), join(cwd, 'out.log'))
+    const warnSpy = vi.spyOn(logger, 'warn')
+
+    await daemonCommand(
+      { ...baseConfig, schedule: { interval: 'daily', logFile: 'out.log' } },
+      { runOnce: true },
+      cwd,
+    )
+
+    expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
+    expect(existsSync(join(outside, 'missing'))).toBe(false)
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('must be a path inside the repository'))
+    warnSpy.mockRestore()
+  })
+
   it('refuses schedule log files outside the repository', async () => {
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
     const cwd = makeTempDir()

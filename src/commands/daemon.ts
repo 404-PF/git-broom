@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, realpathSync } from 'fs'
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readlinkSync, realpathSync } from 'fs'
 import { basename, dirname, isAbsolute, resolve } from 'path'
 import type { BroomConfig, CleanResult } from '../types/index.js'
 import { logger, humanLog } from '../utils/logger.js'
@@ -26,15 +26,31 @@ function formatLogLine(result: CleanResult): string {
   ].join(' ') + '\n'
 }
 
+const MAX_SYMLINK_HOPS = 40
+
+function isDanglingSymlink(path: string): boolean {
+  return lstatSync(path).isSymbolicLink() && !existsSync(path)
+}
+
 // Canonicalizes a path whose trailing components may not exist yet, so symlinks in existing ancestors are followed.
+// A dangling symlink is replaced by its target so the containment checks apply to where the write actually lands.
 function realpathOfExistingPrefix(path: string): string {
   let current = path
-  const missing: string[] = []
-  while (!pathEntryExists(current) && dirname(current) !== current) {
-    missing.unshift(basename(current))
-    current = dirname(current)
+  let missing: string[] = []
+  for (let hops = 0; ; hops++) {
+    while (!pathEntryExists(current) && dirname(current) !== current) {
+      missing.unshift(basename(current))
+      current = dirname(current)
+    }
+    if (!isDanglingSymlink(current)) {
+      return resolve(realpathSync(current), ...missing)
+    }
+    if (hops >= MAX_SYMLINK_HOPS) {
+      throw new Error(`Too many levels of symbolic links resolving ${path}`)
+    }
+    current = resolve(dirname(current), readlinkSync(current), ...missing)
+    missing = []
   }
-  return resolve(realpathSync(current), ...missing)
 }
 
 const LOG_FILE_OUTSIDE_REPO_ERROR = 'schedule.logFile must be a path inside the repository'
