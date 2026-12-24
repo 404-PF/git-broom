@@ -12,6 +12,7 @@ import type {
 import { getBranchAuthors } from '../core/git.js'
 import { loadClassifiedBranches, type ClassifiedBranches } from '../core/classify.js'
 import { logger } from '../utils/logger.js'
+import { pluralize } from '../utils/text.js'
 
 const AGE_BUCKET_LIMITS: readonly { maxDays: number; bucket: BranchAgeBucket }[] = [
   { maxDays: 7, bucket: '0-7d' },
@@ -29,11 +30,14 @@ function ageInDays(date: Date, now: Date): number {
   return Math.max(0, Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24)))
 }
 
-const RELATIVE_DATE_UNITS = [
-  { maxDays: 30, unitDays: 1, singular: 'day', plural: 'days' },
-  // Month/year singular forms match the plural wording so output stays unchanged.
-  { maxDays: 365, unitDays: 30, singular: 'months', plural: 'months' },
-  { maxDays: Infinity, unitDays: 365, singular: 'years', plural: 'years' },
+const RELATIVE_DATE_UNITS: readonly {
+  maxDays: number
+  unitDays: number
+  label: (count: number) => string
+}[] = [
+  { maxDays: 30, unitDays: 1, label: (count) => pluralize(count, 'day', 'days') },
+  { maxDays: 365, unitDays: 30, label: () => 'months' },
+  { maxDays: Infinity, unitDays: 365, label: () => 'years' },
 ]
 
 export function formatDate(date: Date, now = new Date()): string {
@@ -43,8 +47,7 @@ export function formatDate(date: Date, now = new Date()): string {
     RELATIVE_DATE_UNITS.find((candidate) => diffDays < candidate.maxDays) ??
     RELATIVE_DATE_UNITS[RELATIVE_DATE_UNITS.length - 1]
   const count = Math.floor(diffDays / unit.unitDays)
-  const label = count === 1 ? unit.singular : unit.plural
-  return `${count} ${label} ago`
+  return `${count} ${unit.label(count)} ago`
 }
 
 function branchRow(branch: BranchReportEntry, category: string, showAuthors: boolean): string[] {
