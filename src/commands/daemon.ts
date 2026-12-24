@@ -48,7 +48,7 @@ function realpathOfExistingPrefix(path: string): string {
     if (hops >= MAX_SYMLINK_HOPS) {
       throw new Error(`Too many levels of symbolic links resolving ${path}`)
     }
-    current = resolve(dirname(current), readlinkSync(current), ...missing)
+    current = resolve(realpathSync(dirname(current)), readlinkSync(current), ...missing)
     missing = []
   }
 }
