@@ -1,25 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BroomConfig, GitBranch } from '../types/index.js'
 
-const gitMocks = vi.hoisted(() => ({
-  getCurrentBranch: vi.fn(),
-  loadBranchState: vi.fn(),
-  getUpstreamSyncedBranches: vi.fn(),
-  getWorktreeBranches: vi.fn(),
-  getDanglingObjects: vi.fn(),
-  getDanglingObjectsResult: vi.fn(async (cwd?: string) => {
-    try {
-      return { objects: await gitMocks.getDanglingObjects(cwd) }
-    } catch (error) {
-      return { objects: [], error: error instanceof Error ? error.message : String(error) }
-    }
-  }),
-  getRemotes: vi.fn(),
-  getGitDirSize: vi.fn(),
-  deleteBranch: vi.fn(),
-  pruneRemote: vi.fn(),
-  garbageCollect: vi.fn(),
-}))
+const gitMocks = await vi.hoisted(async () => {
+  const { danglingObjectsResultAdapter } = await import('../test-utils/git-mocks.js')
+  const getDanglingObjects = vi.fn()
+  return {
+    getCurrentBranch: vi.fn(),
+    loadBranchState: vi.fn(),
+    getUpstreamSyncedBranches: vi.fn(),
+    getWorktreeBranches: vi.fn(),
+    getDanglingObjects,
+    getDanglingObjectsResult: vi.fn(danglingObjectsResultAdapter(getDanglingObjects)),
+    getRemotes: vi.fn(),
+    getGitDirSize: vi.fn(),
+    deleteBranch: vi.fn(),
+    pruneRemote: vi.fn(),
+    garbageCollect: vi.fn(),
+  }
+})
 
 const safetyMocks = vi.hoisted(() => ({
   isProtectedBranch: vi.fn(),
