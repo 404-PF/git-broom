@@ -187,6 +187,8 @@ function parseStaleDays(value: string | undefined): number | undefined {
   return days
 }
 
+let resolvedJson: boolean | undefined
+
 async function loadCommandContext(cmd: Command, extra: Partial<BroomConfig> = {}) {
   const parentOpts = readGlobalOverrides(cmd)
   const config = resolveConfig(parentOpts.repo, {
@@ -197,6 +199,7 @@ async function loadCommandContext(cmd: Command, extra: Partial<BroomConfig> = {}
     json: parentOpts.json,
     ...extra,
   })
+  resolvedJson = config.json
   await ensureGitRepo(parentOpts.repo)
   return { config, repo: parentOpts.repo }
 }
@@ -210,12 +213,14 @@ async function ensureGitRepo(repoPath: string) {
 
 export async function main(argv?: string[]) {
   const program = createProgram()
+  resolvedJson = undefined
   try {
     await program.parseAsync(argv)
   } catch (error) {
     const message = errorMessage(error)
     const { repo, json } = program.opts<GlobalOptions>()
-    if (resolveConfig(repo, { json }).json) {
+    const useJson = resolvedJson ?? resolveConfig(repo, { json }).json
+    if (useJson) {
       logger.json({ error: message })
     } else {
       logger.error(message)

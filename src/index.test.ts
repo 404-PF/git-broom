@@ -91,6 +91,34 @@ describe('CLI top-level error handling', () => {
     expect(process.exitCode).toBe(1)
   })
 
+  it('warns about an invalid config only once when a non-git --repo fails', async () => {
+    const repo = makeTempDir()
+    writeFileSync(join(repo, '.gitbroomrc'), JSON.stringify({ staleDays: 1.5 }))
+    gitMocks.isGitRepo.mockResolvedValueOnce(false)
+    const warnSpy = vi.spyOn(logger, 'warnStderr').mockImplementation(() => {})
+
+    await main(['node', 'git-broom', '--repo', repo, 'status'])
+
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(logger.error).toHaveBeenCalledWith(`Not a git repository: ${repo}`)
+    expect(process.exitCode).toBe(1)
+  })
+
+  it('honors config-backed json for a non-git --repo without repeating the config warning', async () => {
+    const repo = makeTempDir()
+    writeFileSync(join(repo, '.gitbroomrc'), JSON.stringify({ json: true, staleDays: 1.5 }))
+    gitMocks.isGitRepo.mockResolvedValueOnce(false)
+    const warnSpy = vi.spyOn(logger, 'warnStderr').mockImplementation(() => {})
+
+    await main(['node', 'git-broom', '--repo', repo, 'status'])
+
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(logger.json).toHaveBeenCalledTimes(1)
+    expect(logger.json).toHaveBeenCalledWith({ error: `Not a git repository: ${repo}` })
+    expect(logger.error).not.toHaveBeenCalled()
+    expect(process.exitCode).toBe(1)
+  })
+
   it('emits a single JSON error for a non-git --repo under --json', async () => {
     const repo = makeTempDir()
     gitMocks.isGitRepo.mockResolvedValueOnce(false)
