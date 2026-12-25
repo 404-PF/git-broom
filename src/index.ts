@@ -187,7 +187,13 @@ function parseStaleDays(value: string | undefined): number | undefined {
   return days
 }
 
-let resolvedJson: boolean | undefined
+const resolvedJsonByProgram = new WeakMap<Command, boolean>()
+
+function rootProgram(cmd: Command): Command {
+  let current = cmd
+  while (current.parent) current = current.parent
+  return current
+}
 
 async function loadCommandContext(cmd: Command, extra: Partial<BroomConfig> = {}) {
   const parentOpts = readGlobalOverrides(cmd)
@@ -199,7 +205,7 @@ async function loadCommandContext(cmd: Command, extra: Partial<BroomConfig> = {}
     json: parentOpts.json,
     ...extra,
   })
-  resolvedJson = config.json
+  resolvedJsonByProgram.set(rootProgram(cmd), config.json)
   await ensureGitRepo(parentOpts.repo)
   return { config, repo: parentOpts.repo }
 }
@@ -213,13 +219,12 @@ async function ensureGitRepo(repoPath: string) {
 
 export async function main(argv?: string[]) {
   const program = createProgram()
-  resolvedJson = undefined
   try {
     await program.parseAsync(argv)
   } catch (error) {
     const message = errorMessage(error)
     const { repo, json } = program.opts<GlobalOptions>()
-    const useJson = resolvedJson ?? resolveConfig(repo, { json }).json
+    const useJson = resolvedJsonByProgram.get(program) ?? resolveConfig(repo, { json }).json
     if (useJson) {
       logger.json({ error: message })
     } else {
