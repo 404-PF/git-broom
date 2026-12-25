@@ -39,10 +39,6 @@ function hasBalancedBrackets(pattern: string): boolean {
   return depth === 0
 }
 
-function cloneDefaultBranchNaming(): BranchNamingConfig {
-  return structuredClone(DEFAULT_BRANCH_NAMING)
-}
-
 const scheduleSchema = z.object({
   interval: z.enum(SCHEDULE_INTERVALS),
   logFile: z.string().min(1).optional(),
@@ -66,19 +62,18 @@ const branchNamingSchema = z.object({
 })
 
 const configSchema = z.object({
-  protectedBranches: z.array(z.string()).default([...BUILT_IN_PROTECTED_BRANCHES]),
+  protectedBranches: z.array(z.string()),
   staleDays: z
     .number()
     .int()
-    .pipe(z.number().refine(isValidStaleDays, STALE_DAYS_MESSAGE))
-    .default(DEFAULT_CONFIG.staleDays),
-  dryRun: z.boolean().default(DEFAULT_CONFIG.dryRun),
-  aggressive: z.boolean().default(DEFAULT_CONFIG.aggressive),
-  skipConfirmation: z.boolean().default(DEFAULT_CONFIG.skipConfirmation),
-  verbose: z.boolean().default(DEFAULT_CONFIG.verbose),
-  json: z.boolean().default(DEFAULT_CONFIG.json),
+    .pipe(z.number().refine(isValidStaleDays, STALE_DAYS_MESSAGE)),
+  dryRun: z.boolean(),
+  aggressive: z.boolean(),
+  skipConfirmation: z.boolean(),
+  verbose: z.boolean(),
+  json: z.boolean(),
   schedule: scheduleSchema.optional(),
-  branchNaming: branchNamingSchema.default(cloneDefaultBranchNaming),
+  branchNaming: branchNamingSchema,
 })
 
 function createDefaultConfig(): BroomConfig {
