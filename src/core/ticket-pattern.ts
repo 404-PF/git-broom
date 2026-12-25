@@ -4,7 +4,14 @@ const MAX_QUANTIFIER_BOUND = 100
 const multiCharacterEscape = /^\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|c[A-Za-z]|0[0-7]*)/
 
 type TicketPatternToken =
-  | { type: 'atom'; kind: 'literal' | 'escape' | 'class' | 'dot'; broad: boolean; text: string }
+  | {
+      type: 'atom'
+      kind: 'literal' | 'escape' | 'class' | 'dot'
+      broad: boolean
+      text: string
+      // Null when the atom may match non-ASCII text or its ASCII matches cannot be enumerated.
+      ascii: Set<string> | null
+    }
   | { type: 'hyphen'; escaped: boolean }
   | {
       type: 'quantifier'
@@ -59,6 +66,10 @@ function parseBraceMax(bounds: RegExpExecArray): number | null {
   return Number(bounds[2])
 }
 
+function atomToken(kind: AtomToken['kind'], broad: boolean, text: string): AtomToken {
+  return { type: 'atom', kind, broad, text, ascii: asciiCharacterSet({ kind, text }) }
+}
+
 // Splits a ticket pattern into atoms, hyphens and quantifiers. Returns null for any
 // syntax outside the supported subset.
 function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
@@ -74,23 +85,20 @@ function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
       } else {
         const text = multiCharacterEscape.exec(value.slice(index))?.[0] ?? `\\${escape}`
         index += text.length - 1
-        tokens.push({ type: 'atom', kind: 'escape', broad: escape !== 'd', text })
+        tokens.push(atomToken('escape', escape !== 'd', text))
       }
     } else if (character === '[') {
       const characterClass = readCharacterClass(value, index)
       if (!characterClass) return null
-      tokens.push({
-        type: 'atom',
-        kind: 'class',
-        broad: characterClass.broad,
-        text: value.slice(index, characterClass.end + 1),
-      })
+      tokens.push(
+        atomToken('class', characterClass.broad, value.slice(index, characterClass.end + 1)),
+      )
       index = characterClass.end
     } else if (character === '^' || character === '$') {
       // Anchors are zero-width, so they must not act as separators between quantifiers.
       continue
     } else if (character === '.') {
-      tokens.push({ type: 'atom', kind: 'dot', broad: true, text: '.' })
+      tokens.push(atomToken('dot', true, '.'))
     } else if (character === '-') {
       tokens.push({ type: 'hyphen', escaped: false })
     } else if (character === '*' || character === '+' || character === '?') {
@@ -112,7 +120,7 @@ function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
       })
       index = end
     } else {
-      tokens.push({ type: 'atom', kind: 'literal', broad: false, text: character })
+      tokens.push(atomToken('literal', false, character))
     }
   }
   return tokens
@@ -184,10 +192,9 @@ function addSeparatorCharacter(state: AmbiguityScanState, character: string): vo
 function atomMayMatchCharacter(atom: AtomToken, character: string): boolean {
   if (atom.kind === 'literal') return atom.text === character
   if (!/^[\x00-\x7f]$/.test(character)) {
-    return !(atom.kind === 'class' && !atom.broad && asciiCharacterSet(atom) !== null)
+    return !(atom.kind === 'class' && !atom.broad && atom.ascii !== null)
   }
-  const characters = asciiCharacterSet(atom)
-  return characters === null || characters.has(character)
+  return atom.ascii === null || atom.ascii.has(character)
 }
 
 // Returns the only character an atom can match, e.g. `-`, `_` or `\.`. A negated class such as
@@ -195,8 +202,7 @@ function atomMayMatchCharacter(atom: AtomToken, character: string): boolean {
 function singleCharacterOf(atom: AtomToken): string | null {
   if (atom.kind === 'literal') return atom.text
   if (atom.kind === 'class' && atom.text.includes('[^')) return null
-  const characters = asciiCharacterSet(atom)
-  return characters?.size === 1 ? [...characters][0] : null
+  return atom.ascii?.size === 1 ? [...atom.ascii][0] : null
 }
 
 // Two unbounded quantifiers only conflict when their atoms can match the same text, unless a
@@ -230,17 +236,15 @@ function applyBoundedQuantifier(state: AmbiguityScanState): void {
 function atomsMayOverlap(first: AtomToken | null, second: AtomToken | null): boolean {
   if (!first || !second) return true
   if (first.broad || second.broad || first.text === second.text) return true
-  const firstChars = asciiCharacterSet(first)
-  const secondChars = asciiCharacterSet(second)
-  if (!firstChars || !secondChars) return true
-  for (const character of firstChars) {
-    if (secondChars.has(character)) return true
+  if (!first.ascii || !second.ascii) return true
+  for (const character of first.ascii) {
+    if (second.ascii.has(character)) return true
   }
   return false
 }
 
 // Returns null when the atom may match non-ASCII text, since only ASCII is enumerated.
-function asciiCharacterSet(atom: AtomToken): Set<string> | null {
+function asciiCharacterSet(atom: Pick<AtomToken, 'kind' | 'text'>): Set<string> | null {
   if (/[^\x00-\x7f]/.test(atom.text)) return null
   if (atom.kind === 'literal') return new Set([atom.text])
   // Multi-character escapes such as \x2d, \u002d or \055 are not single characters.
