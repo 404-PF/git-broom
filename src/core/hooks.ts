@@ -139,10 +139,7 @@ function isManagedHook(hookPath: string): boolean {
 }
 
 // Preflight every hook before touching the filesystem so a conflict cannot leave a partial install.
-function planHookInstall(hooksDirectory: string): {
-  installed: HookName[];
-  alreadyInstalled: HookName[];
-} {
+function planHookInstall(hooksDirectory: string): HookInstallResult {
   const installed: HookName[] = [];
   const alreadyInstalled: HookName[] = [];
   const conflicts: string[] = [];
@@ -167,7 +164,7 @@ function planHookInstall(hooksDirectory: string): {
     );
   }
 
-  return { installed, alreadyInstalled };
+  return { hooksDirectory, installed, alreadyInstalled };
 }
 
 // Portable no-clobber rename without hard links (unsupported on some volumes, e.g. FAT/exFAT).
@@ -244,9 +241,9 @@ function buildInstallFailure(
 
 // Re-runs the preflight so hooks changed since the plan was made still abort before any write.
 export function applyHookPlan(plan: HookInstallResult): HookInstallResult {
-  const { installed, alreadyInstalled } = planHookInstall(plan.hooksDirectory);
-  applyHookInstall(plan.hooksDirectory, installed);
-  return { hooksDirectory: plan.hooksDirectory, installed, alreadyInstalled };
+  const fresh = planHookInstall(plan.hooksDirectory);
+  applyHookInstall(fresh.hooksDirectory, fresh.installed);
+  return fresh;
 }
 
 export async function installHooks(
@@ -255,9 +252,8 @@ export async function installHooks(
 ): Promise<HookInstallResult> {
   const hooksDirectory = await getGitPath("hooks", cwd);
   const plan = planHookInstall(hooksDirectory);
-  const result: HookInstallResult = { hooksDirectory, ...plan };
 
-  return options.dryRun ? result : applyHookPlan(result);
+  return options.dryRun ? plan : applyHookPlan(plan);
 }
 
 // Restores a moved-aside hook without overwriting whatever now occupies its path. Returns false if it could not.
