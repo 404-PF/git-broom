@@ -693,6 +693,13 @@ describe('findMissingObjects', () => {
     expect(execa).toHaveBeenCalledTimes(3)
     expect(execa).toHaveBeenNthCalledWith(2, 'git', ['cat-file', '--batch-check'], expect.objectContaining({ input: 'ccc\nddd\n' }))
   })
+
+  it('rejects non-positive or non-integer chunk sizes instead of looping forever', async () => {
+    for (const chunkSize of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      await expect(findMissingObjectsInChunks(['aaa'], '/repo', chunkSize)).rejects.toThrow('chunkSize must be a positive integer')
+    }
+    expect(execa).not.toHaveBeenCalled()
+  })
 })
 
 describe('garbageCollect', () => {

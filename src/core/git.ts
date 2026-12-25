@@ -455,6 +455,7 @@ export async function findMissingObjects(hashes: string[], cwd?: string): Promis
 
 // Chunked so each invocation's stdout (one `missing` line per removed object) stays far below execa's maxBuffer.
 export async function findMissingObjectsInChunks(hashes: string[], cwd: string | undefined, chunkSize: number): Promise<Set<string>> {
+  if (!Number.isInteger(chunkSize) || chunkSize <= 0) throw new Error('chunkSize must be a positive integer')
   const missing = new Set<string>()
   for (let start = 0; start < hashes.length; start += chunkSize) {
     const chunk = hashes.slice(start, start + chunkSize)
