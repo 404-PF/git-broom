@@ -8,7 +8,7 @@ vi.mock('execa', () => ({
 }))
 
 import { execa } from 'execa'
-import { clearSshProbeCache, deleteBranch, findMissingObjects, getCurrentBranch, garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getLocalBranches, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
+import { clearSshProbeCache, deleteBranch, findMissingObjects, findMissingObjectsInChunks, getCurrentBranch, garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getLocalBranches, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
 
 // Mocks execa as git: strips the per-invocation `-c` prefix and answers `config` lookups for core.sshCommand and ssh.variant (unset by default).
 // Non-git commands are SSH wrapper probes (`<wrapper> -G host`), which succeed only when probeSucceeds is set.
@@ -678,6 +678,20 @@ describe('findMissingObjects', () => {
   it('skips the git call when there are no hashes', async () => {
     expect(await findMissingObjects([], '/repo')).toEqual(new Set())
     expect(execa).not.toHaveBeenCalled()
+  })
+
+  it('splits hashes into chunks and unions the missing sets', async () => {
+    vi.mocked(execa).mockImplementation((async (_cmd: string, _args: string[], options: { input: string }) => {
+      const hashes = options.input.trimEnd().split('\n')
+      const stdout = hashes.map((h) => (h === 'bbb' || h === 'eee' ? `${h} missing` : `${h} blob 1`)).join('\n')
+      return { stdout }
+    }) as any)
+
+    const missing = await findMissingObjectsInChunks(['aaa', 'bbb', 'ccc', 'ddd', 'eee'], '/repo', 2)
+
+    expect(missing).toEqual(new Set(['bbb', 'eee']))
+    expect(execa).toHaveBeenCalledTimes(3)
+    expect(execa).toHaveBeenNthCalledWith(2, 'git', ['cat-file', '--batch-check'], expect.objectContaining({ input: 'ccc\nddd\n' }))
   })
 })
 
