@@ -15,6 +15,7 @@ import { logger } from '../utils/logger.js'
 
 const LOCAL_BRANCH_NAMESPACE = 'refs/heads/'
 const WORKTREE_BRANCH_PREFIX = `branch ${LOCAL_BRANCH_NAMESPACE}`
+const MISSING_OBJECTS_CHUNK_SIZE = 100_000
 
 async function git(args: string[], cwd: string | undefined, options: Pick<Options, 'timeout' | 'env' | 'input'> = {}) {
   const { stdout } = await execa('git', args, { cwd, timeout: options.timeout, env: options.env, input: options.input })
@@ -449,14 +450,22 @@ export async function getDanglingObjectsResult(
 // Batched via `cat-file --batch-check` so large prunes don't spawn one process per object.
 // Only lines reported as `missing` count as absent; command or repository failures throw.
 export async function findMissingObjects(hashes: string[], cwd?: string): Promise<Set<string>> {
+  return findMissingObjectsInChunks(hashes, cwd, MISSING_OBJECTS_CHUNK_SIZE)
+}
+
+// Chunked so each invocation's stdout (one `missing` line per removed object) stays far below execa's maxBuffer.
+export async function findMissingObjectsInChunks(hashes: string[], cwd: string | undefined, chunkSize: number): Promise<Set<string>> {
+  if (!Number.isInteger(chunkSize) || chunkSize <= 0) throw new Error('chunkSize must be a positive integer')
   const missing = new Set<string>()
-  if (hashes.length === 0) return missing
-  const stdout = await git(['cat-file', '--batch-check'], cwd, {
-    input: `${hashes.join('\n')}\n`,
-  })
-  for (const line of splitGitLines(stdout)) {
-    const match = line.match(/^(\S+) missing$/)
-    if (match) missing.add(match[1]!)
+  for (let start = 0; start < hashes.length; start += chunkSize) {
+    const chunk = hashes.slice(start, start + chunkSize)
+    const stdout = await git(['cat-file', '--batch-check'], cwd, {
+      input: `${chunk.join('\n')}\n`,
+    })
+    for (const line of splitGitLines(stdout)) {
+      const match = line.match(/^(\S+) missing$/)
+      if (match) missing.add(match[1]!)
+    }
   }
   return missing
 }
