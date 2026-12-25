@@ -1,18 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BroomConfig } from '../types/index.js'
 
-const gitMocks = vi.hoisted(() => ({
-  getDanglingObjects: vi.fn(),
-  getDanglingObjectsResult: vi.fn(async (cwd?: string) => {
-    try {
-      return { objects: await gitMocks.getDanglingObjects(cwd) }
-    } catch (error) {
-      return { objects: [], error: error instanceof Error ? error.message : String(error) }
-    }
-  }),
-  garbageCollect: vi.fn(),
-  findMissingObjects: vi.fn(async (hashes: string[]) => new Set(hashes)),
-}))
+const gitMocks = await vi.hoisted(async () => {
+  const { danglingObjectsResultAdapter } = await import('../test-utils/git-mocks.js')
+  const getDanglingObjects = vi.fn()
+  return {
+    getDanglingObjects,
+    getDanglingObjectsResult: vi.fn(danglingObjectsResultAdapter(getDanglingObjects)),
+    garbageCollect: vi.fn(),
+    findMissingObjects: vi.fn(async (hashes: string[]) => new Set(hashes)),
+  }
+})
 
 const safetyMocks = vi.hoisted(() => ({
   confirmAction: vi.fn(),

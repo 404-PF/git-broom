@@ -1,26 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BroomConfig } from "../types/index.js";
 
-const gitMocks = vi.hoisted(() => ({
-  getCurrentBranch: vi.fn(),
-  getLocalBranches: vi.fn(),
-  getMergedBranches: vi.fn(),
-  getStaleBranches: vi.fn(),
-  getUpstreamSyncedBranches: vi.fn(),
-  loadBranchState: vi.fn(async (staleDays: number, cwd?: string) => ({
-    localBranches: await gitMocks.getLocalBranches(cwd),
-    mergedNames: new Set(await gitMocks.getMergedBranches(cwd)),
-    staleNames: new Set(
-      (await gitMocks.getStaleBranches(staleDays, cwd)).map((b: { name: string }) => b.name),
+const gitMocks = await vi.hoisted(async () => {
+  const { loadBranchStateAdapter } = await import("../test-utils/git-mocks.js");
+  const getLocalBranches = vi.fn();
+  const getMergedBranches = vi.fn();
+  const getStaleBranches = vi.fn();
+  return {
+    getCurrentBranch: vi.fn(),
+    getLocalBranches,
+    getMergedBranches,
+    getStaleBranches,
+    getUpstreamSyncedBranches: vi.fn(),
+    loadBranchState: vi.fn(
+      loadBranchStateAdapter({ getLocalBranches, getMergedBranches, getStaleBranches }),
     ),
-  })),
-  getWorktreeBranches: vi.fn(),
-  getRemotes: vi.fn(),
-  getGitDirSize: vi.fn(),
-  deleteBranch: vi.fn(),
-  pruneRemote: vi.fn(),
-  garbageCollect: vi.fn(),
-}));
+    getWorktreeBranches: vi.fn(),
+    getRemotes: vi.fn(),
+    getGitDirSize: vi.fn(),
+    deleteBranch: vi.fn(),
+    pruneRemote: vi.fn(),
+    garbageCollect: vi.fn(),
+  };
+});
 
 const safetyMocks = vi.hoisted(() => ({
   filterSafeToDelete: vi.fn(),
