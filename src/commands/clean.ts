@@ -65,6 +65,23 @@ async function buildCleanupPlan(config: BroomConfig, cwd?: string, allowFetch = 
   return { currentBranch, remotes, safe: safeCandidates, skipped }
 }
 
+function toCandidateBranches(safe: CleanupCandidate[]): CleanResult['candidateBranches'] {
+  return safe.map(({ branch, reason }) => ({ name: branch.name, reason }))
+}
+
+function applyPlanToResult(
+  result: CleanResult,
+  plan: Pick<CleanupPlan, 'currentBranch' | 'remotes'> & {
+    safe: CleanupCandidate[]
+    skipped: string[]
+  },
+) {
+  result.currentBranch = plan.currentBranch
+  result.remotes = plan.remotes
+  result.candidateBranches = toCandidateBranches(plan.safe)
+  result.skippedBranches = plan.skipped
+}
+
 function printCleanupPlan(config: BroomConfig, plan: CleanupPlan) {
   const out = humanLog(config)
   out.header('Git Broom Cleanup')
@@ -175,12 +192,12 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
     dryRun: config.dryRun,
     aggressive: config.aggressive,
     staleDays: config.staleDays,
-    currentBranch: plan.currentBranch,
-    candidateBranches: plan.safe.map(({ branch, reason }) => ({ name: branch.name, reason })),
-    skippedBranches: plan.skipped,
+    currentBranch: null,
+    candidateBranches: [],
+    skippedBranches: [],
     deletedBranches: [],
     failedBranches: [],
-    remotes: plan.remotes,
+    remotes: [],
     prunedRemotes: [],
     failedRemotes: [],
     garbageCollectionRun: false,
@@ -188,6 +205,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
     afterSize: beforeSize,
     spaceReclaimed: 0,
   }
+  applyPlanToResult(result, plan)
 
   const mutatingRun = !config.dryRun
 
@@ -213,11 +231,8 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
   const runPlan = mutatingRun
     ? await planConfirmedRun(config, cwd, new Set(plan.safe.map((c) => c.branch.name)))
     : plan
-  const { currentBranch, remotes, safe, skipped } = runPlan
-  result.currentBranch = currentBranch
-  result.remotes = remotes
-  result.candidateBranches = safe.map(({ branch, reason }) => ({ name: branch.name, reason }))
-  result.skippedBranches = skipped
+  applyPlanToResult(result, runPlan)
+  const { remotes, safe } = runPlan
 
   if (safe.length > 0) {
     await deleteCandidates(
