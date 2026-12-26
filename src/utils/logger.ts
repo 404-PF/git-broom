@@ -60,7 +60,7 @@ export const logger = {
 
 export function reportCommandFailure(json: boolean, message: string, extra: object = {}) {
   if (json) {
-    logger.json({ error: message, ...extra })
+    logger.json({ ...extra, error: message })
   } else {
     logger.error(message)
   }
