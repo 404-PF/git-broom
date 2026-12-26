@@ -216,8 +216,11 @@ function isHomeLevelConfig(configFile: string, repoDir: string): boolean {
   return isPathInside(home, configDir)
 }
 
-// Falls back to startDir when no enclosing repository is found.
+// Returns the worktree Git will operate on: GIT_WORK_TREE when set, else the nearest `.git` ancestor.
+// Falls back to startDir when neither exists.
 function findRepoRoot(startDir: string): string {
+  const workTree = process.env.GIT_WORK_TREE
+  if (workTree) return canonicalPath(resolve(startDir, workTree))
   return findAncestorContaining(startDir, '.git') ?? canonicalPath(startDir)
 }
 

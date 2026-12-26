@@ -372,6 +372,22 @@ describe('resolveConfig', () => {
     expect(resolveConfig(cwd, {}).aggressive).toBe(true)
   })
 
+  it('still honors aggressive from a home-level config when GIT_WORK_TREE points at a repo elsewhere', () => {
+    const home = makeTempDir()
+    const repo = makeTempDir()
+    mkdirSync(join(repo, '.git'))
+    writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ aggressive: true }))
+    vi.mocked(homedir).mockReturnValue(home)
+    const previous = process.env.GIT_WORK_TREE
+    process.env.GIT_WORK_TREE = repo
+    try {
+      expect(resolveConfig(home, {}).aggressive).toBe(true)
+    } finally {
+      if (previous === undefined) delete process.env.GIT_WORK_TREE
+      else process.env.GIT_WORK_TREE = previous
+    }
+  })
+
   it('treats a .gitbroomrc in a home subdirectory as home-level', () => {
     const home = makeTempDir()
     const cwd = join(home, 'code', 'repo')
