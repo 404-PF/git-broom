@@ -209,15 +209,18 @@ function isHomeLevelConfig(configFile: string, repoDir: string): boolean {
   const configDir = canonicalPath(dirname(configFile))
   // A filesystem root is an ancestor of every path, so it must never count as home-level.
   if (dirname(configDir) === configDir) return false
-  if (home === configDir) return true
-  // Any config inside the target repository is repo-local, even when the repo lives under $HOME.
+  // Any config inside the target repository is repo-local, even when the repo lives under or at $HOME.
   const repo = canonicalPath(repoDir)
   if (configDir === repo || isPathInside(repo, configDir)) return false
+  if (home === configDir) return true
   return isPathInside(home, configDir)
 }
 
-// Falls back to startDir when no enclosing repository is found.
+// Returns the worktree Git will operate on: GIT_WORK_TREE when set, else the nearest `.git` ancestor.
+// Falls back to startDir when neither exists.
 function findRepoRoot(startDir: string): string {
+  const workTree = process.env.GIT_WORK_TREE
+  if (workTree) return canonicalPath(resolve(canonicalPath(startDir), workTree))
   return findAncestorContaining(startDir, '.git') ?? canonicalPath(startDir)
 }
 

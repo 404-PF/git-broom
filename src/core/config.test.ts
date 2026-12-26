@@ -294,6 +294,20 @@ describe('resolveConfig', () => {
     )
   })
 
+  it('ignores aggressive in a .gitbroomrc at a repo root that is the home directory', () => {
+    const home = makeTempDir()
+    mkdirSync(join(home, '.git'))
+    const configPath = join(home, '.gitbroomrc')
+    writeFileSync(configPath, JSON.stringify({ aggressive: true }))
+    vi.mocked(homedir).mockReturnValue(home)
+
+    expect(resolveConfig(home, {}).aggressive).toBe(false)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining(`Ignoring "aggressive" in ${configPath}`)
+    )
+  })
+
   it('ignores repo-local aggressive under home regardless of the invocation subdirectory', () => {
     const home = makeTempDir()
     const repoRoot = join(home, 'code', 'repo')
@@ -356,6 +370,22 @@ describe('resolveConfig', () => {
     vi.mocked(homedir).mockReturnValue(home)
 
     expect(resolveConfig(cwd, {}).aggressive).toBe(true)
+  })
+
+  it('still honors aggressive from a home-level config when GIT_WORK_TREE points at a repo elsewhere', () => {
+    const home = makeTempDir()
+    const repo = makeTempDir()
+    mkdirSync(join(repo, '.git'))
+    writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ aggressive: true }))
+    vi.mocked(homedir).mockReturnValue(home)
+    const previous = process.env.GIT_WORK_TREE
+    process.env.GIT_WORK_TREE = repo
+    try {
+      expect(resolveConfig(home, {}).aggressive).toBe(true)
+    } finally {
+      if (previous === undefined) delete process.env.GIT_WORK_TREE
+      else process.env.GIT_WORK_TREE = previous
+    }
   })
 
   it('treats a .gitbroomrc in a home subdirectory as home-level', () => {
