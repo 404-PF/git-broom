@@ -1,4 +1,4 @@
-import type { BroomConfig, CleanResult, GitBranch } from '../types/index.js'
+import type { BroomConfig, CleanResult, CleanupReason, GitBranch } from '../types/index.js'
 import {
   getUpstreamSyncedBranches,
   getRemotes,
@@ -18,7 +18,7 @@ import { logger, humanLog } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
 import { pluralize } from '../utils/text.js'
 
-type CleanupCandidate = { branch: GitBranch; reason: 'merged' | 'stale' }
+type CleanupCandidate = { branch: GitBranch; reason: CleanupReason }
 type CleanupPlan = Awaited<ReturnType<typeof buildCleanupPlan>>
 
 async function buildCleanupPlan(config: BroomConfig, cwd?: string) {
