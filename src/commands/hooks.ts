@@ -3,8 +3,8 @@ import {
   applyHookPlan,
   getBranchNamingWarnings,
   HookInstallError,
-  installHooks,
   isHookName,
+  planHookInstall,
   type HookCheckResult,
   type HookName,
 } from "../core/hooks.js";
@@ -35,7 +35,7 @@ export async function hooksInstallCommand(
 }
 
 async function runHooksInstall(config: BroomConfig, cwd?: string): Promise<void> {
-  const plan = await installHooks(cwd, { dryRun: true });
+  const plan = await planHookInstall(cwd);
 
   if (config.json) {
     if (plan.installed.length === 0 || config.dryRun) {

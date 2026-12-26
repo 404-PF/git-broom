@@ -51,7 +51,7 @@ vi.mock("fs", async (importOriginal) => {
   };
 });
 
-import { applyHookPlan, getBranchNamingWarnings, HOOK_MARKER, installHooks } from "./hooks.js";
+import { applyHookPlan, getBranchNamingWarnings, HOOK_MARKER, planHookInstall } from "./hooks.js";
 import { makeTempDir as makeSharedTempDir } from "../test-utils/temp-dir.js";
 import { makeConfig } from "../test-utils/config.js";
 
@@ -191,7 +191,7 @@ describe("branch naming hooks", () => {
     const hooksDirectory = join(cwd, "hooks");
     vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
 
-    await expect(installHooks(cwd)).resolves.toEqual({
+    await expect(planHookInstall(cwd).then(applyHookPlan)).resolves.toEqual({
       hooksDirectory,
       installed: ["post-checkout", "pre-commit", "pre-push"],
       alreadyInstalled: [],
@@ -201,7 +201,7 @@ describe("branch naming hooks", () => {
     expect(existsSync(existingHook)).toBe(true);
     expect(readFileSync(existingHook, "utf8")).toContain(HOOK_MARKER);
 
-    await expect(installHooks(cwd)).resolves.toEqual({
+    await expect(planHookInstall(cwd).then(applyHookPlan)).resolves.toEqual({
       hooksDirectory,
       installed: [],
       alreadyInstalled: ["post-checkout", "pre-commit", "pre-push"],
@@ -215,7 +215,7 @@ describe("branch naming hooks", () => {
     if (process.platform !== "win32") chmodSync(existingPreCommit, 0o755);
     vi.mocked(gitMocks.getGitPath).mockResolvedValue(existingHooksDirectory);
 
-    await installHooks(existingCwd);
+    applyHookPlan(await planHookInstall(existingCwd));
     expect(
       readFileSync(`${existingPreCommit}.git-broom-backup`, "utf8"),
     ).toContain("# existing hook");
@@ -235,7 +235,7 @@ describe("branch naming hooks", () => {
       chmodSync(existingPreCommit, 0o644);
       vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
 
-      await installHooks(cwd);
+      applyHookPlan(await planHookInstall(cwd));
 
       const result = spawnSync("/bin/sh", [existingPreCommit], {
         env: { PATH: "" },
@@ -256,7 +256,7 @@ describe("branch naming hooks", () => {
       symlinkSync(danglingTarget, join(hooksDirectory, "pre-commit"));
       vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
 
-      await installHooks(cwd);
+      applyHookPlan(await planHookInstall(cwd));
 
       expect(lstatSync(join(hooksDirectory, "pre-commit.git-broom-backup")).isSymbolicLink()).toBe(true);
       expect(existsSync(danglingTarget)).toBe(false);
@@ -272,7 +272,7 @@ describe("branch naming hooks", () => {
     vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
     fsFaults.failWriteTo = join(hooksDirectory, "pre-push");
 
-    const error = await installHooks(cwd).catch((caught: unknown) => caught);
+    const error = await planHookInstall(cwd).then(applyHookPlan).catch((caught: unknown) => caught);
 
     expect(error).toMatchObject({ name: "HookInstallError", rolledBack: true });
     expect(existsSync(join(hooksDirectory, "post-checkout"))).toBe(false);
@@ -291,7 +291,7 @@ describe("branch naming hooks", () => {
     fsFaults.failWriteTo = join(hooksDirectory, "pre-push");
     fsFaults.failBackupRestore = true;
 
-    const error = await installHooks(cwd).catch((caught: unknown) => caught);
+    const error = await planHookInstall(cwd).then(applyHookPlan).catch((caught: unknown) => caught);
 
     expect(error).toMatchObject({ name: "HookInstallError", rolledBack: false });
     expect((error as Error).message).toContain("hooks may be partially installed");
@@ -309,7 +309,7 @@ describe("branch naming hooks", () => {
     writeFileSync(join(hooksDirectory, "pre-push.git-broom-backup"), "# old\n");
     vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
 
-    await expect(installHooks(cwd)).rejects.toThrow("no hooks were changed");
+    await expect(planHookInstall(cwd).then(applyHookPlan)).rejects.toThrow("no hooks were changed");
     expect(existsSync(join(hooksDirectory, "pre-commit"))).toBe(false);
     expect(readFileSync(join(hooksDirectory, "pre-push"), "utf8")).toBe("# existing\n");
   });
@@ -321,7 +321,7 @@ describe("branch naming hooks", () => {
     writeFileSync(join(hooksDirectory, "pre-commit.git-broom-backup"), "#!/bin/sh\necho old\n", { mode: 0o755 });
     vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
 
-    await expect(installHooks(cwd)).rejects.toThrow("no hooks were changed");
+    await expect(planHookInstall(cwd).then(applyHookPlan)).rejects.toThrow("no hooks were changed");
     expect(existsSync(join(hooksDirectory, "pre-commit"))).toBe(false);
     expect(existsSync(join(hooksDirectory, "pre-push"))).toBe(false);
   });
@@ -332,7 +332,7 @@ describe("branch naming hooks", () => {
     mkdirSync(hooksDirectory);
     vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
 
-    const plan = await installHooks(cwd, { dryRun: true });
+    const plan = await planHookInstall(cwd);
     writeFileSync(join(hooksDirectory, "pre-push.git-broom-backup"), "# old\n");
 
     expect(() => applyHookPlan(plan)).toThrow("no hooks were changed");
@@ -347,7 +347,7 @@ describe("branch naming hooks", () => {
     vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
     fsFaults.createBackupBeforeLink = join(hooksDirectory, "pre-commit.git-broom-backup");
 
-    const error = await installHooks(cwd).catch((caught: unknown) => caught);
+    const error = await planHookInstall(cwd).then(applyHookPlan).catch((caught: unknown) => caught);
 
     expect(error).toMatchObject({ name: "HookInstallError", rolledBack: true });
     expect((error as Error).message).toContain("EEXIST");
@@ -358,7 +358,7 @@ describe("branch naming hooks", () => {
     const hooksDirectory = join(cwd, "hooks");
     vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
 
-    await expect(installHooks(cwd, { dryRun: true })).resolves.toMatchObject({
+    await expect(planHookInstall(cwd)).resolves.toMatchObject({
       installed: ["post-checkout", "pre-commit", "pre-push"],
     });
     expect(existsSync(join(hooksDirectory, "pre-commit"))).toBe(false);
@@ -376,7 +376,7 @@ describe("branch naming hooks", () => {
       symlinkSync(sharedHook, existingPreCommit);
       vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
 
-      await installHooks(cwd);
+      applyHookPlan(await planHookInstall(cwd));
 
       expect(lstatSync(`${existingPreCommit}.git-broom-backup`).isSymbolicLink()).toBe(true);
       expect(readFileSync(sharedHook, "utf8")).toBe("# shared hook\n");
