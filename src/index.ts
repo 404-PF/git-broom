@@ -23,31 +23,27 @@ type GlobalOptions = {
   json: boolean
 }
 
-function getParentCommand(cmd: Command): Command {
-  if (!cmd.parent) {
-    throw new Error('Expected command to have a parent program')
-  }
-
-  let parent = cmd.parent
-  while (parent.parent) parent = parent.parent
-  return parent
+function rootProgram(cmd: Command): Command {
+  let current = cmd
+  while (current.parent) current = current.parent
+  return current
 }
 
 function explicitGlobalOption<K extends keyof Omit<GlobalOptions, 'repo'>>(
   cmd: Command,
   name: K,
 ): GlobalOptions[K] | undefined {
-  const parent = getParentCommand(cmd)
-  return parent.getOptionValueSource(name) === 'default'
+  const root = rootProgram(cmd)
+  return root.getOptionValueSource(name) === 'default'
     ? undefined
-    : parent.opts<GlobalOptions>()[name]
+    : root.opts<GlobalOptions>()[name]
 }
 
 function readGlobalOverrides(
   cmd: Command,
 ): Partial<Omit<GlobalOptions, 'repo'>> & Pick<GlobalOptions, 'repo'> {
   return {
-    repo: getParentCommand(cmd).opts<GlobalOptions>().repo,
+    repo: rootProgram(cmd).opts<GlobalOptions>().repo,
     dryRun: explicitGlobalOption(cmd, 'dryRun'),
     yes: explicitGlobalOption(cmd, 'yes'),
     aggressive: explicitGlobalOption(cmd, 'aggressive'),
@@ -188,12 +184,6 @@ function parseStaleDays(value: string | undefined): number | undefined {
 }
 
 const resolvedJsonByProgram = new WeakMap<Command, boolean>()
-
-function rootProgram(cmd: Command): Command {
-  let current = cmd
-  while (current.parent) current = current.parent
-  return current
-}
 
 async function loadCommandContext(cmd: Command, extra: Partial<BroomConfig> = {}) {
   const parentOpts = readGlobalOverrides(cmd)
