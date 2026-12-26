@@ -139,7 +139,7 @@ function isManagedHook(hookPath: string): boolean {
 }
 
 // Preflight every hook before touching the filesystem so a conflict cannot leave a partial install.
-function planHookInstall(hooksDirectory: string): HookInstallResult {
+function buildHookPlan(hooksDirectory: string): HookInstallResult {
   const installed: HookName[] = [];
   const alreadyInstalled: HookName[] = [];
   const conflicts: string[] = [];
@@ -241,19 +241,14 @@ function buildInstallFailure(
 
 // Re-runs the preflight so hooks changed since the plan was made still abort before any write.
 export function applyHookPlan(plan: HookInstallResult): HookInstallResult {
-  const fresh = planHookInstall(plan.hooksDirectory);
+  const fresh = buildHookPlan(plan.hooksDirectory);
   applyHookInstall(fresh.hooksDirectory, fresh.installed);
   return fresh;
 }
 
-export async function installHooks(
-  cwd?: string,
-  options: { dryRun?: boolean } = {},
-): Promise<HookInstallResult> {
+export async function planHookInstall(cwd?: string): Promise<HookInstallResult> {
   const hooksDirectory = await getGitPath("hooks", cwd);
-  const plan = planHookInstall(hooksDirectory);
-
-  return options.dryRun ? plan : applyHookPlan(plan);
+  return buildHookPlan(hooksDirectory);
 }
 
 // Restores a moved-aside hook without overwriting whatever now occupies its path. Returns false if it could not.

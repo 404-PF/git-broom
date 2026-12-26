@@ -7,7 +7,7 @@ const gitMocks = vi.hoisted(() => ({
 
 const hookMocks = vi.hoisted(() => ({
   getBranchNamingWarnings: vi.fn(),
-  installHooks: vi.fn(),
+  planHookInstall: vi.fn(),
   isHookName: vi.fn((value: string) =>
     ["post-checkout", "pre-commit", "pre-push"].includes(value),
   ),

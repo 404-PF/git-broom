@@ -27,7 +27,7 @@ const safetyMocks = vi.hoisted(() => ({
 }))
 
 const hooksMocks = vi.hoisted(() => ({
-  installHooks: vi.fn(),
+  planHookInstall: vi.fn(),
 }))
 
 vi.mock('../core/git.js', () => gitMocks)
@@ -368,7 +368,7 @@ describe('JSON command output', () => {
   })
 
   it('rejects interactive JSON hook installs so stdout stays machine-readable', async () => {
-    hooksMocks.installHooks.mockResolvedValue({
+    hooksMocks.planHookInstall.mockResolvedValue({
       hooksDirectory: '/repo/.git/hooks',
       installed: ['post-checkout'],
       alreadyInstalled: [],
@@ -382,7 +382,7 @@ describe('JSON command output', () => {
       error: expect.stringContaining('requires --yes'),
     })
     expect(errorSpy).toHaveBeenCalledTimes(1)
-    expect(hooksMocks.installHooks).toHaveBeenCalledTimes(1)
+    expect(hooksMocks.planHookInstall).toHaveBeenCalledTimes(1)
     expect(process.exitCode).toBe(1)
   })
 
