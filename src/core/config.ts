@@ -220,7 +220,7 @@ function isHomeLevelConfig(configFile: string, repoDir: string): boolean {
 // Falls back to startDir when neither exists.
 function findRepoRoot(startDir: string): string {
   const workTree = process.env.GIT_WORK_TREE
-  if (workTree) return canonicalPath(resolve(startDir, workTree))
+  if (workTree) return canonicalPath(resolve(canonicalPath(startDir), workTree))
   return findAncestorContaining(startDir, '.git') ?? canonicalPath(startDir)
 }
 
