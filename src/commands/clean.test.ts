@@ -5,16 +5,12 @@ const gitMocks = await vi.hoisted(async () => {
   const { loadBranchStateAdapter } = await import("../test-utils/git-mocks.js");
   const getLocalBranches = vi.fn();
   const getMergedBranches = vi.fn();
-  const getStaleBranches = vi.fn();
   return {
     getCurrentBranch: vi.fn(),
     getLocalBranches,
     getMergedBranches,
-    getStaleBranches,
     getUpstreamSyncedBranches: vi.fn(),
-    loadBranchState: vi.fn(
-      loadBranchStateAdapter({ getLocalBranches, getMergedBranches, getStaleBranches }),
-    ),
+    loadBranchState: vi.fn(loadBranchStateAdapter({ getLocalBranches, getMergedBranches })),
     getWorktreeBranches: vi.fn(),
     getRemotes: vi.fn(),
     getGitDirSize: vi.fn(),
@@ -51,7 +47,6 @@ describe("cleanCommand remote prune failures", () => {
     gitMocks.getCurrentBranch.mockResolvedValue("main");
     gitMocks.getLocalBranches.mockResolvedValue([]);
     gitMocks.getMergedBranches.mockResolvedValue([]);
-    gitMocks.getStaleBranches.mockResolvedValue([]);
     gitMocks.getUpstreamSyncedBranches.mockResolvedValue({ synced: new Set(), unverified: new Set() });
     gitMocks.getWorktreeBranches.mockResolvedValue([]);
     gitMocks.getRemotes.mockResolvedValue(["origin", "backup"]);
@@ -115,7 +110,6 @@ describe("cleanCommand dry-run human output", () => {
     gitMocks.getCurrentBranch.mockResolvedValue("main");
     gitMocks.getLocalBranches.mockResolvedValue([]);
     gitMocks.getMergedBranches.mockResolvedValue([]);
-    gitMocks.getStaleBranches.mockResolvedValue([]);
     gitMocks.getUpstreamSyncedBranches.mockResolvedValue({ synced: new Set(), unverified: new Set() });
     gitMocks.getWorktreeBranches.mockResolvedValue([]);
     gitMocks.getRemotes.mockResolvedValue(["origin"]);
@@ -150,11 +144,6 @@ describe("cleanCommand unmerged stale branches", () => {
     vi.clearAllMocks();
     gitMocks.getCurrentBranch.mockResolvedValue("main");
     gitMocks.getMergedBranches.mockResolvedValue(["feature/merged"]);
-    gitMocks.getStaleBranches.mockResolvedValue([
-      branch("feature/merged"),
-      branch("feature/unmerged"),
-      branch("feature/pushed"),
-    ]);
     gitMocks.getLocalBranches.mockResolvedValue([
       branch("main"),
       branch("feature/merged"),

@@ -446,17 +446,30 @@ export interface BranchState {
   staleNames: Set<string>
 }
 
-export async function loadBranchState(staleDays: number, cwd?: string): Promise<BranchState> {
+export interface BranchStateReaders {
+  getLocalBranches: (cwd?: string) => Promise<GitBranch[]>
+  getMergedBranches: (cwd?: string) => Promise<string[]>
+}
+
+export async function composeBranchState(
+  readers: BranchStateReaders,
+  staleDays: number,
+  cwd?: string,
+): Promise<BranchState> {
   const cutoff = staleCutoff(staleDays)
   const [localBranches, mergedBranches] = await Promise.all([
-    getLocalBranches(cwd),
-    getMergedBranches(cwd),
+    readers.getLocalBranches(cwd),
+    readers.getMergedBranches(cwd),
   ])
   const mergedNames = new Set(mergedBranches)
   const staleNames = new Set(
     localBranches.filter((b) => b.lastCommitDate < cutoff).map((b) => b.name),
   )
   return { localBranches, mergedNames, staleNames }
+}
+
+export function loadBranchState(staleDays: number, cwd?: string): Promise<BranchState> {
+  return composeBranchState({ getLocalBranches, getMergedBranches }, staleDays, cwd)
 }
 
 // Streams lines so huge fsck outputs (one line per dangling object) are never buffered whole.
@@ -481,14 +494,22 @@ export async function getDanglingObjects(cwd?: string): Promise<DanglingObject[]
   return objects
 }
 
-export async function getDanglingObjectsResult(
-  cwd?: string,
-): Promise<{ objects: DanglingObject[]; error?: string }> {
-  try {
-    return { objects: await getDanglingObjects(cwd) }
-  } catch (error) {
-    return { objects: [], error: errorMessage(error) }
+export type DanglingObjectsResult = { objects: DanglingObject[]; error?: string }
+
+export function withDanglingResult(
+  getObjects: (cwd?: string) => Promise<DanglingObject[]>,
+): (cwd?: string) => Promise<DanglingObjectsResult> {
+  return async (cwd) => {
+    try {
+      return { objects: await getObjects(cwd) }
+    } catch (error) {
+      return { objects: [], error: errorMessage(error) }
+    }
   }
+}
+
+export function getDanglingObjectsResult(cwd?: string): Promise<DanglingObjectsResult> {
+  return withDanglingResult(getDanglingObjects)(cwd)
 }
 
 // Batched via `cat-file --batch-check` so large prunes don't spawn one process per object.
