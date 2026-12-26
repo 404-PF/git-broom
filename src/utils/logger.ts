@@ -58,6 +58,15 @@ export const logger = {
   },
 }
 
+export function reportCommandFailure(json: boolean, message: string, extra: object = {}) {
+  if (json) {
+    logger.json({ error: message, ...extra })
+  } else {
+    logger.error(message)
+  }
+  process.exitCode = 1
+}
+
 type HumanLogger = Omit<typeof logger, 'json'>
 
 const noop = () => {}

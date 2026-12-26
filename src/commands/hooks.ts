@@ -14,7 +14,7 @@ import {
   dryRunWarning,
   requireYesForJsonMutation,
 } from "../core/safety.js";
-import { logger, humanLog } from "../utils/logger.js";
+import { logger, humanLog, reportCommandFailure } from "../utils/logger.js";
 import { errorMessage } from "../utils/errors.js";
 
 export async function hooksInstallCommand(
@@ -25,17 +25,12 @@ export async function hooksInstallCommand(
     await runHooksInstall(config, cwd);
   } catch (error: unknown) {
     const message = errorMessage(error);
-    if (config.json) {
-      const partial = error instanceof HookInstallError && !error.rolledBack;
-      logger.json(
-        partial
-          ? { error: message, partial: true }
-          : { error: message, applied: false },
-      );
-    } else {
-      logger.error(message);
-    }
-    process.exitCode = 1;
+    const partial = error instanceof HookInstallError && !error.rolledBack;
+    reportCommandFailure(
+      config.json,
+      message,
+      partial ? { partial: true } : { applied: false },
+    );
   }
 }
 
