@@ -270,24 +270,38 @@ describe('getUpstreamSyncedBranches', () => {
     expect([...synced]).toEqual([])
   })
 
-  it('never fetches when allowFetch is false, treating a missing remote tip as unsynced', async () => {
+  it('never contacts the remote when allowFetch is false, using local tracking refs as tips', async () => {
+    const trackedRef = 'refs/heads/pushed\0aaa\0origin\0refs/heads/pushed\0\0refs/remotes/origin/pushed\n'
+      + 'refs/heads/force-pushed\0bbb\0origin\0refs/heads/force-pushed\0\0refs/remotes/origin/force-pushed';
     vi.mocked(execa).mockImplementation(gitMock((args) => {
-      if (args[0] === 'for-each-ref') return { stdout: forEachRef }
-      if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed' }
-      if (args[0] === 'cat-file') throw new Error('missing object')
-      if (args[0] === 'merge-base') throw new Error('missing object')
-      throw new Error(`unexpected git ${args.join(' ')}`)
-    }) as any)
+      if (args[0] === 'for-each-ref' && args.includes('refs/remotes/')) return { stdout: 'refs/remotes/origin/pushed\0ppp' };
+      if (args[0] === 'for-each-ref') return { stdout: trackedRef };
+      if (args[0] === 'cat-file') return { stdout: '' };
+      if (args[0] === 'merge-base') return { stdout: '' };
+      throw new Error(`unexpected git ${args.join(' ')}`);
+    }) as any);
 
-    const { synced, unverified } = await getUpstreamSyncedBranches('/repo', { allowFetch: false })
+    const { synced, unverified } = await getUpstreamSyncedBranches('/repo', { allowFetch: false });
 
-    expect([...synced]).toEqual([])
-    expect([...unverified]).toEqual(['pushed'])
-    const calls = vi.mocked(execa).mock.calls.map((c) => (c[1] as string[]).join(' '))
-    expect(calls.some((c) => c.startsWith('fetch'))).toBe(false)
+    expect([...synced]).toEqual(['pushed']);
+    expect([...unverified]).toEqual(['force-pushed']);
+    const calls = vi.mocked(execa).mock.calls.map((c) => (c[1] as string[]).join(' '));
+    expect(calls.some((c) => c.startsWith('ls-remote') || c.startsWith('fetch'))).toBe(false);
+  });
+
+  it('treats a branch with no local tracking ref as unverified when not fetching', async () => {
+    vi.mocked(execa).mockImplementation(gitMock((args) => {
+      if (args[0] === 'for-each-ref') return { stdout: forEachRef };
+      if (args[0] === 'ls-remote') throw new Error('must not contact remote');
+      throw new Error(`unexpected git ${args.join(' ')}`);
+    }) as any);
+
+    const { synced, unverified } = await getUpstreamSyncedBranches('/repo', { allowFetch: false });
+
+    expect([...synced]).toEqual([]);
+    expect([...unverified]).toEqual(['pushed', 'force-pushed']);
   })
 })
-
 
 describe('getLocalBranches', () => {
   beforeEach(() => {
