@@ -295,6 +295,8 @@ interface UpstreamCandidate {
   sha: string
   remote: string
   remoteRef: string
+  // Local remote-tracking ref (e.g. refs/remotes/origin/feature), used when not fetching.
+  trackingRef: string
 }
 
 type ResolvedUpstreamCandidate = UpstreamCandidate & { remoteSha: string }
@@ -302,10 +304,10 @@ type ResolvedUpstreamCandidate = UpstreamCandidate & { remoteSha: string }
 // Local upstreams (remote '.') are not pushed and are excluded.
 function collectUpstreamCandidates(records: string[][]): UpstreamCandidate[] {
   const candidates: UpstreamCandidate[] = []
-  for (const [name = '', sha = '', remote = '', remoteRef = '', track = ''] of records) {
+  for (const [name = '', sha = '', remote = '', remoteRef = '', track = '', trackingRef = ''] of records) {
     if (!name || !sha || !remote || remote === '.' || !remoteRef) continue
     if (track.includes('ahead') || track.includes('gone')) continue
-    candidates.push({ name, sha, remote, remoteRef })
+    candidates.push({ name, sha, remote, remoteRef, trackingRef })
   }
   return candidates
 }
@@ -340,6 +342,17 @@ interface UpstreamSyncOptions {
   allowFetch?: boolean
 }
 
+// Keyed by full refname: custom fetch refspecs may place tracking refs outside refs/remotes/.
+async function readTrackingTips(cwd?: string): Promise<Map<string, string>> {
+  const output = await git(['for-each-ref', '--format=%(refname)%00%(objectname)', 'refs/'], cwd)
+  const tips = new Map<string, string>()
+  for (const line of splitGitLines(output)) {
+    const [ref = '', sha = ''] = line.split('\0')
+    if (ref && sha) tips.set(ref, sha)
+  }
+  return tips
+}
+
 // `synced`: branches whose local tip is reachable from the live tip of their upstream on the remote.
 // `unverified`: branches left unsynced only because their remote tip is absent locally (no fetch).
 export async function getUpstreamSyncedBranches(
@@ -347,27 +360,39 @@ export async function getUpstreamSyncedBranches(
   { allowFetch = true }: UpstreamSyncOptions = {},
 ): Promise<UpstreamSyncResult> {
   const records = await readForEachRefRecords(
-    '%(refname)%00%(objectname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream:track)',
+    '%(refname)%00%(objectname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream:track)%00%(upstream)',
     LOCAL_BRANCH_NAMESPACE,
     cwd,
   )
   const candidates = collectUpstreamCandidates(records)
 
-  const remoteHeads = new Map<string, Map<string, string> | null>()
-  for (const { remote } of candidates) {
-    if (!remoteHeads.has(remote)) remoteHeads.set(remote, await listRemoteHeads(remote, cwd))
+  const synced = new Set<string>()
+  const unverified = new Set<string>()
+  let resolved: ResolvedUpstreamCandidate[]
+  if (allowFetch) {
+    const remoteHeads = new Map<string, Map<string, string> | null>()
+    for (const { remote } of candidates) {
+      if (!remoteHeads.has(remote)) remoteHeads.set(remote, await listRemoteHeads(remote, cwd))
+    }
+    resolved = candidates.flatMap((c): ResolvedUpstreamCandidate[] => {
+      const remoteSha = remoteHeads.get(c.remote)?.get(c.remoteRef)
+      return remoteSha ? [{ ...c, remoteSha }] : []
+    })
+  } else {
+    // No network: the local remote-tracking ref stands in for the live tip, so it may lag the remote.
+    // The post-confirmation run re-checks live tips before anything is deleted.
+    const trackingTips = await readTrackingTips(cwd)
+    resolved = []
+    for (const c of candidates) {
+      const remoteSha = trackingTips.get(c.trackingRef)
+      if (remoteSha) resolved.push({ ...c, remoteSha })
+      else unverified.add(c.name)
+    }
   }
-
-  const resolved = candidates.flatMap((c): ResolvedUpstreamCandidate[] => {
-    const remoteSha = remoteHeads.get(c.remote)?.get(c.remoteRef)
-    return remoteSha ? [{ ...c, remoteSha }] : []
-  })
 
   // Refs verified present locally need no recheck; without fetching, every tip must be verified here.
   const fetchedKeys = allowFetch ? await fetchMissingRemoteRefs(resolved, cwd) : new Set<string>()
 
-  const synced = new Set<string>()
-  const unverified = new Set<string>()
   for (const { name, sha, remote, remoteRef, remoteSha } of resolved) {
     const needsCheck = !allowFetch || fetchedKeys.has(remoteRefKey(remote, remoteRef))
     if (needsCheck && !(await hasCommit(remoteSha, cwd))) {

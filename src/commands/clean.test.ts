@@ -207,4 +207,52 @@ describe("cleanCommand unmerged stale branches", () => {
       ["feature/pushed", "feature/pushed-sha", "/repo"],
     ]);
   });
+
+  const fetchingCalls = () =>
+    gitMocks.getUpstreamSyncedBranches.mock.calls.filter(([, opts]) => opts?.allowFetch !== false);
+
+  it("does not fetch when the user declines the confirmation", async () => {
+    safetyMocks.confirmAction.mockResolvedValue(false);
+
+    await cleanCommand({ ...baseConfig, json: false, skipConfirmation: false }, "/repo");
+
+    expect(fetchingCalls()).toHaveLength(0);
+    expect(gitMocks.deleteBranch).not.toHaveBeenCalled();
+  });
+
+  it("does not fetch when JSON output refuses a mutating run without --yes", async () => {
+    await cleanCommand({ ...baseConfig, json: true, skipConfirmation: false }, "/repo");
+
+    expect(fetchingCalls()).toHaveLength(0);
+    expect(gitMocks.deleteBranch).not.toHaveBeenCalled();
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("fetches only after confirmation and before deleting", async () => {
+    await cleanCommand({ ...baseConfig, json: false, skipConfirmation: false }, "/repo");
+
+    expect(fetchingCalls()).toHaveLength(1);
+    const fetchIndex = gitMocks.getUpstreamSyncedBranches.mock.calls.findIndex(
+      ([, opts]) => opts?.allowFetch === true,
+    );
+    const fetchOrder = gitMocks.getUpstreamSyncedBranches.mock.invocationCallOrder[fetchIndex];
+    expect(safetyMocks.confirmAction.mock.invocationCallOrder[0]).toBeLessThan(fetchOrder);
+    expect(fetchOrder).toBeLessThan(gitMocks.deleteBranch.mock.invocationCallOrder[0]);
+  });
+
+  it("does not delete branches that become synced only after the post-confirmation fetch", async () => {
+    gitMocks.getUpstreamSyncedBranches.mockImplementation(async (_cwd, opts) =>
+      opts?.allowFetch === true
+        ? { synced: new Set(["feature/pushed", "feature/unmerged"]), unverified: new Set() }
+        : { synced: new Set(["feature/pushed"]), unverified: new Set() },
+    );
+
+    const result = await cleanCommand({ ...baseConfig, json: false, skipConfirmation: false }, "/repo");
+
+    expect(gitMocks.deleteBranch.mock.calls.map(([name]) => name)).toEqual([
+      "feature/merged",
+      "feature/pushed",
+    ]);
+    expect(result.skippedBranches).toContain("feature/unmerged (not in confirmed plan)");
+  });
 });
