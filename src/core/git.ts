@@ -342,9 +342,15 @@ interface UpstreamSyncOptions {
   allowFetch?: boolean
 }
 
+// Keyed by full refname: custom fetch refspecs may place tracking refs outside refs/remotes/.
 async function readTrackingTips(cwd?: string): Promise<Map<string, string>> {
-  const records = await readForEachRefRecords('%(refname)%00%(objectname)', 'refs/remotes/', cwd)
-  return new Map(records.map(([ref = '', sha = '']) => [`refs/remotes/${ref}`, sha]))
+  const output = await git(['for-each-ref', '--format=%(refname)%00%(objectname)', 'refs/'], cwd)
+  const tips = new Map<string, string>()
+  for (const line of splitGitLines(output)) {
+    const [ref = '', sha = ''] = line.split('\0')
+    if (ref && sha) tips.set(ref, sha)
+  }
+  return tips
 }
 
 // `synced`: branches whose local tip is reachable from the live tip of their upstream on the remote.

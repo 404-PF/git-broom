@@ -274,7 +274,7 @@ describe('getUpstreamSyncedBranches', () => {
     const trackedRef = 'refs/heads/pushed\0aaa\0origin\0refs/heads/pushed\0\0refs/remotes/origin/pushed\n'
       + 'refs/heads/force-pushed\0bbb\0origin\0refs/heads/force-pushed\0\0refs/remotes/origin/force-pushed';
     vi.mocked(execa).mockImplementation(gitMock((args) => {
-      if (args[0] === 'for-each-ref' && args.includes('refs/remotes/')) return { stdout: 'refs/remotes/origin/pushed\0ppp' };
+      if (args[0] === 'for-each-ref' && args.at(-1) === 'refs/') return { stdout: 'refs/remotes/origin/pushed\0ppp' };
       if (args[0] === 'for-each-ref') return { stdout: trackedRef };
       if (args[0] === 'cat-file') return { stdout: '' };
       if (args[0] === 'merge-base') return { stdout: '' };
@@ -287,6 +287,22 @@ describe('getUpstreamSyncedBranches', () => {
     expect([...unverified]).toEqual(['force-pushed']);
     const calls = vi.mocked(execa).mock.calls.map((c) => (c[1] as string[]).join(' '));
     expect(calls.some((c) => c.startsWith('ls-remote') || c.startsWith('fetch'))).toBe(false);
+  });
+
+  it('reads tracking tips outside refs/remotes/ when a custom fetch refspec is used', async () => {
+    const trackedRef = 'refs/heads/pushed\0aaa\0origin\0refs/heads/pushed\0\0refs/custom/origin/pushed';
+    vi.mocked(execa).mockImplementation(gitMock((args) => {
+      if (args[0] === 'for-each-ref' && args.at(-1) === 'refs/') return { stdout: 'refs/custom/origin/pushed\0aaa' };
+      if (args[0] === 'for-each-ref') return { stdout: trackedRef };
+      if (args[0] === 'cat-file') return { stdout: '' };
+      if (args[0] === 'merge-base') return { stdout: '' };
+      throw new Error(`unexpected git ${args.join(' ')}`);
+    }) as any);
+
+    const { synced, unverified } = await getUpstreamSyncedBranches('/repo', { allowFetch: false });
+
+    expect([...synced]).toEqual(['pushed']);
+    expect([...unverified]).toEqual([]);
   });
 
   it('treats a branch with no local tracking ref as unverified when not fetching', async () => {
