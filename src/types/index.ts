@@ -45,6 +45,8 @@ export interface RepoStatus {
   branchAuthors?: Array<BranchAuthor & { branches: number }>
 }
 
+export type CleanupReason = 'merged' | 'stale'
+
 export interface CleanResult {
   dryRun: boolean
   aggressive: boolean
@@ -52,7 +54,7 @@ export interface CleanResult {
   currentBranch: string | null
   candidateBranches: Array<{
     name: string
-    reason: 'merged' | 'stale'
+    reason: CleanupReason
   }>
   skippedBranches: string[]
   deletedBranches: string[]
