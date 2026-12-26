@@ -81,7 +81,11 @@ function createCycleRunner(
 
       const result = await cleanCommand(config, cwd)
 
-      if (schedule.logFile) {
+      if (schedule.logFile && config.dryRun) {
+        out.info(
+          `[dry-run] Would append cleanup log to ${escapeControlChars(schedule.logFile)}: ${escapeControlChars(formatLogLine(result).trimEnd())}`,
+        )
+      } else if (schedule.logFile) {
         try {
           await writeScheduleLog(schedule.logFile, result, cwd)
           out.info(`Appended cleanup log to ${escapeControlChars(schedule.logFile)}`)

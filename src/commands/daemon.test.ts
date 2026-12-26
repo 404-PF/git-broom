@@ -31,7 +31,8 @@ import { makeTempDir as makeSharedTempDir } from '../test-utils/temp-dir.js'
 import { makeConfig } from '../test-utils/config.js'
 
 const baseConfig: BroomConfig = makeConfig({
-  dryRun: true,
+  dryRun: false,
+  skipConfirmation: true,
   schedule: {
     interval: 'daily',
   },
@@ -156,6 +157,25 @@ describe('daemonCommand', () => {
     expect(contents).toContain('deleted=1')
     expect(contents).toContain('prunedRemotes=1')
     expect(contents).toContain('garbageCollectionRun=true')
+  })
+
+  it('does not create or append the schedule log in dry-run mode', async () => {
+    const cwd = makeGitRepo()
+    const logFile = 'logs/git-broom.log'
+    cleanMocks.cleanCommand.mockResolvedValue(makeResult({ dryRun: true }))
+
+    await daemonCommand(
+      { ...baseConfig, dryRun: true, schedule: { interval: 'daily', logFile } },
+      { runOnce: true },
+      cwd,
+    )
+
+    expect(existsSync(join(cwd, 'logs'))).toBe(false)
+    expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
+    expect(logSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining('[dry-run] Would append cleanup log to logs/git-broom.log'),
+    )
   })
 
   it.skipIf(process.platform === 'win32')('appends to the in-repo target of a dangling logFile symlink', async () => {
@@ -495,6 +515,7 @@ describe('daemonCommand', () => {
       {
         ...baseConfig,
         dryRun: false,
+        skipConfirmation: false,
       },
       { runOnce: true },
       'C:\\repo',
@@ -510,6 +531,7 @@ describe('daemonCommand', () => {
       {
         ...baseConfig,
         dryRun: false,
+        skipConfirmation: false,
         json: true,
       },
       { runOnce: true },
