@@ -10,19 +10,21 @@ import { logger } from '../utils/logger.js'
 import { confirmAction, dryRunWarning, requireYesForJsonMutation } from '../core/safety.js'
 import { runGarbageCollection } from '../core/gc.js'
 
+type PruneOutcome = 'declined' | 'gc-failed' | 'verify-failed' | 'pruned'
+
 async function pruneDanglingObjects(
   config: BroomConfig,
   report: ObjectsReport,
   cwd?: string,
-): Promise<boolean> {
+): Promise<PruneOutcome> {
   const confirmed = await confirmAction(
     `Prune ${report.total} dangling objects?`,
     config.skipConfirmation,
   )
-  if (!confirmed) return false
+  if (!confirmed) return 'declined'
 
   report.gcError = await runGarbageCollection(config, cwd, true)
-  if (report.gcError) return false
+  if (report.gcError) return 'gc-failed'
 
   try {
     // gc cannot remove objects still held by reflogs, so count what actually survived.
@@ -38,10 +40,10 @@ async function pruneDanglingObjects(
   } catch (error) {
     report.postPruneError = errorMessage(error)
     process.exitCode = 1
-    return false
+    return 'verify-failed'
   }
   report.pruned = (report.removed ?? 0) > 0
-  return true
+  return 'pruned'
 }
 
 export async function objectsCommand(
@@ -108,15 +110,19 @@ export async function objectsCommand(
       return report
     }
 
-    if (!(await pruneDanglingObjects(config, report, cwd))) {
-      if (report.postPruneError) {
-        const unverified = report.remaining === undefined ? 'remaining' : 'removed'
-        logger.error(
-          `Pruning ran, but the ${unverified} object count could not be verified: ${report.postPruneError}`,
-        )
-      } else if (!report.gcError) logger.info('Aborted.')
+    const outcome = await pruneDanglingObjects(config, report, cwd)
+    if (outcome === 'verify-failed') {
+      const countLabel = report.remaining === undefined ? 'remaining' : 'removed'
+      logger.error(
+        `Pruning ran, but the ${countLabel} object count could not be verified: ${report.postPruneError}`,
+      )
       return report
     }
+    if (outcome === 'declined') {
+      logger.info('Aborted.')
+      return report
+    }
+    if (outcome === 'gc-failed') return report
 
     if (report.pruned) {
       logger.success(`Pruned ${report.removed ?? 0} dangling objects.`)
