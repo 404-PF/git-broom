@@ -21,7 +21,7 @@ import { pluralize } from '../utils/text.js'
 type CleanupCandidate = { branch: GitBranch; reason: 'merged' | 'stale' }
 type CleanupPlan = Awaited<ReturnType<typeof buildCleanupPlan>>
 
-async function buildCleanupPlan(config: BroomConfig, cwd?: string) {
+async function buildCleanupPlan(config: BroomConfig, cwd?: string, allowFetch = false) {
   const { currentBranch, mergedNames, staleNames, classified, worktreeBranches } =
     await loadCleanupState(config, cwd)
   const remotes = await getRemotes(cwd)
@@ -30,7 +30,7 @@ async function buildCleanupPlan(config: BroomConfig, cwd?: string) {
   const staleOnly = classified.stale
   const { synced: syncedNames, unverified: unverifiedNames } =
     staleOnly.length > 0
-      ? await getUpstreamSyncedBranches(cwd, { allowFetch: !config.dryRun })
+      ? await getUpstreamSyncedBranches(cwd, { allowFetch })
       : { synced: new Set<string>(), unverified: new Set<string>() }
   // Stale branches are only deletable when no commit would be lost: fully pushed to upstream.
   const staleSynced = staleOnly.filter((b) => syncedNames.has(b.name))
@@ -152,8 +152,8 @@ async function pruneRemotes(
 export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<CleanResult> {
   const beforeSize = await getGitDirSize(cwd)
   const plan = await buildCleanupPlan(config, cwd)
-  const { currentBranch, remotes, safe, skipped } = plan
-
+  const { currentBranch, remotes } = plan
+  let { safe, skipped } = plan
   const result: CleanResult = {
     dryRun: config.dryRun,
     aggressive: config.aggressive,
@@ -191,6 +191,12 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
       out.info('Aborted.')
       return result
     }
+    // Fetching is deferred until the run is confirmed so declined or refused runs make no network calls.
+    const executed = await buildCleanupPlan(config, cwd, true)
+    safe = executed.safe
+    skipped = executed.skipped
+    result.candidateBranches = safe.map(({ branch, reason }) => ({ name: branch.name, reason }))
+    result.skippedBranches = skipped
   }
 
   if (safe.length > 0) {

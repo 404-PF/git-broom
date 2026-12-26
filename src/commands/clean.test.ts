@@ -207,4 +207,31 @@ describe("cleanCommand unmerged stale branches", () => {
       ["feature/pushed", "feature/pushed-sha", "/repo"],
     ]);
   });
+
+  const fetchingCalls = () =>
+    gitMocks.getUpstreamSyncedBranches.mock.calls.filter(([, opts]) => opts?.allowFetch === true);
+
+  it("does not fetch when the user declines the confirmation", async () => {
+    safetyMocks.confirmAction.mockResolvedValue(false);
+
+    await cleanCommand({ ...baseConfig, json: false, skipConfirmation: false }, "/repo");
+
+    expect(fetchingCalls()).toHaveLength(0);
+    expect(gitMocks.deleteBranch).not.toHaveBeenCalled();
+  });
+
+  it("does not fetch when JSON output refuses a mutating run without --yes", async () => {
+    await cleanCommand({ ...baseConfig, json: true, skipConfirmation: false }, "/repo");
+
+    expect(fetchingCalls()).toHaveLength(0);
+    expect(gitMocks.deleteBranch).not.toHaveBeenCalled();
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("fetches only after confirmation and before deleting", async () => {
+    await cleanCommand({ ...baseConfig, json: false, skipConfirmation: false }, "/repo");
+
+    expect(fetchingCalls()).toHaveLength(1);
+    expect(gitMocks.deleteBranch).toHaveBeenCalled();
+  });
 });
