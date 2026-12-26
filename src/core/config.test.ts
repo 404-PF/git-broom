@@ -294,6 +294,20 @@ describe('resolveConfig', () => {
     )
   })
 
+  it('ignores aggressive in a .gitbroomrc at a repo root that is the home directory', () => {
+    const home = makeTempDir()
+    mkdirSync(join(home, '.git'))
+    const configPath = join(home, '.gitbroomrc')
+    writeFileSync(configPath, JSON.stringify({ aggressive: true }))
+    vi.mocked(homedir).mockReturnValue(home)
+
+    expect(resolveConfig(home, {}).aggressive).toBe(false)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining(`Ignoring "aggressive" in ${configPath}`)
+    )
+  })
+
   it('ignores repo-local aggressive under home regardless of the invocation subdirectory', () => {
     const home = makeTempDir()
     const repoRoot = join(home, 'code', 'repo')

@@ -209,10 +209,10 @@ function isHomeLevelConfig(configFile: string, repoDir: string): boolean {
   const configDir = canonicalPath(dirname(configFile))
   // A filesystem root is an ancestor of every path, so it must never count as home-level.
   if (dirname(configDir) === configDir) return false
-  if (home === configDir) return true
-  // Any config inside the target repository is repo-local, even when the repo lives under $HOME.
+  // Any config inside the target repository is repo-local, even when the repo lives under or at $HOME.
   const repo = canonicalPath(repoDir)
   if (configDir === repo || isPathInside(repo, configDir)) return false
+  if (home === configDir) return true
   return isPathInside(home, configDir)
 }
 
