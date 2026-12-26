@@ -152,8 +152,7 @@ async function pruneRemotes(
 export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<CleanResult> {
   const beforeSize = await getGitDirSize(cwd)
   const plan = await buildCleanupPlan(config, cwd)
-  const { currentBranch, remotes } = plan
-  let { safe, skipped } = plan
+  let { currentBranch, remotes, safe, skipped } = plan
   const result: CleanResult = {
     dryRun: config.dryRun,
     aggressive: config.aggressive,
@@ -192,9 +191,18 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
       return result
     }
     // Fetching is deferred until the run is confirmed so declined or refused runs make no network calls.
+    // Only branches the user approved may be deleted; anything the fresh plan adds is reported, not deleted.
+    const approvedNames = new Set(safe.map((c) => c.branch.name))
     const executed = await buildCleanupPlan(config, cwd, true)
-    safe = executed.safe
-    skipped = executed.skipped
+    const notApproved = executed.safe
+      .filter((c) => !approvedNames.has(c.branch.name))
+      .map((c) => `${c.branch.name} (not in confirmed plan)`)
+    currentBranch = executed.currentBranch
+    remotes = executed.remotes
+    safe = executed.safe.filter((c) => approvedNames.has(c.branch.name))
+    skipped = [...executed.skipped, ...notApproved]
+    result.currentBranch = currentBranch
+    result.remotes = remotes
     result.candidateBranches = safe.map(({ branch, reason }) => ({ name: branch.name, reason }))
     result.skippedBranches = skipped
   }
