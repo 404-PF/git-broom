@@ -353,6 +353,38 @@ async function readTrackingTips(cwd?: string): Promise<Map<string, string>> {
   return tips
 }
 
+interface TipResolution {
+  resolved: ResolvedUpstreamCandidate[]
+  unverified: Set<string>
+}
+
+// Live tips from `git ls-remote`; candidates without a live remote tip are dropped.
+async function resolveLiveRemoteTips(candidates: UpstreamCandidate[], cwd?: string): Promise<TipResolution> {
+  const remoteHeads = new Map<string, Map<string, string> | null>()
+  for (const { remote } of candidates) {
+    if (!remoteHeads.has(remote)) remoteHeads.set(remote, await listRemoteHeads(remote, cwd))
+  }
+  const resolved = candidates.flatMap((c): ResolvedUpstreamCandidate[] => {
+    const remoteSha = remoteHeads.get(c.remote)?.get(c.remoteRef)
+    return remoteSha ? [{ ...c, remoteSha }] : []
+  })
+  return { resolved, unverified: new Set<string>() }
+}
+
+// No network: the local remote-tracking ref stands in for the live tip, so it may lag the remote.
+// The post-confirmation run re-checks live tips before anything is deleted.
+async function resolveTrackingRemoteTips(candidates: UpstreamCandidate[], cwd?: string): Promise<TipResolution> {
+  const trackingTips = await readTrackingTips(cwd)
+  const resolved: ResolvedUpstreamCandidate[] = []
+  const unverified = new Set<string>()
+  for (const c of candidates) {
+    const remoteSha = trackingTips.get(c.trackingRef)
+    if (remoteSha) resolved.push({ ...c, remoteSha })
+    else unverified.add(c.name)
+  }
+  return { resolved, unverified }
+}
+
 // `synced`: branches whose local tip is reachable from the live tip of their upstream on the remote.
 // `unverified`: branches left unsynced only because their remote tip is absent locally (no fetch).
 export async function getUpstreamSyncedBranches(
@@ -367,28 +399,9 @@ export async function getUpstreamSyncedBranches(
   const candidates = collectUpstreamCandidates(records)
 
   const synced = new Set<string>()
-  const unverified = new Set<string>()
-  let resolved: ResolvedUpstreamCandidate[]
-  if (allowFetch) {
-    const remoteHeads = new Map<string, Map<string, string> | null>()
-    for (const { remote } of candidates) {
-      if (!remoteHeads.has(remote)) remoteHeads.set(remote, await listRemoteHeads(remote, cwd))
-    }
-    resolved = candidates.flatMap((c): ResolvedUpstreamCandidate[] => {
-      const remoteSha = remoteHeads.get(c.remote)?.get(c.remoteRef)
-      return remoteSha ? [{ ...c, remoteSha }] : []
-    })
-  } else {
-    // No network: the local remote-tracking ref stands in for the live tip, so it may lag the remote.
-    // The post-confirmation run re-checks live tips before anything is deleted.
-    const trackingTips = await readTrackingTips(cwd)
-    resolved = []
-    for (const c of candidates) {
-      const remoteSha = trackingTips.get(c.trackingRef)
-      if (remoteSha) resolved.push({ ...c, remoteSha })
-      else unverified.add(c.name)
-    }
-  }
+  const { resolved, unverified } = allowFetch
+    ? await resolveLiveRemoteTips(candidates, cwd)
+    : await resolveTrackingRemoteTips(candidates, cwd)
 
   // Refs verified present locally need no recheck; without fetching, every tip must be verified here.
   const fetchedKeys = allowFetch ? await fetchMissingRemoteRefs(resolved, cwd) : new Set<string>()
