@@ -14,7 +14,6 @@ export interface GitBranch {
   lastCommitDate: Date
   lastCommitHash: string
   lastCommitSubject: string
-  author?: BranchAuthor
   // Full tip SHA at read time; used as the expected value when deleting so a moved tip is never removed.
   tipSha?: string
 }
