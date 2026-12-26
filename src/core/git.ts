@@ -363,16 +363,18 @@ interface TipResolution {
 }
 
 // Live tips from `git ls-remote`; candidates without a live remote tip are dropped.
-async function resolveLiveRemoteTips(candidates: UpstreamCandidate[], cwd?: string): Promise<TipResolution> {
+async function resolveLiveRemoteTips(
+  candidates: UpstreamCandidate[],
+  cwd?: string,
+): Promise<ResolvedUpstreamCandidate[]> {
   const remoteHeads = new Map<string, Map<string, string> | null>()
   for (const { remote } of candidates) {
     if (!remoteHeads.has(remote)) remoteHeads.set(remote, await listRemoteHeads(remote, cwd))
   }
-  const resolved = candidates.flatMap((c): ResolvedUpstreamCandidate[] => {
+  return candidates.flatMap((c): ResolvedUpstreamCandidate[] => {
     const remoteSha = remoteHeads.get(c.remote)?.get(c.remoteRef)
     return remoteSha ? [{ ...c, remoteSha }] : []
   })
-  return { resolved, unverified: new Set<string>() }
 }
 
 // No network: the local remote-tracking ref stands in for the live tip, so it may lag the remote.
@@ -403,9 +405,9 @@ export async function getUpstreamSyncedBranches(
   const candidates = collectUpstreamCandidates(records)
 
   const synced = new Set<string>()
-  const { resolved, unverified } = allowFetch
-    ? await resolveLiveRemoteTips(candidates, cwd)
-    : await resolveTrackingRemoteTips(candidates, cwd)
+  const tracking = allowFetch ? undefined : await resolveTrackingRemoteTips(candidates, cwd)
+  const resolved = tracking ? tracking.resolved : await resolveLiveRemoteTips(candidates, cwd)
+  const unverified = tracking?.unverified ?? new Set<string>()
 
   // Refs verified present locally need no recheck; without fetching, every tip must be verified here.
   const fetchedKeys = allowFetch ? await fetchMissingRemoteRefs(resolved, cwd) : new Set<string>()
