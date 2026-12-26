@@ -28,7 +28,8 @@ function formatLogLine(result: CleanResult): string {
 
 const LOG_FILE_OUTSIDE_REPO_ERROR = 'schedule.logFile must be a path inside the repository'
 
-async function writeScheduleLog(logFile: string, result: CleanResult, cwd?: string) {
+// Read-only: validates the log target without creating directories or writing files.
+async function resolveScheduleLogPath(logFile: string, cwd?: string): Promise<string> {
   const root = resolve(cwd ?? process.cwd())
   const resolvedPath = resolve(root, logFile)
   // Lexical checks short-circuit so realpath is only consulted for paths that pass them.
@@ -54,6 +55,11 @@ async function writeScheduleLog(logFile: string, result: CleanResult, cwd?: stri
   if (insideGitDir || logFile.split(/[\\/]/).some((part) => part.toLowerCase() === '.git')) {
     throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
   }
+  return writePath
+}
+
+async function writeScheduleLog(logFile: string, result: CleanResult, cwd?: string) {
+  const writePath = await resolveScheduleLogPath(logFile, cwd)
   mkdirSync(dirname(writePath), { recursive: true })
   appendFileSync(writePath, formatLogLine(result), 'utf8')
 }
@@ -82,9 +88,16 @@ function createCycleRunner(
       const result = await cleanCommand(config, cwd)
 
       if (schedule.logFile && config.dryRun) {
-        out.info(
-          `[dry-run] Would append cleanup log to ${escapeControlChars(schedule.logFile)}: ${escapeControlChars(formatLogLine(result).trimEnd())}`,
-        )
+        try {
+          await resolveScheduleLogPath(schedule.logFile, cwd)
+          out.info(
+            `[dry-run] Would append cleanup log to ${escapeControlChars(schedule.logFile)}: ${escapeControlChars(formatLogLine(result).trimEnd())}`,
+          )
+        } catch (error: unknown) {
+          out.warn(
+            `[dry-run] Would fail to append cleanup log to ${escapeControlChars(schedule.logFile)}: ${escapeControlChars(errorMessage(error))}`,
+          )
+        }
       } else if (schedule.logFile) {
         try {
           await writeScheduleLog(schedule.logFile, result, cwd)

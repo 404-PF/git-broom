@@ -178,6 +178,23 @@ describe('daemonCommand', () => {
     )
   })
 
+  it('warns in dry-run mode when the schedule log path would be rejected', async () => {
+    cleanMocks.cleanCommand.mockResolvedValue(makeResult({ dryRun: true }))
+    const cwd = makeGitRepo()
+    const warnSpy = vi.spyOn(logger, 'warn')
+
+    await daemonCommand(
+      { ...baseConfig, dryRun: true, schedule: { interval: 'daily', logFile: '../escaped.log' } },
+      { runOnce: true },
+      cwd,
+    )
+
+    expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
+    expect(logSpy).not.toHaveBeenCalledWith(expect.anything(), expect.stringContaining('Would append'))
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('must be a path inside the repository'))
+    warnSpy.mockRestore()
+  })
+
   it.skipIf(process.platform === 'win32')('appends to the in-repo target of a dangling logFile symlink', async () => {
     const cwd = makeGitRepo()
     mkdirSync(join(cwd, 'logs'))
