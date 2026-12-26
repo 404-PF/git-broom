@@ -210,15 +210,20 @@ function splitGitLines(output: string): string[] {
   return output.split('\n').filter((line) => line.trim() !== '')
 }
 
-// Each record's first field is the ref with `namespace` stripped; remaining fields follow the format order.
-async function readForEachRefRecords(format: string, namespace: string, cwd?: string, extraArgs: string[] = []): Promise<string[][]> {
-  const output = await git(['for-each-ref', ...extraArgs, `--format=${format}`, namespace], cwd)
+// Each record's fields follow the format order; records with an empty first field are dropped.
+async function readForEachRefFields(format: string, pattern: string, cwd?: string, extraArgs: string[] = []): Promise<string[][]> {
+  const output = await git(['for-each-ref', ...extraArgs, `--format=${format}`, pattern], cwd)
   if (!output) return []
 
   return splitGitLines(output)
     .map((line) => line.split('\0'))
     .filter((fields) => fields[0])
-    .map((fields) => [stripRefPrefix(fields[0]!, namespace), ...fields.slice(1)])
+}
+
+// Each record's first field is the ref with `namespace` stripped; remaining fields follow the format order.
+async function readForEachRefRecords(format: string, namespace: string, cwd?: string, extraArgs: string[] = []): Promise<string[][]> {
+  const records = await readForEachRefFields(format, namespace, cwd, extraArgs)
+  return records.map((fields) => [stripRefPrefix(fields[0]!, namespace), ...fields.slice(1)])
 }
 
 export async function getBranchAuthors(cwd?: string): Promise<Map<string, BranchAuthor>> {
@@ -344,11 +349,10 @@ interface UpstreamSyncOptions {
 
 // Keyed by full refname: custom fetch refspecs may place tracking refs outside refs/remotes/.
 async function readTrackingTips(cwd?: string): Promise<Map<string, string>> {
-  const output = await git(['for-each-ref', '--format=%(refname)%00%(objectname)', 'refs/'], cwd)
+  const records = await readForEachRefFields('%(refname)%00%(objectname)', 'refs/', cwd)
   const tips = new Map<string, string>()
-  for (const line of splitGitLines(output)) {
-    const [ref = '', sha = ''] = line.split('\0')
-    if (ref && sha) tips.set(ref, sha)
+  for (const [ref = '', sha = ''] of records) {
+    if (sha) tips.set(ref, sha)
   }
   return tips
 }
