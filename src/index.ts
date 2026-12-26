@@ -5,7 +5,7 @@ import { resolveConfig } from './core/config.js'
 import { isGitRepo } from './core/git.js'
 import type { BroomConfig } from './types/index.js'
 import { errorMessage } from './utils/errors.js'
-import { logger } from './utils/logger.js'
+import { reportCommandFailure } from './utils/logger.js'
 import { isValidStaleDays } from './utils/stale-days.js'
 import { statusCommand } from './commands/status.js'
 import { cleanCommand } from './commands/clean.js'
@@ -215,12 +215,7 @@ export async function main(argv?: string[]) {
     const message = errorMessage(error)
     const { repo, json } = program.opts<GlobalOptions>()
     const useJson = resolvedJsonByProgram.get(program) ?? resolveConfig(repo, { json }).json
-    if (useJson) {
-      logger.json({ error: message })
-    } else {
-      logger.error(message)
-    }
-    process.exitCode = 1
+    reportCommandFailure(useJson, message)
   }
 }
 
