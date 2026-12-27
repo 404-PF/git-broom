@@ -39,6 +39,10 @@ function hasBalancedBrackets(pattern: string): boolean {
   return depth === 0
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 const scheduleSchema = z.object({
   interval: z.enum(SCHEDULE_INTERVALS),
   logFile: z.string().min(1).optional(),
@@ -140,16 +144,12 @@ function validateFields(
 
 // Each subfield falls back to its own default so valid siblings are kept.
 function parseBranchNaming(value: unknown, configPath: string): BranchNamingConfig | undefined {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (!isPlainObject(value)) {
     warnInvalidConfig(configPath, ['branchNaming: expected an object'])
     return undefined
   }
 
-  const { data, details } = validateFields(
-    branchNamingSchema.shape,
-    value as Record<string, unknown>,
-    'branchNaming',
-  )
+  const { data, details } = validateFields(branchNamingSchema.shape, value, 'branchNaming')
   if (details.length > 0) warnInvalidConfig(configPath, details)
   return branchNamingSchema.parse(data) as BranchNamingConfig
 }
@@ -163,7 +163,7 @@ function parseConfigFile(path: string): Partial<BroomConfig> {
     return {}
   }
 
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+  if (!isPlainObject(parsed)) {
     warnInvalidConfig(path, ['root: expected an object'])
     return {}
   }
