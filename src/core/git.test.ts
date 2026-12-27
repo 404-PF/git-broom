@@ -98,22 +98,14 @@ describe('network git calls', () => {
     expect(args).toEqual(['-c', 'core.sshCommand=ssh -o BatchMode=yes -o BatchMode=no', 'remote', 'prune', '--', 'origin'])
   })
 
-  it('uses -batch instead of -o BatchMode=yes for PuTTY-family configured commands', async () => {
-    const { args } = await pruneCallWith({ configuredSshCommand: '"C:\\Program Files\\PuTTY\\plink.exe" -v' })
+  it.each([
+    ['uses -batch instead of -o BatchMode=yes for PuTTY-family configured commands', { configuredSshCommand: '"C:\\Program Files\\PuTTY\\plink.exe" -v' }, 'core.sshCommand="C:\\Program Files\\PuTTY\\plink.exe" -v -batch'],
+    ['recognizes single-quoted PuTTY-family executables', { configuredSshCommand: "'/usr/bin/plink' -v" }, "core.sshCommand='/usr/bin/plink' -v -batch"],
+    ['lets an explicit ssh.variant=plink override the basename of a wrapper', { configuredSshCommand: '/opt/company-ssh', configuredVariant: 'plink' }, 'core.sshCommand=/opt/company-ssh -batch'],
+  ])('%s', async (_label, config, expectedSshCommand) => {
+    const { args } = await pruneCallWith(config)
 
-    expect(args).toEqual(['-c', 'core.sshCommand="C:\\Program Files\\PuTTY\\plink.exe" -v -batch', 'remote', 'prune', '--', 'origin'])
-  })
-
-  it('recognizes single-quoted PuTTY-family executables', async () => {
-    const { args } = await pruneCallWith({ configuredSshCommand: "'/usr/bin/plink' -v" })
-
-    expect(args).toEqual(['-c', "core.sshCommand='/usr/bin/plink' -v -batch", 'remote', 'prune', '--', 'origin'])
-  })
-
-  it('lets an explicit ssh.variant=plink override the basename of a wrapper', async () => {
-    const { args } = await pruneCallWith({ configuredSshCommand: '/opt/company-ssh', configuredVariant: 'plink' })
-
-    expect(args).toEqual(['-c', 'core.sshCommand=/opt/company-ssh -batch', 'remote', 'prune', '--', 'origin'])
+    expect(args).toEqual(['-c', expectedSshCommand, 'remote', 'prune', '--', 'origin'])
   })
 
   it.each([
