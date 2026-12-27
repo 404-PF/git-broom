@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { BroomConfig, GitBranch } from '../types/index.js'
+import type { BroomConfig } from '../types/index.js'
 import { DEFAULT_BRANCH_NAMING } from '../core/config.js'
+import { makeGitBranch } from '../test-utils/git-branch.js'
 import { classifyBranches } from './classify.js'
 
 const config: BroomConfig = {
@@ -14,12 +15,7 @@ const config: BroomConfig = {
   branchNaming: DEFAULT_BRANCH_NAMING,
 } as BroomConfig
 
-const branch = (name: string): GitBranch => ({
-  name,
-  lastCommitDate: new Date('2020-01-01'),
-  lastCommitHash: 'abc',
-  lastCommitSubject: 'subject',
-})
+const branch = (name: string) => makeGitBranch({ name })
 
 describe('classifyBranches', () => {
   it('counts an old protected or merged branch as protected or merged, not stale', () => {
