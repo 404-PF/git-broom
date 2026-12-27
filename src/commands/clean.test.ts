@@ -34,6 +34,7 @@ vi.mock("../core/safety.js", async (importOriginal) => ({
 
 import { cleanCommand } from "./clean.js";
 import { makeConfig } from "../test-utils/config.js";
+import { makeGitBranch } from "../test-utils/git-branch.js";
 
 const baseConfig: BroomConfig = makeConfig({
   protectedBranches: ["main"],
@@ -132,13 +133,13 @@ describe("cleanCommand dry-run human output", () => {
 });
 
 describe("cleanCommand unmerged stale branches", () => {
-  const branch = (name: string) => ({
-    name,
-    lastCommitDate: new Date(0),
-    lastCommitHash: "abc",
-    tipSha: `${name}-sha`,
-    lastCommitSubject: "work",
-  });
+  const branch = (name: string) =>
+    makeGitBranch({
+      name,
+      lastCommitDate: new Date(0),
+      lastCommitSubject: "work",
+      tipSha: `${name}-sha`,
+    });
 
   beforeEach(() => {
     vi.clearAllMocks();

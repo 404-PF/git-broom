@@ -47,6 +47,7 @@ import { objectsCommand } from './objects.js'
 import { hooksInstallCommand } from './hooks.js'
 import { daemonCommand } from './daemon.js'
 import { makeConfig } from '../test-utils/config.js'
+import { makeGitBranch } from '../test-utils/git-branch.js'
 
 const baseConfig: BroomConfig = makeConfig({
   dryRun: true,
@@ -61,13 +62,13 @@ function makeBranch(
   const date = new Date('2026-07-08T00:00:00.000Z')
   date.setUTCDate(date.getUTCDate() - daysAgo)
 
-  return {
+  return makeGitBranch({
     name,
     lastCommitDate: date,
     lastCommitHash: `${name}-hash`,
     tipSha: `${name}-sha`,
     lastCommitSubject: subject,
-  }
+  })
 }
 
 describe('JSON command output', () => {
