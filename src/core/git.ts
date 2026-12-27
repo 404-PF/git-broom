@@ -23,8 +23,12 @@ async function git(args: string[], cwd: string | undefined, options: Pick<Option
 }
 
 // Keeps path output exact: execa's own newline stripping is disabled so only Git's single terminator is removed.
-async function gitRawLine(args: string[], cwd: string | undefined): Promise<string> {
-  const { stdout } = await execa('git', args, { cwd, stripFinalNewline: false })
+async function gitRawLine(args: string[], cwd: string | undefined, env?: NodeJS.ProcessEnv): Promise<string> {
+  const { stdout } = await execa('git', args, {
+    cwd,
+    stripFinalNewline: false,
+    ...(env === undefined ? {} : { env, extendEnv: false }),
+  })
   return stdout.replace(/\r?\n$/, '')
 }
 
@@ -161,8 +165,15 @@ export async function getGitDirectories(cwd?: string): Promise<string[]> {
 }
 
 // `relativePath` is relative to cwd; a non-zero git exit throws so callers fail closed.
+// Recurses into initialized submodules and ignores an inherited GIT_LITERAL_PATHSPECS, which would break the `:(literal)` magic.
 export async function isTrackedPath(relativePath: string, cwd?: string): Promise<boolean> {
-  const stdout = await gitRawLine(['ls-files', '--cached', '--', `:(literal)${relativePath}`], cwd)
+  const env = { ...process.env }
+  delete env.GIT_LITERAL_PATHSPECS
+  const stdout = await gitRawLine(
+    ['ls-files', '--cached', '--recurse-submodules', '--', `:(literal)${relativePath}`],
+    cwd,
+    env,
+  )
   return stdout.length > 0
 }
 

@@ -1,5 +1,5 @@
 import { execFileSync } from 'child_process'
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'fs'
+import { existsSync, linkSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -327,6 +327,54 @@ describe('daemonCommand', () => {
     expect(readFileSync(join(cwd, 'package.json'), 'utf8')).toBe(before)
     expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('must not be a tracked file'))
+    warnSpy.mockRestore()
+  })
+
+  it('refuses tracked schedule log files even when GIT_LITERAL_PATHSPECS is set', async () => {
+    cleanMocks.cleanCommand.mockResolvedValue(makeResult())
+    const cwd = makeGitRepo()
+    writeFileSync(join(cwd, 'package.json'), '{}\n')
+    execFileSync('git', ['add', 'package.json'], { cwd })
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], { cwd })
+    const warnSpy = vi.spyOn(logger, 'warn')
+    const previous = process.env.GIT_LITERAL_PATHSPECS
+    process.env.GIT_LITERAL_PATHSPECS = '1'
+
+    try {
+      await daemonCommand(
+        { ...baseConfig, schedule: { interval: 'daily', logFile: 'package.json' } },
+        { runOnce: true },
+        cwd,
+      )
+    } finally {
+      if (previous === undefined) delete process.env.GIT_LITERAL_PATHSPECS
+      else process.env.GIT_LITERAL_PATHSPECS = previous
+    }
+
+    expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('must not be a tracked file'))
+    warnSpy.mockRestore()
+  })
+
+  it('refuses schedule log files that are hard links to tracked files', async () => {
+    cleanMocks.cleanCommand.mockResolvedValue(makeResult())
+    const cwd = makeGitRepo()
+    writeFileSync(join(cwd, 'package.json'), '{}\n')
+    execFileSync('git', ['add', 'package.json'], { cwd })
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], { cwd })
+    linkSync(join(cwd, 'package.json'), join(cwd, 'alias.log'))
+    const before = readFileSync(join(cwd, 'package.json'), 'utf8')
+    const warnSpy = vi.spyOn(logger, 'warn')
+
+    await daemonCommand(
+      { ...baseConfig, schedule: { interval: 'daily', logFile: 'alias.log' } },
+      { runOnce: true },
+      cwd,
+    )
+
+    expect(readFileSync(join(cwd, 'package.json'), 'utf8')).toBe(before)
+    expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('must not be a hard link'))
     warnSpy.mockRestore()
   })
 
