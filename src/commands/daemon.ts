@@ -99,7 +99,7 @@ async function resolveScheduleLogPath(logFile: string, cwd?: string): Promise<st
   if (writePath !== candidateWritePath) {
     throw new Error(LOG_FILE_CHANGED_ERROR)
   }
-  assertCanonicallyInside(canonicalRoot, writePath)
+  assertCanonicallyInside(realpathOfExistingPrefix(root), writePath)
   assertNotInsideGitDir(gitDirs, writePath, logFile)
   assertNotHardLinked(writePath)
   return writePath
