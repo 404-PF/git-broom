@@ -1,5 +1,6 @@
 import type { BroomConfig } from '../types/index.js'
 import { BUILT_IN_PROTECTED_BRANCHES } from '../core/safety.js'
+import { DEFAULT_BRANCH_NAMING } from '../core/config.js'
 
 export function makeConfig(overrides: Partial<BroomConfig> = {}): BroomConfig {
   return {
@@ -10,6 +11,7 @@ export function makeConfig(overrides: Partial<BroomConfig> = {}): BroomConfig {
     skipConfirmation: false,
     verbose: false,
     json: false,
+    branchNaming: structuredClone(DEFAULT_BRANCH_NAMING),
     ...overrides,
   }
 }

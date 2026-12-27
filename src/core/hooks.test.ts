@@ -97,7 +97,7 @@ describe("branch naming hooks", () => {
     const warnings = getBranchNamingWarnings("work-in-progress", {
       ...baseConfig,
       branchNaming: {
-        ...baseConfig.branchNaming!,
+        ...baseConfig.branchNaming,
         allowedPrefixes: ["fe\u001b]0;pwned\u0007ature"],
         ticketPattern: "\u001b[A-Z]+-\\d+\u0007",
       },
@@ -114,7 +114,7 @@ describe("branch naming hooks", () => {
       getBranchNamingWarnings("fix", {
         ...baseConfig,
         branchNaming: {
-          ...baseConfig.branchNaming!,
+          ...baseConfig.branchNaming,
           requireTicket: false,
         },
       }),
@@ -137,7 +137,7 @@ describe("branch naming hooks", () => {
       getBranchNamingWarnings("feature/" + "a".repeat(100) + "!", {
         ...baseConfig,
         branchNaming: {
-          ...baseConfig.branchNaming!,
+          ...baseConfig.branchNaming,
           ticketPattern: "(a+)+$",
         },
       }),
@@ -158,7 +158,7 @@ describe("branch naming hooks", () => {
       getBranchNamingWarnings("dependabot/npm", {
         ...baseConfig,
         branchNaming: {
-          ...baseConfig.branchNaming!,
+          ...baseConfig.branchNaming,
           ignorePatterns: ["dependabot/*"],
         },
       }),
@@ -170,7 +170,7 @@ describe("branch naming hooks", () => {
       getBranchNamingWarnings("release/1", {
         ...baseConfig,
         branchNaming: {
-          ...baseConfig.branchNaming!,
+          ...baseConfig.branchNaming,
           ignorePatterns: ["release/?"],
         },
       }),
@@ -179,7 +179,7 @@ describe("branch naming hooks", () => {
       getBranchNamingWarnings("release/99", {
         ...baseConfig,
         branchNaming: {
-          ...baseConfig.branchNaming!,
+          ...baseConfig.branchNaming,
           ignorePatterns: ["release/?"],
         },
       }),

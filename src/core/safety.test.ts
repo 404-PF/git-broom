@@ -5,6 +5,7 @@ const confirmMock = vi.hoisted(() => vi.fn())
 vi.mock('@inquirer/prompts', () => ({ confirm: confirmMock }))
 
 import { confirmAction, filterSafeToDelete, isProtectedBranch } from './safety.js'
+import { DEFAULT_BRANCH_NAMING } from './config.js'
 import type { BroomConfig, GitBranch } from '../types/index.js'
 
 describe('confirmAction', () => {
@@ -35,7 +36,7 @@ describe('confirmAction', () => {
 })
 
 describe('isProtectedBranch', () => {
-  const config = { protectedBranches: ['hotfix-?', 'rel-*'], staleDays: 90, dryRun: true, aggressive: false, skipConfirmation: false, verbose: false, json: false } satisfies BroomConfig
+  const config = { protectedBranches: ['hotfix-?', 'rel-*'], staleDays: 90, dryRun: true, aggressive: false, skipConfirmation: false, verbose: false, json: false, branchNaming: DEFAULT_BRANCH_NAMING } satisfies BroomConfig
 
   it('treats regex metacharacters in protected patterns as literal characters', () => {
     const metacharacters = ['.', '+', '?', '[', ']', '(', ')', '{', '}', '|', '^', '$', '\\']
@@ -73,7 +74,7 @@ describe('isProtectedBranch', () => {
 })
 
 describe('filterSafeToDelete', () => {
-  const config = { protectedBranches: [], staleDays: 90, dryRun: true, aggressive: false, skipConfirmation: false, verbose: false, json: false } satisfies BroomConfig
+  const config = { protectedBranches: [], staleDays: 90, dryRun: true, aggressive: false, skipConfirmation: false, verbose: false, json: false, branchNaming: DEFAULT_BRANCH_NAMING } satisfies BroomConfig
   const branch = (name: string): GitBranch => ({
     name,
     lastCommitDate: new Date(0),

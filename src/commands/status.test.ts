@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { BranchAuthor, BroomConfig, GitBranch } from '../types/index.js'
 import { buildStatusReport, countBranchesByAuthor } from './status.js'
+import { DEFAULT_BRANCH_NAMING } from '../core/config.js'
 
 vi.mock('../core/git.js', () => ({
   getAllBranches: vi.fn(),
@@ -39,6 +40,7 @@ describe('buildStatusReport merged count', () => {
       aggressive: false,
       skipConfirmation: false,
       verbose: false,
+      branchNaming: DEFAULT_BRANCH_NAMING,
     } as BroomConfig
 
     const report = await buildStatusReport(config)
@@ -62,6 +64,7 @@ describe('buildStatusReport merged count', () => {
       skipConfirmation: false,
       verbose: false,
       json: false,
+      branchNaming: DEFAULT_BRANCH_NAMING,
     } as BroomConfig
 
     const report = await buildStatusReport(config)
