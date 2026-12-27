@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BroomConfig, GitBranch } from '../types/index.js'
+import { DEFAULT_BRANCH_NAMING } from '../core/config.js'
 import { classifyBranches } from './classify.js'
 
 const config: BroomConfig = {
@@ -10,6 +11,7 @@ const config: BroomConfig = {
   json: false,
   skipConfirmation: false,
   verbose: false,
+  branchNaming: DEFAULT_BRANCH_NAMING,
 } as BroomConfig
 
 const branch = (name: string): GitBranch => ({

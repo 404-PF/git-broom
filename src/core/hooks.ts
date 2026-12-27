@@ -10,7 +10,6 @@ import {
 } from "fs";
 import { join } from "path";
 import type { BranchNamingConfig, BroomConfig } from "../types/index.js";
-import { DEFAULT_BRANCH_NAMING } from "./config.js";
 import { isSafeTicketPattern } from "./ticket-pattern.js";
 import { getGitPath } from "./git.js";
 import { escapeControlChars } from "../utils/text.js";
@@ -92,7 +91,7 @@ export function getBranchNamingWarnings(
   config: BroomConfig,
 ): BranchNamingWarning[] {
   if (!branch || isProtectedBranch(branch, config)) return [];
-  const rules = config.branchNaming ?? DEFAULT_BRANCH_NAMING;
+  const rules = config.branchNaming;
   if (rules.ignorePatterns.some((pattern) => matchesGlob(branch, pattern, { singleCharWildcard: true }))) {
     return [];
   }

@@ -197,7 +197,7 @@ describe('resolveConfig', () => {
     const config = resolveConfig(cwd, {})
 
     expect(config.staleDays).toBe(90)
-    expect(config.branchNaming?.requirePrefix).toBe(true)
+    expect(config.branchNaming.requirePrefix).toBe(true)
     expect(warnSpy).toHaveBeenCalledWith(
       expect.any(String),
       `Ignoring invalid config file at ${configPath}: staleDays: Expected integer, received float`
@@ -521,8 +521,8 @@ describe('resolveConfig', () => {
     const firstConfig = resolveConfig(cwd, {})
     const secondConfig = resolveConfig(cwd, {})
 
-    firstConfig.branchNaming!.allowedPrefixes.push('custom')
-    firstConfig.branchNaming!.ignorePatterns.push('generated/*')
+    firstConfig.branchNaming.allowedPrefixes.push('custom')
+    firstConfig.branchNaming.ignorePatterns.push('generated/*')
 
     expect(secondConfig.branchNaming).toEqual({
       requireTicket: true,
@@ -625,7 +625,7 @@ describe('resolveConfig', () => {
 
     const config = resolveConfig(cwd, {})
 
-    expect(config.branchNaming?.ticketPattern).toBe('[A-Z]+-\\d+')
+    expect(config.branchNaming.ticketPattern).toBe('[A-Z]+-\\d+')
     expect(warnSpy).toHaveBeenCalledWith(
       expect.any(String),
       expect.stringContaining(`Ignoring invalid config file at ${configPath}`),
@@ -646,7 +646,7 @@ describe('resolveConfig', () => {
 
     const config = resolveConfig(cwd, {})
 
-    expect(config.branchNaming?.ticketPattern).toBe('[A-Z]+-\\d+')
+    expect(config.branchNaming.ticketPattern).toBe('[A-Z]+-\\d+')
     expect(warnSpy).toHaveBeenCalledWith(
       expect.any(String),
       expect.stringContaining(`Ignoring invalid config file at ${configPath}`),
@@ -669,7 +669,7 @@ describe('resolveConfig', () => {
 
       const config = resolveConfig(cwd, {})
 
-      expect(config.branchNaming?.ticketPattern).toBe('[A-Z]+-\\d+')
+      expect(config.branchNaming.ticketPattern).toBe('[A-Z]+-\\d+')
     }
   })
 
@@ -680,7 +680,7 @@ describe('resolveConfig', () => {
 
     const config = resolveConfig(cwd, {})
 
-    expect(config.branchNaming?.ticketPattern).toBe(ticketPattern)
+    expect(config.branchNaming.ticketPattern).toBe(ticketPattern)
   })
 
   it('ignores invalid schedule configuration and falls back safely', () => {
@@ -721,8 +721,8 @@ describe('resolveConfig', () => {
 
     expect(config.protectedBranches).toEqual(['staging', 'hotfix/*'])
     expect(config.staleDays).toBe(30)
-    expect(config.branchNaming?.ticketPattern).toBe(DEFAULT_BRANCH_NAMING.ticketPattern)
-    expect(config.branchNaming?.requireTicket).toBe(false)
+    expect(config.branchNaming.ticketPattern).toBe(DEFAULT_BRANCH_NAMING.ticketPattern)
+    expect(config.branchNaming.requireTicket).toBe(false)
     expect(warnSpy).toHaveBeenCalledWith(
       expect.any(String),
       expect.stringContaining('branchNaming.ticketPattern'),

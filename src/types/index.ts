@@ -94,7 +94,7 @@ export interface BroomConfig {
   verbose: boolean
   json: boolean
   schedule?: ScheduleConfig
-  branchNaming?: BranchNamingConfig
+  branchNaming: BranchNamingConfig
 }
 
 export type BranchCategory = 'merged' | 'stale' | 'active' | 'protected'
