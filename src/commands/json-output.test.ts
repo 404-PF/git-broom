@@ -226,10 +226,10 @@ describe('JSON command output', () => {
       staleNames: new Set(['feature/stale']),
     })
     gitMocks.getRemotes.mockResolvedValue(['origin'])
-    safetyMocks.filterSafeToDelete.mockReturnValue({
-      safe: [merged],
+    safetyMocks.filterSafeToDelete.mockImplementation((branches: GitBranch[]) => ({
+      safe: branches,
       skipped: [],
-    })
+    }))
 
     await cleanCommand(baseConfig)
 
@@ -313,10 +313,10 @@ describe('JSON command output', () => {
       staleNames: new Set(),
     })
     gitMocks.getRemotes.mockResolvedValue(['origin'])
-    safetyMocks.filterSafeToDelete.mockReturnValue({
-      safe: [merged],
+    safetyMocks.filterSafeToDelete.mockImplementation((branches: GitBranch[]) => ({
+      safe: branches,
       skipped: [],
-    })
+    }))
 
     const result = await cleanCommand({ ...baseConfig, dryRun: false, skipConfirmation: false })
 
@@ -415,7 +415,10 @@ describe('JSON command output', () => {
     })
     gitMocks.getRemotes.mockResolvedValue([])
     gitMocks.deleteBranch.mockRejectedValue(new Error('branch is checked out'))
-    safetyMocks.filterSafeToDelete.mockReturnValue({ safe: [merged], skipped: [] })
+    safetyMocks.filterSafeToDelete.mockImplementation((branches: GitBranch[]) => ({
+      safe: branches,
+      skipped: [],
+    }))
     safetyMocks.confirmAction.mockResolvedValue(true)
 
     const result = await cleanCommand({ ...baseConfig, dryRun: false, skipConfirmation: true })

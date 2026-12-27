@@ -6,7 +6,7 @@ import {
   pruneRemote,
   getGitDirSize,
 } from '../core/git.js'
-import { loadCleanupState } from '../core/classify.js'
+import { filterDeletableMerged, loadCleanupState } from '../core/classify.js'
 import {
   filterSafeToDelete,
   confirmAction,
@@ -35,17 +35,17 @@ async function buildCleanupPlan(config: BroomConfig, cwd?: string, allowFetch = 
   // Stale branches are only deletable when no commit would be lost: fully pushed to upstream.
   const staleSynced = staleOnly.filter((b) => syncedNames.has(b.name))
   const staleUnmerged = staleOnly.filter((b) => !syncedNames.has(b.name))
-  const allCandidates: CleanupCandidate[] = [
-    ...mergedBranches.map((branch) => ({ branch, reason: 'merged' as const })),
-    ...staleSynced.map((branch) => ({ branch, reason: 'stale' as const })),
-  ]
-
-  const { safe, skipped } = filterSafeToDelete(
-    allCandidates.map((c) => c.branch),
-    currentBranch,
+  const mergedResult = filterDeletableMerged(
+    mergedBranches,
+    { currentBranch, worktreeBranches },
     config,
-    worktreeBranches,
   )
+  const staleResult = filterSafeToDelete(staleSynced, currentBranch, config, worktreeBranches)
+  const safeCandidates: CleanupCandidate[] = [
+    ...mergedResult.safe.map((branch) => ({ branch, reason: 'merged' as const })),
+    ...staleResult.safe.map((branch) => ({ branch, reason: 'stale' as const })),
+  ]
+  const skipped = [...mergedResult.skipped, ...staleResult.skipped]
   // Dry-run cannot fetch, so a remote tip missing locally may still be synced by a real run.
   skipped.push(
     ...staleUnmerged.map((b) =>
@@ -58,9 +58,6 @@ async function buildCleanupPlan(config: BroomConfig, cwd?: string, allowFetch = 
       .filter((b) => mergedNames.has(b.name) || staleNames.has(b.name))
       .map((b) => `${b.name} (protected)`),
   )
-
-  const safeNames = new Set(safe.map((b) => b.name))
-  const safeCandidates = allCandidates.filter((c) => safeNames.has(c.branch.name))
 
   return { currentBranch, remotes, safe: safeCandidates, skipped }
 }

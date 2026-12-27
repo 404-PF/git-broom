@@ -39,13 +39,16 @@ export async function loadCleanupState(config: BroomConfig, cwd?: string): Promi
 }
 
 // Shared by `status` and `clean` so the merged count always matches what `clean` would delete.
+export function filterDeletableMerged(
+  merged: GitBranch[],
+  state: Pick<CleanupState, 'currentBranch' | 'worktreeBranches'>,
+  config: BroomConfig,
+): { safe: GitBranch[]; skipped: string[] } {
+  return filterSafeToDelete(merged, state.currentBranch, config, state.worktreeBranches)
+}
+
 export function getDeletableMerged(state: CleanupState, config: BroomConfig): GitBranch[] {
-  return filterSafeToDelete(
-    state.classified.merged,
-    state.currentBranch,
-    config,
-    state.worktreeBranches,
-  ).safe
+  return filterDeletableMerged(state.classified.merged, state, config).safe
 }
 
 // Precedence: protected, then merged, then stale. A branch is only stale if it is neither protected nor merged.
