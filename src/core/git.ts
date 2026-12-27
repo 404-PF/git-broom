@@ -266,9 +266,15 @@ export async function getMergedBranches(cwd?: string): Promise<string[]> {
   return records.map(([name = '']) => name)
 }
 
+// Remote names come from repo-controlled config; a leading '-' would be parsed by git as an option.
+function assertSafeRemoteName(remote: string): void {
+  if (remote.startsWith('-')) throw new Error(`unsafe remote name "${remote}"`)
+}
+
 async function listRemoteHeads(remote: string, cwd?: string): Promise<Map<string, string> | null> {
   try {
-    const output = await gitNetwork(['ls-remote', '--heads', remote], cwd)
+    assertSafeRemoteName(remote)
+    const output = await gitNetwork(['ls-remote', '--heads', '--', remote], cwd)
     const heads = new Map<string, string>()
     for (const line of splitGitLines(output)) {
       const [sha = '', ref = ''] = line.split('\t')
@@ -295,6 +301,7 @@ async function hasCommit(sha: string, cwd?: string): Promise<boolean> {
 // `--recurse-submodules=no` stops submodules from being fetched during this dry-run-safe ancestry check.
 async function fetchRemoteRefs(remote: string, remoteRefs: string[], cwd?: string): Promise<void> {
   try {
+    assertSafeRemoteName(remote)
     await gitNetwork(
       [
         'fetch',
@@ -303,6 +310,7 @@ async function fetchRemoteRefs(remote: string, remoteRefs: string[], cwd?: strin
         '--refmap=',
         '--no-write-fetch-head',
         '--recurse-submodules=no',
+        '--',
         remote,
         ...remoteRefs,
       ],
@@ -420,7 +428,9 @@ export async function getUpstreamSyncedBranches(
     LOCAL_BRANCH_NAMESPACE,
     cwd,
   )
-  const candidates = collectUpstreamCandidates(records)
+  // Only remotes configured in the repo are trusted; anything else is never passed to git.
+  const knownRemotes = new Set(await getRemotes(cwd))
+  const candidates = collectUpstreamCandidates(records).filter((c) => knownRemotes.has(c.remote))
 
   const synced = new Set<string>()
   const tracking = allowFetch ? undefined : await resolveTrackingRemoteTips(candidates, cwd)
@@ -602,7 +612,8 @@ export async function deleteBranch(branch: string, expectedSha: string, cwd?: st
 }
 
 export async function pruneRemote(remote: string, cwd?: string): Promise<void> {
-  await gitNetwork(['remote', 'prune', remote], cwd)
+  assertSafeRemoteName(remote)
+  await gitNetwork(['remote', 'prune', '--', remote], cwd)
 }
 
 export async function garbageCollect(
