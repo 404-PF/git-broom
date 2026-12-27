@@ -167,8 +167,9 @@ export async function getGitDirectories(cwd?: string): Promise<string[]> {
 // `relativePath` is relative to cwd; a non-zero git exit throws so callers fail closed.
 // Recurses into initialized submodules and ignores an inherited GIT_LITERAL_PATHSPECS, which would break the `:(literal)` magic.
 export async function isTrackedPath(relativePath: string, cwd?: string): Promise<boolean> {
-  const env = { ...process.env }
-  delete env.GIT_LITERAL_PATHSPECS
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'GIT_LITERAL_PATHSPECS'),
+  )
   const stdout = await gitRawLine(
     ['ls-files', '--cached', '--recurse-submodules', '--', `:(literal)${relativePath}`],
     cwd,
