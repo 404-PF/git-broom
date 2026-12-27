@@ -1,5 +1,5 @@
-import { appendFileSync, mkdirSync } from 'fs'
-import { dirname, isAbsolute, resolve } from 'path'
+import { appendFileSync, mkdirSync, statSync } from 'fs'
+import { dirname, isAbsolute, relative, resolve, sep } from 'path'
 import type { BroomConfig, CleanResult } from '../types/index.js'
 import { logger, humanLog } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
@@ -8,7 +8,7 @@ import { isPathInside, realpathOfExistingPrefix } from '../utils/fs.js'
 import { cleanCommand } from './clean.js'
 import { intervalToMs, startRepeatingTimer } from '../core/schedule.js'
 import { requireYesForJsonMutation } from '../core/safety.js'
-import { getGitDirectories } from '../core/git.js'
+import { getGitDirectories, isTrackedPath } from '../core/git.js'
 
 export interface DaemonOptions {
   runOnce?: boolean
@@ -27,6 +27,9 @@ function formatLogLine(result: CleanResult): string {
 }
 
 const LOG_FILE_OUTSIDE_REPO_ERROR = 'schedule.logFile must be a path inside the repository'
+const LOG_FILE_TRACKED_ERROR = 'schedule.logFile must not be a tracked file'
+const LOG_FILE_HARD_LINKED_ERROR = 'schedule.logFile must not be a hard link'
+const LOG_FILE_CHANGED_ERROR = 'schedule.logFile changed while it was being validated'
 
 // Read-only: validates the log target without creating directories or writing files.
 async function resolveScheduleLogPath(logFile: string, cwd?: string): Promise<string> {
@@ -40,10 +43,23 @@ async function resolveScheduleLogPath(logFile: string, cwd?: string): Promise<st
   if (!isPathInside(realpathOfExistingPrefix(root), canonicalLogPath)) {
     throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
   }
-  // Git metadata (config, hooks, refs) must never be written by a scheduled log.
+  // All Git lookups run first; the filesystem checks after them are synchronous so nothing can be swapped in before the write.
   const gitDirs = await getGitDirectories(root)
-  // Re-canonicalize after the await so a symlink swapped in during it is caught before the write.
+  const candidateWritePath = realpathOfExistingPrefix(resolvedPath)
+  // Checks both the indexed (lexical) name and the resolved target so a tracked symlink or a link to a tracked file is caught.
+  const trackedCandidates = new Set([
+    relative(root, resolvedPath),
+    relative(realpathOfExistingPrefix(root), candidateWritePath),
+  ])
+  for (const candidate of trackedCandidates) {
+    if (await isTrackedPath(candidate.split(sep).join('/'), root)) {
+      throw new Error(LOG_FILE_TRACKED_ERROR)
+    }
+  }
   const writePath = realpathOfExistingPrefix(resolvedPath)
+  if (writePath !== candidateWritePath) {
+    throw new Error(LOG_FILE_CHANGED_ERROR)
+  }
   if (!isPathInside(realpathOfExistingPrefix(root), writePath)) {
     throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
   }
@@ -54,6 +70,11 @@ async function resolveScheduleLogPath(logFile: string, cwd?: string): Promise<st
   // Case-folded so `.GIT` is rejected on case-insensitive volumes where it names the same directory.
   if (insideGitDir || logFile.split(/[\\/]/).some((part) => part.toLowerCase() === '.git')) {
     throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
+  }
+  // A hard link shares its inode with another name that may be tracked, so appending would modify that tracked file.
+  const existing = statSync(writePath, { throwIfNoEntry: false })
+  if (existing && existing.nlink > 1) {
+    throw new Error(LOG_FILE_HARD_LINKED_ERROR)
   }
   return writePath
 }
