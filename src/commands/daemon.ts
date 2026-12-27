@@ -85,6 +85,30 @@ async function writeScheduleLog(logFile: string, result: CleanResult, cwd?: stri
   appendFileSync(writePath, formatLogLine(result), 'utf8')
 }
 
+async function logCycleResult(
+  out: ReturnType<typeof humanLog>,
+  logFile: string,
+  result: CleanResult,
+  cwd: string | undefined,
+  dryRun: boolean,
+) {
+  const safeLogFile = escapeControlChars(logFile)
+  try {
+    if (dryRun) {
+      await resolveScheduleLogPath(logFile, cwd)
+      out.info(
+        `[dry-run] Would append cleanup log to ${safeLogFile}: ${escapeControlChars(formatLogLine(result).trimEnd())}`,
+      )
+    } else {
+      await writeScheduleLog(logFile, result, cwd)
+      out.info(`Appended cleanup log to ${safeLogFile}`)
+    }
+  } catch (error: unknown) {
+    const prefix = dryRun ? '[dry-run] Would fail to append' : 'Failed to append'
+    out.warn(`${prefix} cleanup log to ${safeLogFile}: ${escapeControlChars(errorMessage(error))}`)
+  }
+}
+
 function createCycleRunner(
   config: BroomConfig & { schedule: NonNullable<BroomConfig['schedule']> },
   cwd?: string,
@@ -108,26 +132,8 @@ function createCycleRunner(
 
       const result = await cleanCommand(config, cwd)
 
-      if (schedule.logFile && config.dryRun) {
-        try {
-          await resolveScheduleLogPath(schedule.logFile, cwd)
-          out.info(
-            `[dry-run] Would append cleanup log to ${escapeControlChars(schedule.logFile)}: ${escapeControlChars(formatLogLine(result).trimEnd())}`,
-          )
-        } catch (error: unknown) {
-          out.warn(
-            `[dry-run] Would fail to append cleanup log to ${escapeControlChars(schedule.logFile)}: ${escapeControlChars(errorMessage(error))}`,
-          )
-        }
-      } else if (schedule.logFile) {
-        try {
-          await writeScheduleLog(schedule.logFile, result, cwd)
-          out.info(`Appended cleanup log to ${escapeControlChars(schedule.logFile)}`)
-        } catch (error: unknown) {
-          out.warn(
-            `Failed to append cleanup log to ${escapeControlChars(schedule.logFile)}: ${escapeControlChars(errorMessage(error))}`,
-          )
-        }
+      if (schedule.logFile) {
+        await logCycleResult(out, schedule.logFile, result, cwd, config.dryRun)
       }
     } finally {
       cycleInFlight = false
