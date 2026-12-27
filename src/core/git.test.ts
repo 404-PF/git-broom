@@ -24,6 +24,7 @@ function gitMock(handler: (args: string[]) => unknown, configuredSshCommand: str
       if (value === null) throw Object.assign(new Error('unset'), { exitCode: 1 })
       return { stdout: value }
     }
+    if (args.length === 1 && args[0] === 'remote') return { stdout: 'origin' }
     return handler(args)
   }
 }
@@ -76,7 +77,7 @@ describe('network git calls', () => {
   it('bounds remote prune with a timeout and disables credential and SSH prompts', async () => {
     const { args, options } = await pruneCallWith()
 
-    expect(args).toEqual(['-c', 'core.sshCommand=ssh -o BatchMode=yes', 'remote', 'prune', 'origin'])
+    expect(args).toEqual(['-c', 'core.sshCommand=ssh -o BatchMode=yes', 'remote', 'prune', '--', 'origin'])
     expect(options).toMatchObject({
       cwd: '/repo',
       timeout: expect.any(Number),
@@ -87,32 +88,32 @@ describe('network git calls', () => {
   it('honors a configured core.sshCommand by inserting BatchMode after its program instead of overriding it', async () => {
     const { args, options } = await pruneCallWith({ configuredSshCommand: '/opt/custom-ssh --proxy' })
 
-    expect(args).toEqual(['-c', 'core.sshCommand=/opt/custom-ssh -o BatchMode=yes --proxy', 'remote', 'prune', 'origin'])
+    expect(args).toEqual(['-c', 'core.sshCommand=/opt/custom-ssh -o BatchMode=yes --proxy', 'remote', 'prune', '--', 'origin'])
     expect(options.env).not.toHaveProperty('GIT_SSH_COMMAND')
   })
 
   it('places BatchMode before user options so a conflicting BatchMode=no cannot win', async () => {
     const { args } = await pruneCallWith({ configuredSshCommand: 'ssh -o BatchMode=no' })
 
-    expect(args).toEqual(['-c', 'core.sshCommand=ssh -o BatchMode=yes -o BatchMode=no', 'remote', 'prune', 'origin'])
+    expect(args).toEqual(['-c', 'core.sshCommand=ssh -o BatchMode=yes -o BatchMode=no', 'remote', 'prune', '--', 'origin'])
   })
 
   it('uses -batch instead of -o BatchMode=yes for PuTTY-family configured commands', async () => {
     const { args } = await pruneCallWith({ configuredSshCommand: '"C:\\Program Files\\PuTTY\\plink.exe" -v' })
 
-    expect(args).toEqual(['-c', 'core.sshCommand="C:\\Program Files\\PuTTY\\plink.exe" -v -batch', 'remote', 'prune', 'origin'])
+    expect(args).toEqual(['-c', 'core.sshCommand="C:\\Program Files\\PuTTY\\plink.exe" -v -batch', 'remote', 'prune', '--', 'origin'])
   })
 
   it('recognizes single-quoted PuTTY-family executables', async () => {
     const { args } = await pruneCallWith({ configuredSshCommand: "'/usr/bin/plink' -v" })
 
-    expect(args).toEqual(['-c', "core.sshCommand='/usr/bin/plink' -v -batch", 'remote', 'prune', 'origin'])
+    expect(args).toEqual(['-c', "core.sshCommand='/usr/bin/plink' -v -batch", 'remote', 'prune', '--', 'origin'])
   })
 
   it('lets an explicit ssh.variant=plink override the basename of a wrapper', async () => {
     const { args } = await pruneCallWith({ configuredSshCommand: '/opt/company-ssh', configuredVariant: 'plink' })
 
-    expect(args).toEqual(['-c', 'core.sshCommand=/opt/company-ssh -batch', 'remote', 'prune', 'origin'])
+    expect(args).toEqual(['-c', 'core.sshCommand=/opt/company-ssh -batch', 'remote', 'prune', '--', 'origin'])
   })
 
   it.each([
@@ -126,7 +127,7 @@ describe('network git calls', () => {
   ])('GIT_SSH: %s', async (_label, gitSsh, probeSucceeds, expectedSshCommand) => {
     const { args, options } = await pruneCallWith({ env: { GIT_SSH: gitSsh }, probeSucceeds })
 
-    expect(args).toEqual(['-c', `core.sshCommand=${expectedSshCommand}`, 'remote', 'prune', 'origin'])
+    expect(args).toEqual(['-c', `core.sshCommand=${expectedSshCommand}`, 'remote', 'prune', '--', 'origin'])
     expect(options.env).not.toHaveProperty('GIT_SSH_COMMAND')
   })
 
@@ -139,14 +140,14 @@ describe('network git calls', () => {
   it('lets GIT_SSH_VARIANT override the basename of GIT_SSH_COMMAND', async () => {
     const { args, options } = await pruneCallWith({ env: { GIT_SSH_COMMAND: '/usr/local/bin/plink', GIT_SSH_VARIANT: 'ssh' } })
 
-    expect(args).toEqual(['remote', 'prune', 'origin'])
+    expect(args).toEqual(['remote', 'prune', '--', 'origin'])
     expect(options.env.GIT_SSH_COMMAND).toBe('/usr/local/bin/plink -o BatchMode=yes')
   })
 
   it('applies the variant-aware flag to GIT_SSH_COMMAND from the environment', async () => {
     const { args, options } = await pruneCallWith({ env: { GIT_SSH_COMMAND: '/usr/local/bin/tortoiseplink' } })
 
-    expect(args).toEqual(['remote', 'prune', 'origin'])
+    expect(args).toEqual(['remote', 'prune', '--', 'origin'])
     expect(options.env.GIT_SSH_COMMAND).toBe('/usr/local/bin/tortoiseplink -batch')
   })
 })
@@ -198,6 +199,7 @@ describe('getUpstreamSyncedBranches', () => {
           '--refmap=',
           '--no-write-fetch-head',
           '--recurse-submodules=no',
+          '--',
           'origin',
           'refs/heads/pushed',
         ])
@@ -249,11 +251,27 @@ describe('getUpstreamSyncedBranches', () => {
         '--refmap=',
         '--no-write-fetch-head',
         '--recurse-submodules=no',
+        '--',
         'origin',
         'refs/heads/pushed',
         'refs/heads/force-pushed',
       ],
     ])
+  })
+
+  it('never passes a remote name that is not configured or starts with a dash to git', async () => {
+    const hostile = '--upload-pack=touch /tmp/x #'
+    const hostileForEachRef = `refs/heads/feat\0aaa\0${hostile}\0refs/heads/feat\0`
+    vi.mocked(execa).mockImplementation(gitMock((args) => {
+      if (args[0] === 'for-each-ref') return { stdout: hostileForEachRef }
+      throw new Error(`unexpected git ${args.join(' ')}`)
+    }) as any)
+
+    const { synced } = await getUpstreamSyncedBranches('/repo')
+
+    expect([...synced]).toEqual([])
+    const calls = vi.mocked(execa).mock.calls.map((c) => (c[1] as string[]).join(' '))
+    expect(calls.some((c) => c.startsWith('ls-remote') || c.startsWith('fetch'))).toBe(false)
   })
 
   it('fails closed when the remote tip cannot be fetched', async () => {
