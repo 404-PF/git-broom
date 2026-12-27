@@ -31,38 +31,37 @@ const LOG_FILE_TRACKED_ERROR = 'schedule.logFile must not be a tracked file'
 const LOG_FILE_HARD_LINKED_ERROR = 'schedule.logFile must not be a hard link'
 const LOG_FILE_CHANGED_ERROR = 'schedule.logFile changed while it was being validated'
 
-// Read-only: validates the log target without creating directories or writing files.
-async function resolveScheduleLogPath(logFile: string, cwd?: string): Promise<string> {
-  const root = resolve(cwd ?? process.cwd())
-  const resolvedPath = resolve(root, logFile)
-  // Lexical checks short-circuit so realpath is only consulted for paths that pass them.
+function assertLexicallyInside(root: string, logFile: string, resolvedPath: string): void {
   if (isAbsolute(logFile) || !isPathInside(root, resolvedPath)) {
     throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
   }
-  const canonicalLogPath = realpathOfExistingPrefix(resolvedPath)
-  if (!isPathInside(realpathOfExistingPrefix(root), canonicalLogPath)) {
+}
+
+function assertCanonicallyInside(canonicalRoot: string, canonicalPath: string): void {
+  if (!isPathInside(canonicalRoot, canonicalPath)) {
     throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
   }
-  // All Git lookups run first; the filesystem checks after them are synchronous so nothing can be swapped in before the write.
-  const gitDirs = await getGitDirectories(root)
-  const candidateWritePath = realpathOfExistingPrefix(resolvedPath)
-  // Checks both the indexed (lexical) name and the resolved target so a tracked symlink or a link to a tracked file is caught.
+}
+
+// Checks both the indexed (lexical) name and the resolved target so a tracked symlink or a link to a tracked file is caught.
+async function assertNoTrackedCandidate(
+  root: string,
+  resolvedPath: string,
+  canonicalRoot: string,
+  candidateWritePath: string,
+): Promise<void> {
   const trackedCandidates = new Set([
     relative(root, resolvedPath),
-    relative(realpathOfExistingPrefix(root), candidateWritePath),
+    relative(canonicalRoot, candidateWritePath),
   ])
   for (const candidate of trackedCandidates) {
     if (await isTrackedPath(candidate.split(sep).join('/'), root)) {
       throw new Error(LOG_FILE_TRACKED_ERROR)
     }
   }
-  const writePath = realpathOfExistingPrefix(resolvedPath)
-  if (writePath !== candidateWritePath) {
-    throw new Error(LOG_FILE_CHANGED_ERROR)
-  }
-  if (!isPathInside(realpathOfExistingPrefix(root), writePath)) {
-    throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
-  }
+}
+
+function assertNotInsideGitDir(gitDirs: string[], writePath: string, logFile: string): void {
   const insideGitDir = gitDirs.some((gitDir) => {
     const canonicalGitDir = realpathOfExistingPrefix(gitDir)
     return writePath === canonicalGitDir || isPathInside(canonicalGitDir, writePath)
@@ -71,11 +70,38 @@ async function resolveScheduleLogPath(logFile: string, cwd?: string): Promise<st
   if (insideGitDir || logFile.split(/[\\/]/).some((part) => part.toLowerCase() === '.git')) {
     throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
   }
-  // A hard link shares its inode with another name that may be tracked, so appending would modify that tracked file.
+}
+
+// A hard link shares its inode with another name that may be tracked, so appending would modify that tracked file.
+function assertNotHardLinked(writePath: string): void {
   const existing = statSync(writePath, { throwIfNoEntry: false })
   if (existing && existing.nlink > 1) {
     throw new Error(LOG_FILE_HARD_LINKED_ERROR)
   }
+}
+
+// Read-only: validates the log target without creating directories or writing files.
+async function resolveScheduleLogPath(logFile: string, cwd?: string): Promise<string> {
+  const root = resolve(cwd ?? process.cwd())
+  const resolvedPath = resolve(root, logFile)
+  // Lexical checks short-circuit so realpath is only consulted for paths that pass them.
+  assertLexicallyInside(root, logFile, resolvedPath)
+  const canonicalLogPath = realpathOfExistingPrefix(resolvedPath)
+  assertCanonicallyInside(realpathOfExistingPrefix(root), canonicalLogPath)
+
+  // All Git lookups run first; the filesystem checks after them are synchronous so nothing can be swapped in before the write.
+  const gitDirs = await getGitDirectories(root)
+  const canonicalRoot = realpathOfExistingPrefix(root)
+  const candidateWritePath = realpathOfExistingPrefix(resolvedPath)
+  await assertNoTrackedCandidate(root, resolvedPath, canonicalRoot, candidateWritePath)
+
+  const writePath = realpathOfExistingPrefix(resolvedPath)
+  if (writePath !== candidateWritePath) {
+    throw new Error(LOG_FILE_CHANGED_ERROR)
+  }
+  assertCanonicallyInside(canonicalRoot, writePath)
+  assertNotInsideGitDir(gitDirs, writePath, logFile)
+  assertNotHardLinked(writePath)
   return writePath
 }
 
