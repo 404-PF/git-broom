@@ -253,7 +253,11 @@ describe('getUpstreamSyncedBranches', () => {
 
   it('never passes a remote name that is not configured or starts with a dash to git', async () => {
     const hostile = '--upload-pack=touch /tmp/x #'
-    const hostileForEachRef = `refs/heads/feat\0aaa\0${hostile}\0refs/heads/feat\0`
+    const unconfigured = 'ghost-remote'
+    const hostileForEachRef = [
+      `refs/heads/feat\0aaa\0${hostile}\0refs/heads/feat\0`,
+      `refs/heads/ghost\0bbb\0${unconfigured}\0refs/heads/ghost\0`,
+    ].join('\n')
     const seen: string[][] = []
     vi.mocked(execa).mockImplementation(gitMock((args) => {
       seen.push(args)
@@ -266,6 +270,7 @@ describe('getUpstreamSyncedBranches', () => {
     expect(seen.length).toBeGreaterThan(0)
     expect([...synced]).toEqual([])
     expect(seen.some((args) => args[0] === 'ls-remote' || args[0] === 'fetch')).toBe(false)
+    expect(seen.some((args) => args.includes(unconfigured))).toBe(false)
   })
 
   it('fails closed when the remote tip cannot be fetched', async () => {
