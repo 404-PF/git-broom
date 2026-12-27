@@ -160,6 +160,12 @@ export async function getGitDirectories(cwd?: string): Promise<string[]> {
   return [resolveFromCwd(absoluteGitDir, cwd), commonGitDir]
 }
 
+// `relativePath` is relative to cwd; a non-zero git exit throws so callers fail closed.
+export async function isTrackedPath(relativePath: string, cwd?: string): Promise<boolean> {
+  const stdout = await gitRawLine(['ls-files', '--cached', '--', `:(literal)${relativePath}`], cwd)
+  return stdout.length > 0
+}
+
 export async function getGitCommonDir(cwd?: string): Promise<string> {
   const commonGitDir = await gitRawLine(['rev-parse', '--git-common-dir'], cwd)
   return resolveFromCwd(commonGitDir, cwd)

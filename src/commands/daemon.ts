@@ -1,5 +1,5 @@
 import { appendFileSync, mkdirSync } from 'fs'
-import { dirname, isAbsolute, resolve } from 'path'
+import { dirname, isAbsolute, relative, resolve, sep } from 'path'
 import type { BroomConfig, CleanResult } from '../types/index.js'
 import { logger, humanLog } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
@@ -8,7 +8,7 @@ import { isPathInside, realpathOfExistingPrefix } from '../utils/fs.js'
 import { cleanCommand } from './clean.js'
 import { intervalToMs, startRepeatingTimer } from '../core/schedule.js'
 import { requireYesForJsonMutation } from '../core/safety.js'
-import { getGitDirectories } from '../core/git.js'
+import { getGitDirectories, isTrackedPath } from '../core/git.js'
 
 export interface DaemonOptions {
   runOnce?: boolean
@@ -27,6 +27,7 @@ function formatLogLine(result: CleanResult): string {
 }
 
 const LOG_FILE_OUTSIDE_REPO_ERROR = 'schedule.logFile must be a path inside the repository'
+const LOG_FILE_TRACKED_ERROR = 'schedule.logFile must not be a tracked file'
 
 // Read-only: validates the log target without creating directories or writing files.
 async function resolveScheduleLogPath(logFile: string, cwd?: string): Promise<string> {
@@ -54,6 +55,11 @@ async function resolveScheduleLogPath(logFile: string, cwd?: string): Promise<st
   // Case-folded so `.GIT` is rejected on case-insensitive volumes where it names the same directory.
   if (insideGitDir || logFile.split(/[\\/]/).some((part) => part.toLowerCase() === '.git')) {
     throw new Error(LOG_FILE_OUTSIDE_REPO_ERROR)
+  }
+  // Appending to a tracked file would corrupt it and dirty the working tree.
+  const relativeToRoot = relative(realpathOfExistingPrefix(root), writePath).split(sep).join('/')
+  if (await isTrackedPath(relativeToRoot, root)) {
+    throw new Error(LOG_FILE_TRACKED_ERROR)
   }
   return writePath
 }

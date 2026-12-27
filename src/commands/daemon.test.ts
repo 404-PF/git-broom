@@ -1,5 +1,5 @@
 import { execFileSync } from 'child_process'
-import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -309,8 +309,30 @@ describe('daemonCommand', () => {
     warnSpy.mockRestore()
   })
 
+  it('refuses schedule log files that are tracked in the repository', async () => {
+    cleanMocks.cleanCommand.mockResolvedValue(makeResult())
+    const cwd = makeGitRepo()
+    writeFileSync(join(cwd, 'package.json'), '{}\n')
+    execFileSync('git', ['add', 'package.json'], { cwd })
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], { cwd })
+    const before = readFileSync(join(cwd, 'package.json'), 'utf8')
+    const warnSpy = vi.spyOn(logger, 'warn')
+
+    await daemonCommand(
+      { ...baseConfig, schedule: { interval: 'daily', logFile: 'package.json' } },
+      { runOnce: true },
+      cwd,
+    )
+
+    expect(readFileSync(join(cwd, 'package.json'), 'utf8')).toBe(before)
+    expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('must not be a tracked file'))
+    warnSpy.mockRestore()
+  })
+
   it('refuses schedule log files whose .git component differs only in case', async () => {
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
+
     const cwd = makeGitRepo()
     const warnSpy = vi.spyOn(logger, 'warn')
 
