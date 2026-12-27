@@ -8,7 +8,7 @@ vi.mock('execa', () => ({
 }))
 
 import { execa } from 'execa'
-import { clearSshProbeCache, deleteBranch, findMissingObjects, findMissingObjectsInChunks, getCurrentBranch, garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getLocalBranches, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
+import { clearSshProbeCache, deleteBranch, findMissingObjects, getCurrentBranch, garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getLocalBranches, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
 
 // Mocks execa as git: strips the per-invocation `-c` prefix and answers `config` lookups for core.sshCommand and ssh.variant (unset by default).
 // Non-git commands are SSH wrapper probes (`<wrapper> -G host`), which succeed only when probeSucceeds is set.
@@ -717,7 +717,7 @@ describe('findMissingObjects', () => {
       return { stdout }
     }) as any)
 
-    const missing = await findMissingObjectsInChunks(['aaa', 'bbb', 'ccc', 'ddd', 'eee'], '/repo', 2)
+    const missing = await findMissingObjects(['aaa', 'bbb', 'ccc', 'ddd', 'eee'], '/repo', 2)
 
     expect(missing).toEqual(new Set(['bbb', 'eee']))
     expect(execa).toHaveBeenCalledTimes(3)
@@ -726,7 +726,7 @@ describe('findMissingObjects', () => {
 
   it('rejects non-positive or non-integer chunk sizes instead of looping forever', async () => {
     for (const chunkSize of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
-      await expect(findMissingObjectsInChunks(['aaa'], '/repo', chunkSize)).rejects.toThrow('chunkSize must be a positive integer')
+      await expect(findMissingObjects(['aaa'], '/repo', chunkSize)).rejects.toThrow('chunkSize must be a positive integer')
     }
     expect(execa).not.toHaveBeenCalled()
   })

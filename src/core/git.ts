@@ -532,12 +532,8 @@ export function getDanglingObjectsResult(cwd?: string): Promise<DanglingObjectsR
 
 // Batched via `cat-file --batch-check` so large prunes don't spawn one process per object.
 // Only lines reported as `missing` count as absent; command or repository failures throw.
-export async function findMissingObjects(hashes: string[], cwd?: string): Promise<Set<string>> {
-  return findMissingObjectsInChunks(hashes, cwd, MISSING_OBJECTS_CHUNK_SIZE)
-}
-
 // Chunked so each invocation's stdout (one `missing` line per removed object) stays far below execa's maxBuffer.
-export async function findMissingObjectsInChunks(hashes: string[], cwd: string | undefined, chunkSize: number): Promise<Set<string>> {
+export async function findMissingObjects(hashes: string[], cwd?: string, chunkSize = MISSING_OBJECTS_CHUNK_SIZE): Promise<Set<string>> {
   if (!Number.isInteger(chunkSize) || chunkSize <= 0) throw new Error('chunkSize must be a positive integer')
   const missing = new Set<string>()
   for (let start = 0; start < hashes.length; start += chunkSize) {
