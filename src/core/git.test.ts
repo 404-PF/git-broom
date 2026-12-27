@@ -12,7 +12,7 @@ import { clearSshProbeCache, deleteBranch, findMissingObjects, getCurrentBranch,
 
 // Mocks execa as git: strips the per-invocation `-c` prefix and answers `config` lookups for core.sshCommand and ssh.variant (unset by default).
 // Non-git commands are SSH wrapper probes (`<wrapper> -G host`), which succeed only when probeSucceeds is set.
-function gitMock(handler: (args: string[]) => unknown, configuredSshCommand: string | null = null, configuredVariant: string | null = null, probeSucceeds = false) {
+function gitMock(handler: (args: string[]) => unknown, configuredSshCommand: string | null = null, configuredVariant: string | null = null, probeSucceeds = false, remoteList = 'origin') {
   return async (cmd: string, rawArgs: string[]) => {
     if (cmd !== 'git') {
       if (probeSucceeds) return { stdout: '' }
@@ -24,7 +24,7 @@ function gitMock(handler: (args: string[]) => unknown, configuredSshCommand: str
       if (value === null) throw Object.assign(new Error('unset'), { exitCode: 1 })
       return { stdout: value }
     }
-    if (args.length === 1 && args[0] === 'remote') return { stdout: 'origin' }
+    if (args.length === 1 && args[0] === 'remote') return { stdout: remoteList }
     return handler(args)
   }
 }
@@ -254,16 +254,18 @@ describe('getUpstreamSyncedBranches', () => {
   it('never passes a remote name that is not configured or starts with a dash to git', async () => {
     const hostile = '--upload-pack=touch /tmp/x #'
     const hostileForEachRef = `refs/heads/feat\0aaa\0${hostile}\0refs/heads/feat\0`
+    const seen: string[][] = []
     vi.mocked(execa).mockImplementation(gitMock((args) => {
+      seen.push(args)
       if (args[0] === 'for-each-ref') return { stdout: hostileForEachRef }
       throw new Error(`unexpected git ${args.join(' ')}`)
-    }) as any)
+    }, null, null, false, `origin\n${hostile}`) as any)
 
     const { synced } = await getUpstreamSyncedBranches('/repo')
 
+    expect(seen.length).toBeGreaterThan(0)
     expect([...synced]).toEqual([])
-    const calls = vi.mocked(execa).mock.calls.map((c) => (c[1] as string[]).join(' '))
-    expect(calls.some((c) => c.startsWith('ls-remote') || c.startsWith('fetch'))).toBe(false)
+    expect(seen.some((args) => args[0] === 'ls-remote' || args[0] === 'fetch')).toBe(false)
   })
 
   it('fails closed when the remote tip cannot be fetched', async () => {
