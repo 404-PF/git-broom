@@ -48,6 +48,14 @@ function makeGitRepo() {
   return cwd
 }
 
+function makeTrackedRepo() {
+  const cwd = makeGitRepo()
+  writeFileSync(join(cwd, 'package.json'), '{}\n')
+  execFileSync('git', ['add', 'package.json'], { cwd })
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], { cwd })
+  return cwd
+}
+
 function makeResult(overrides: Partial<CleanResult> = {}): CleanResult {
   return {
     dryRun: true,
@@ -310,19 +318,11 @@ describe('daemonCommand', () => {
   })
 
   it('refuses schedule log files that are tracked in the repository', async () => {
-    cleanMocks.cleanCommand.mockResolvedValue(makeResult())
-    const cwd = makeGitRepo()
-    writeFileSync(join(cwd, 'package.json'), '{}\n')
-    execFileSync('git', ['add', 'package.json'], { cwd })
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], { cwd })
+    const cwd = makeTrackedRepo()
     const before = readFileSync(join(cwd, 'package.json'), 'utf8')
     const warnSpy = vi.spyOn(logger, 'warn')
 
-    await daemonCommand(
-      { ...baseConfig, schedule: { interval: 'daily', logFile: 'package.json' } },
-      { runOnce: true },
-      cwd,
-    )
+    await runOnceWithLogFile(cwd, 'package.json')
 
     expect(readFileSync(join(cwd, 'package.json'), 'utf8')).toBe(before)
     expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
@@ -331,21 +331,13 @@ describe('daemonCommand', () => {
   })
 
   it('refuses tracked schedule log files even when GIT_LITERAL_PATHSPECS is set', async () => {
-    cleanMocks.cleanCommand.mockResolvedValue(makeResult())
-    const cwd = makeGitRepo()
-    writeFileSync(join(cwd, 'package.json'), '{}\n')
-    execFileSync('git', ['add', 'package.json'], { cwd })
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], { cwd })
+    const cwd = makeTrackedRepo()
     const warnSpy = vi.spyOn(logger, 'warn')
     const previous = process.env.GIT_LITERAL_PATHSPECS
     process.env.GIT_LITERAL_PATHSPECS = '1'
 
     try {
-      await daemonCommand(
-        { ...baseConfig, schedule: { interval: 'daily', logFile: 'package.json' } },
-        { runOnce: true },
-        cwd,
-      )
+      await runOnceWithLogFile(cwd, 'package.json')
     } finally {
       if (previous === undefined) delete process.env.GIT_LITERAL_PATHSPECS
       else process.env.GIT_LITERAL_PATHSPECS = previous
@@ -357,20 +349,12 @@ describe('daemonCommand', () => {
   })
 
   it('refuses schedule log files that are hard links to tracked files', async () => {
-    cleanMocks.cleanCommand.mockResolvedValue(makeResult())
-    const cwd = makeGitRepo()
-    writeFileSync(join(cwd, 'package.json'), '{}\n')
-    execFileSync('git', ['add', 'package.json'], { cwd })
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], { cwd })
+    const cwd = makeTrackedRepo()
     linkSync(join(cwd, 'package.json'), join(cwd, 'alias.log'))
     const before = readFileSync(join(cwd, 'package.json'), 'utf8')
     const warnSpy = vi.spyOn(logger, 'warn')
 
-    await daemonCommand(
-      { ...baseConfig, schedule: { interval: 'daily', logFile: 'alias.log' } },
-      { runOnce: true },
-      cwd,
-    )
+    await runOnceWithLogFile(cwd, 'alias.log')
 
     expect(readFileSync(join(cwd, 'package.json'), 'utf8')).toBe(before)
     expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
@@ -380,7 +364,6 @@ describe('daemonCommand', () => {
 
   it('refuses schedule log files whose .git component differs only in case', async () => {
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
-
     const cwd = makeGitRepo()
     const warnSpy = vi.spyOn(logger, 'warn')
 
