@@ -82,23 +82,27 @@ export function clearSshProbeCache(): void {
 }
 
 // Runs the complete command through the shell, as Git does for core.sshCommand, so configured arguments and quoting apply.
-function probeOpenSshCompatible(sshCommand: string, cwd: string | undefined): Promise<boolean> {
-  const key = `${cwd ?? ''}\0${sshCommand}`
+// A bare GIT_SSH program is not shell text in Git, so it is executed directly (`direct`) and needs no quoting.
+function probeOpenSshCompatible(sshCommand: string, cwd: string | undefined, direct = false): Promise<boolean> {
+  const key = `${direct ? 'direct' : 'shell'}\0${cwd ?? ''}\0${sshCommand}`
   let probe = sshProbeCache.get(key)
   if (!probe) {
-    probe = execa(`${sshCommand} -G localhost`, { shell: true, cwd, timeout: SSH_PROBE_TIMEOUT_MS }).then(() => true, () => false)
+    const run = direct
+      ? execa(sshCommand, ['-G', 'localhost'], { cwd, timeout: SSH_PROBE_TIMEOUT_MS })
+      : execa(`${sshCommand} -G localhost`, { shell: true, cwd, timeout: SSH_PROBE_TIMEOUT_MS })
+    probe = run.then(() => true, () => false)
     sshProbeCache.set(key, probe)
   }
   return probe
 }
 
 // Like Git: basename-recognized families win, otherwise an OpenSSH-compatible wrapper answers `-G`; any other wrapper is "simple".
-async function resolveGitSshFamily(sshCommand: string, program: string, variant: string | null, cwd: string | undefined): Promise<string> {
+async function resolveGitSshFamily(sshCommand: string, program: string, variant: string | null, cwd: string | undefined, direct = false): Promise<string> {
   if (variant && variant !== 'auto') return variant
   const basename = resolveSshFamily(program, null)
   if (['ssh', 'simple', ...PUTTY_FAMILY_VARIANTS].includes(basename)) return basename
   if (!program) return 'simple'
-  return (await probeOpenSshCompatible(sshCommand, cwd)) ? 'ssh' : 'simple'
+  return (await probeOpenSshCompatible(sshCommand, cwd, direct)) ? 'ssh' : 'simple'
 }
 
 async function withNoninteractiveSsh(sshCommand: string, variant: string | null, cwd: string | undefined): Promise<string> {
@@ -111,7 +115,7 @@ async function resolveCoreSshCommandArgs(cwd: string | undefined, variant: strin
   const configuredSshCommand = await gitOrNullOnExitOne(['config', '--get', 'core.sshCommand'], cwd)
   if (!configuredSshCommand && process.env.GIT_SSH) {
     const quotedProgram = quoteShellProgram(process.env.GIT_SSH)
-    const family = await resolveGitSshFamily(quotedProgram, process.env.GIT_SSH, variant, cwd)
+    const family = await resolveGitSshFamily(process.env.GIT_SSH, process.env.GIT_SSH, variant, cwd, true)
     const sshCommand = applySshFamilyFlags(quotedProgram, '', family)
     return ['-c', `core.sshCommand=${sshCommand}`]
   }

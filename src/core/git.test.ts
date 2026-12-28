@@ -64,7 +64,7 @@ describe('network git calls', () => {
       await pruneRemote('origin', '/repo')
       await pruneRemote('origin', '/repo')
 
-      const probes = vi.mocked(execa).mock.calls.filter(([cmd]) => cmd === '/usr/local/bin/cached-ssh -G localhost')
+      const probes = vi.mocked(execa).mock.calls.filter(([cmd, args]) => cmd === '/usr/local/bin/cached-ssh' && Array.isArray(args) && args.join(' ') === '-G localhost')
       expect(probes).toHaveLength(1)
     } finally {
       for (const key of SSH_ENV_KEYS) {
@@ -135,10 +135,11 @@ describe('network git calls', () => {
     expect(options.env).not.toHaveProperty('GIT_SSH_COMMAND')
   })
 
-  it('runs the -G probe against an unrecognized GIT_SSH wrapper in the repository cwd', async () => {
-    await pruneCallWith({ env: { GIT_SSH: '/usr/local/bin/proxy-ssh' }, probeSucceeds: true })
+  it('runs the -G probe against an unrecognized GIT_SSH wrapper directly, without a shell, in the repository cwd', async () => {
+    await pruneCallWith({ env: { GIT_SSH: 'C:\\Tools\\My Wrapper\\proxy-ssh.exe' }, probeSucceeds: true })
 
-    expect(vi.mocked(execa)).toHaveBeenCalledWith('/usr/local/bin/proxy-ssh -G localhost', expect.objectContaining({ shell: true, cwd: '/repo' }))
+    expect(vi.mocked(execa)).toHaveBeenCalledWith('C:\\Tools\\My Wrapper\\proxy-ssh.exe', ['-G', 'localhost'], expect.objectContaining({ cwd: '/repo' }))
+    expect(vi.mocked(execa)).not.toHaveBeenCalledWith(expect.stringContaining('-G localhost'), expect.objectContaining({ shell: true }))
   })
 
   it('probes a configured wrapper with its arguments so an argument-requiring wrapper is recognized', async () => {
