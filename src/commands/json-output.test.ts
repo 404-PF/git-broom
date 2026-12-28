@@ -173,6 +173,27 @@ describe('JSON command output', () => {
     })
   })
 
+  it('does not count the checked-out or worktree branch as merged', async () => {
+    const current = makeBranch('feature/cur', 5, 'current work')
+    const inWorktree = makeBranch('feature/wt', 5, 'worktree work')
+    const merged = makeBranch('feature/old', 5, 'merged work')
+
+    gitMocks.loadBranchState.mockResolvedValue({
+      localBranches: [current, inWorktree, merged],
+      mergedNames: new Set(['feature/cur', 'feature/wt', 'feature/old']),
+      staleNames: new Set(),
+    })
+    gitMocks.getCurrentBranch.mockResolvedValue('feature/cur')
+    gitMocks.getWorktreeBranches.mockResolvedValue(['feature/wt'])
+    safetyMocks.isProtectedBranch.mockReturnValue(false)
+
+    await branchesCommand(baseConfig, { merged: true })
+
+    const report = JSON.parse(logSpy.mock.calls[0]?.[0] as string)
+    expect(report.counts).toMatchObject({ merged: 1, active: 2 })
+    expect(report.branches.map((branch: { name: string }) => branch.name)).toEqual(['feature/old'])
+  })
+
   it('includes merged and stale branches when both filters are enabled', async () => {
     const merged = makeBranch('feature/merged', 5, 'merged work')
     const stale = makeBranch('feature/stale', 120, 'old work')

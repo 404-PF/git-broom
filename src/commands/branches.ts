@@ -9,7 +9,11 @@ import type {
   BranchReportEntry,
   GitBranch,
 } from '../types/index.js'
-import { getBranchAuthors } from '../core/git.js'
+import {
+  getBranchAuthors,
+  getCurrentBranch,
+  getWorktreeBranches,
+} from '../core/git.js'
 import { loadClassifiedBranches, type ClassifiedBranches } from '../core/classify.js'
 import { logger } from '../utils/logger.js'
 import { pluralize } from '../utils/text.js'
@@ -240,7 +244,15 @@ export async function branchesCommand(
 ): Promise<BranchesReport> {
   const showAuthors = Boolean(options.showAuthors || options.author)
   const staleDays = options.staleDays ?? config.staleDays
+  const currentBranch = await getCurrentBranch(cwd)
+  const worktreeBranches = new Set(await getWorktreeBranches(cwd))
   const { localBranches, classified } = await loadClassifiedBranches(config, staleDays, cwd)
+  // Checked-out and worktree branches are not deletable, so they are not reported as merged (matches status/clean).
+  const notDeletable = classified.merged.filter(
+    (branch) => branch.name === currentBranch || worktreeBranches.has(branch.name),
+  )
+  classified.merged = classified.merged.filter((branch) => !notDeletable.includes(branch))
+  classified.active = [...notDeletable, ...classified.active]
   const authors = showAuthors ? await getBranchAuthors(cwd) : new Map<string, BranchAuthor>()
 
   const report = buildBranchesReport(
