@@ -414,6 +414,24 @@ describe('resolveConfig', () => {
     expect(warnSpy).not.toHaveBeenCalledWith(expect.any(String), expect.stringContaining(configPath))
   })
 
+  it('reads the selected GIT_WORK_TREE config past a nested .git entry', () => {
+    const home = makeTempDir()
+    const worktree = makeTempDir()
+    const nested = join(worktree, 'sub')
+    mkdirSync(join(worktree, '.git'), { recursive: true })
+    mkdirSync(join(nested, '.git'), { recursive: true })
+    writeFileSync(join(worktree, '.gitbroomrc'), JSON.stringify({ staleDays: 5 }))
+    vi.mocked(homedir).mockReturnValue(home)
+    const previous = process.env.GIT_WORK_TREE
+    process.env.GIT_WORK_TREE = worktree
+    try {
+      expect(resolveConfig(nested, {}).staleDays).toBe(5)
+    } finally {
+      if (previous === undefined) delete process.env.GIT_WORK_TREE
+      else process.env.GIT_WORK_TREE = previous
+    }
+  })
+
   it('does not inherit a .gitbroomrc from a parent repo when GIT_WORK_TREE is a worktree without .git', () => {
     const home = makeTempDir()
     const enclosing = makeTempDir()

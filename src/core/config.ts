@@ -102,10 +102,12 @@ function findAncestorContaining(startDir: string, name: string): string | null {
 function findConfigFile(startDir: string): string | null {
   let current = canonicalPath(startDir)
   const workTree = process.env.GIT_WORK_TREE ? findRepoRoot(startDir) : null
+  // Inside GIT_WORK_TREE, Git ignores nested `.git` entries, so the selected worktree root is the only boundary.
+  const stopAtGitDir = workTree === null || !(current === workTree || isPathInside(workTree, current))
   while (true) {
     const candidate = join(current, '.gitbroomrc')
     if (existsSync(candidate)) return candidate
-    if (existsSync(join(current, '.git')) || current === workTree) return null
+    if (current === workTree || (stopAtGitDir && existsSync(join(current, '.git')))) return null
     const parent = dirname(current)
     if (parent === current) return null
     current = parent
