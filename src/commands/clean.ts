@@ -182,6 +182,35 @@ async function planConfirmedRun(
   }
 }
 
+function confirmCleanRun(plan: CleanupPlan, config: BroomConfig): Promise<boolean> {
+  const message =
+    plan.safe.length > 0
+      ? `Delete ${plan.safe.length} branches, prune remotes, and run garbage collection?`
+      : 'Prune remotes and run garbage collection?'
+  return confirmAction(message, config.skipConfirmation)
+}
+
+function renderCleanSummary(
+  config: BroomConfig,
+  result: CleanResult,
+  runPlan: Pick<CleanupPlan, 'safe' | 'remotes'>,
+) {
+  const out = humanLog(config)
+  if (config.json) {
+    logger.json(result)
+  } else if (config.dryRun) {
+    out.info(
+      `[dry-run] Would clean ${runPlan.safe.length} ${pluralize(runPlan.safe.length, 'branch', 'branches')}, prune ${runPlan.remotes.length} ${pluralize(runPlan.remotes.length, 'remote', 'remotes')} (no changes made)`,
+    )
+  } else {
+    out.summary(
+      result.deletedBranches.length,
+      result.spaceReclaimed,
+      result.failedBranches.length + result.failedRemotes.length + (result.gcError ? 1 : 0),
+    )
+  }
+}
+
 export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<CleanResult> {
   const beforeSize = await getGitDirSize(cwd)
   const plan = await buildCleanupPlan(config, cwd)
@@ -213,23 +242,16 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
   }
 
   const out = humanLog(config)
-  if (mutatingRun) {
-    const message =
-      plan.safe.length > 0
-        ? `Delete ${plan.safe.length} branches, prune remotes, and run garbage collection?`
-        : 'Prune remotes and run garbage collection?'
-    const confirmed = await confirmAction(message, config.skipConfirmation)
-    if (!confirmed) {
-      out.info('Aborted.')
-      return result
-    }
+  if (mutatingRun && !(await confirmCleanRun(plan, config))) {
+    out.info('Aborted.')
+    return result
   }
 
   const runPlan = mutatingRun
     ? await planConfirmedRun(config, cwd, new Set(plan.safe.map((c) => c.branch.name)))
     : plan
   applyPlanToResult(result, runPlan)
-  const { remotes, safe } = runPlan
+  const { safe } = runPlan
 
   if (safe.length > 0) {
     await deleteCandidates(
@@ -240,7 +262,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
     )
   }
 
-  await pruneRemotes(remotes, config, result, cwd)
+  await pruneRemotes(runPlan.remotes, config, result, cwd)
 
   if (!config.dryRun) {
     result.gcError = await runGarbageCollection(config, cwd)
@@ -252,19 +274,7 @@ export async function cleanCommand(config: BroomConfig, cwd?: string): Promise<C
   result.afterSize = await getGitDirSize(cwd)
   result.spaceReclaimed = Math.max(0, beforeSize - result.afterSize)
 
-  if (config.json) {
-    logger.json(result)
-  } else if (config.dryRun) {
-    out.info(
-      `[dry-run] Would clean ${safe.length} ${pluralize(safe.length, 'branch', 'branches')}, prune ${remotes.length} ${pluralize(remotes.length, 'remote', 'remotes')} (no changes made)`,
-    )
-  } else {
-    out.summary(
-      result.deletedBranches.length,
-      result.spaceReclaimed,
-      result.failedBranches.length + result.failedRemotes.length + (result.gcError ? 1 : 0),
-    )
-  }
+  renderCleanSummary(config, result, runPlan)
 
   return result
 }
