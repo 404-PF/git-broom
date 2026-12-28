@@ -171,7 +171,8 @@ function inspectHooks(hooksDirectory: string): { plan: HookInstallResult; signat
     const hasBackup = pathEntryExists(backupPath);
     const state = describeHookState(hookPath);
     const fingerprint = state === "missing" ? "none" : fingerprintHookEntry(hookPath);
-    states.push(`${hook}:${state}:${fingerprint}:${hasBackup ? "backup" : "no-backup"}`);
+    const fingerprintDigest = createHash("sha256").update(fingerprint).digest("hex");
+    states.push(`${hook}:${state}:${fingerprintDigest}:${hasBackup ? "backup" : "no-backup"}`);
 
     if (state === "managed") {
       alreadyInstalled.push(hook);
