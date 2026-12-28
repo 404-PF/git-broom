@@ -139,7 +139,7 @@ describe('network git calls', () => {
     await pruneCallWith({ env: { GIT_SSH: 'C:\\Tools\\My Wrapper\\proxy-ssh.exe' }, probeSucceeds: true })
 
     expect(vi.mocked(execa)).toHaveBeenCalledWith('C:\\Tools\\My Wrapper\\proxy-ssh.exe', ['-G', 'localhost'], expect.objectContaining({ cwd: '/repo' }))
-    expect(vi.mocked(execa)).not.toHaveBeenCalledWith(expect.stringContaining('-G localhost'), expect.objectContaining({ shell: true }))
+    expect(vi.mocked(execa)).not.toHaveBeenCalledWith(expect.stringContaining('-G localhost'), expect.anything(), expect.objectContaining({ shell: true }))
   })
 
   it('probes a configured wrapper with its arguments so an argument-requiring wrapper is recognized', async () => {
