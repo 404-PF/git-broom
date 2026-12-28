@@ -71,6 +71,14 @@ function makeTempDir() {
   return makeSharedTempDir("hooks");
 }
 
+function mockEmptyHooksDirectory() {
+  const cwd = makeTempDir();
+  const hooksDirectory = join(cwd, "hooks");
+  mkdirSync(hooksDirectory);
+  vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+  return { cwd, hooksDirectory };
+}
+
 describe("branch naming hooks", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -327,16 +335,45 @@ describe("branch naming hooks", () => {
   });
 
   it("re-checks conflicts when applying a plan made earlier", async () => {
-    const cwd = makeTempDir();
-    const hooksDirectory = join(cwd, "hooks");
-    mkdirSync(hooksDirectory);
-    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+    const { cwd, hooksDirectory } = mockEmptyHooksDirectory();
 
     const plan = await planHookInstall(cwd);
     writeFileSync(join(hooksDirectory, "pre-push.git-broom-backup"), "# old\n");
 
     expect(() => applyHookPlan(plan)).toThrow("no hooks were changed");
     expect(existsSync(join(hooksDirectory, "pre-commit"))).toBe(false);
+  });
+
+  it("aborts without writes when hooks changed after the plan was made", async () => {
+    const { cwd, hooksDirectory } = mockEmptyHooksDirectory();
+
+    const plan = await planHookInstall(cwd);
+    writeFileSync(join(hooksDirectory, "pre-commit"), "#!/bin/sh\necho other tool\n");
+
+    expect(() => applyHookPlan(plan)).toThrow("no hooks were changed");
+    expect(readFileSync(join(hooksDirectory, "pre-commit"), "utf8")).toBe(
+      "#!/bin/sh\necho other tool\n",
+    );
+    expect(existsSync(join(hooksDirectory, "pre-commit.git-broom-backup"))).toBe(false);
+    expect(existsSync(join(hooksDirectory, "post-checkout"))).toBe(false);
+    expect(existsSync(join(hooksDirectory, "pre-push"))).toBe(false);
+  });
+
+  it("aborts without writes when a foreign hook's contents change after the plan was made", async () => {
+    const cwd = makeTempDir();
+    const hooksDirectory = join(cwd, "hooks");
+    mkdirSync(hooksDirectory);
+    writeFileSync(join(hooksDirectory, "pre-commit"), "#!/bin/sh\necho reviewed tool\n");
+    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+
+    const plan = await planHookInstall(cwd);
+    writeFileSync(join(hooksDirectory, "pre-commit"), "#!/bin/sh\necho swapped tool\n");
+
+    expect(() => applyHookPlan(plan)).toThrow("no hooks were changed");
+    expect(readFileSync(join(hooksDirectory, "pre-commit"), "utf8")).toBe(
+      "#!/bin/sh\necho swapped tool\n",
+    );
+    expect(existsSync(join(hooksDirectory, "pre-commit.git-broom-backup"))).toBe(false);
   });
 
   it("never replaces an existing backup when one appears after preflight", async () => {
