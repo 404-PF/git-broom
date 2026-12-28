@@ -98,13 +98,14 @@ function findAncestorContaining(startDir: string, name: string): string | null {
   }
 }
 
-// Returns the nearest .gitbroomrc from startDir, never walking above the enclosing git repository root.
+// Returns the nearest .gitbroomrc from startDir, never walking above the enclosing git repository or GIT_WORK_TREE root.
 function findConfigFile(startDir: string): string | null {
   let current = canonicalPath(startDir)
+  const workTree = process.env.GIT_WORK_TREE ? findRepoRoot(startDir) : null
   while (true) {
     const candidate = join(current, '.gitbroomrc')
     if (existsSync(candidate)) return candidate
-    if (existsSync(join(current, '.git'))) return null
+    if (existsSync(join(current, '.git')) || current === workTree) return null
     const parent = dirname(current)
     if (parent === current) return null
     current = parent
