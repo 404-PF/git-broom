@@ -339,6 +339,23 @@ describe("branch naming hooks", () => {
     expect(existsSync(join(hooksDirectory, "pre-commit"))).toBe(false);
   });
 
+  it("aborts without writes when hooks changed after the plan was made", async () => {
+    const cwd = makeTempDir();
+    const hooksDirectory = join(cwd, "hooks");
+    mkdirSync(hooksDirectory);
+    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+
+    const plan = await planHookInstall(cwd);
+    writeFileSync(join(hooksDirectory, "pre-commit"), "#!/bin/sh\necho other tool\n");
+
+    expect(() => applyHookPlan(plan)).toThrow("no hooks were changed");
+    expect(readFileSync(join(hooksDirectory, "pre-commit"), "utf8")).toBe(
+      "#!/bin/sh\necho other tool\n",
+    );
+    expect(existsSync(join(hooksDirectory, "pre-commit.git-broom-backup"))).toBe(false);
+    expect(existsSync(join(hooksDirectory, "pre-push"))).toBe(false);
+  });
+
   it("never replaces an existing backup when one appears after preflight", async () => {
     const cwd = makeTempDir();
     const hooksDirectory = join(cwd, "hooks");

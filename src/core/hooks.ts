@@ -138,20 +138,30 @@ function isManagedHook(hookPath: string): boolean {
 }
 
 // Preflight every hook before touching the filesystem so a conflict cannot leave a partial install.
-function buildHookPlan(hooksDirectory: string): HookInstallResult {
+// The signature captures each hook's state so a plan can detect changes made after it was shown.
+function inspectHooks(hooksDirectory: string): { plan: HookInstallResult; signature: string } {
   const installed: HookName[] = [];
   const alreadyInstalled: HookName[] = [];
   const conflicts: string[] = [];
+  const states: string[] = [];
 
   for (const hook of HOOK_NAMES) {
     const hookPath = hookPathFor(hooksDirectory, hook);
-    if (pathEntryExists(hookPath) && isManagedHook(hookPath)) {
+    const backupPath = backupPathFor(hookPath);
+    const hasBackup = pathEntryExists(backupPath);
+    const state = !pathEntryExists(hookPath)
+      ? "missing"
+      : isManagedHook(hookPath)
+        ? "managed"
+        : "foreign";
+    states.push(`${hook}:${state}:${hasBackup ? "backup" : "no-backup"}`);
+
+    if (state === "managed") {
       alreadyInstalled.push(hook);
       continue;
     }
     // A leftover backup would be executed by the new wrapper, so it must be refused even when the hook is missing.
-    const backupPath = backupPathFor(hookPath);
-    if (pathEntryExists(backupPath)) {
+    if (hasBackup) {
       conflicts.push(`${hookPath} (backup already exists at ${backupPath})`);
     }
     installed.push(hook);
@@ -163,8 +173,13 @@ function buildHookPlan(hooksDirectory: string): HookInstallResult {
     );
   }
 
-  return { hooksDirectory, installed, alreadyInstalled };
+  return {
+    plan: { hooksDirectory, installed, alreadyInstalled },
+    signature: states.join("|"),
+  };
 }
+
+const planSignatures = new WeakMap<HookInstallResult, string>();
 
 // Portable no-clobber rename without hard links (unsupported on some volumes, e.g. FAT/exFAT).
 // An exclusive create claims `to` atomically, failing with EEXIST if it is taken; the rename then replaces our own placeholder.
@@ -238,16 +253,23 @@ function buildInstallFailure(
   return new HookInstallError(message, rolledBack, { cause: error });
 }
 
-// Re-runs the preflight so hooks changed since the plan was made still abort before any write.
+// Re-runs the preflight and aborts before any write if hooks changed since the confirmed plan was made.
 export function applyHookPlan(plan: HookInstallResult): HookInstallResult {
-  const fresh = buildHookPlan(plan.hooksDirectory);
+  const { plan: fresh, signature } = inspectHooks(plan.hooksDirectory);
+  if (planSignatures.get(plan) !== signature) {
+    throw new Error(
+      "Hooks changed since they were planned; no hooks were changed. Re-run hook installation to review the current plan.",
+    );
+  }
   applyHookInstall(fresh.hooksDirectory, fresh.installed);
   return fresh;
 }
 
 export async function planHookInstall(cwd?: string): Promise<HookInstallResult> {
   const hooksDirectory = await getGitPath("hooks", cwd);
-  return buildHookPlan(hooksDirectory);
+  const { plan, signature } = inspectHooks(hooksDirectory);
+  planSignatures.set(plan, signature);
+  return plan;
 }
 
 // Restores a moved-aside hook without overwriting whatever now occupies its path. Returns false if it could not.
