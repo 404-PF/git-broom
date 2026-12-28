@@ -71,6 +71,14 @@ function makeTempDir() {
   return makeSharedTempDir("hooks");
 }
 
+function mockEmptyHooksDirectory() {
+  const cwd = makeTempDir();
+  const hooksDirectory = join(cwd, "hooks");
+  mkdirSync(hooksDirectory);
+  vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+  return { cwd, hooksDirectory };
+}
+
 describe("branch naming hooks", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -327,10 +335,7 @@ describe("branch naming hooks", () => {
   });
 
   it("re-checks conflicts when applying a plan made earlier", async () => {
-    const cwd = makeTempDir();
-    const hooksDirectory = join(cwd, "hooks");
-    mkdirSync(hooksDirectory);
-    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+    const { cwd, hooksDirectory } = mockEmptyHooksDirectory();
 
     const plan = await planHookInstall(cwd);
     writeFileSync(join(hooksDirectory, "pre-push.git-broom-backup"), "# old\n");
@@ -340,10 +345,7 @@ describe("branch naming hooks", () => {
   });
 
   it("aborts without writes when hooks changed after the plan was made", async () => {
-    const cwd = makeTempDir();
-    const hooksDirectory = join(cwd, "hooks");
-    mkdirSync(hooksDirectory);
-    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+    const { cwd, hooksDirectory } = mockEmptyHooksDirectory();
 
     const plan = await planHookInstall(cwd);
     writeFileSync(join(hooksDirectory, "pre-commit"), "#!/bin/sh\necho other tool\n");

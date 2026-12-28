@@ -123,6 +123,13 @@ function renderHookScript(hook: HookName): string {
   ].join("\n");
 }
 
+function describeHookState(hookPath: string): "missing" | "managed" | "foreign" {
+  if (!pathEntryExists(hookPath)) {
+    return "missing";
+  }
+  return isManagedHook(hookPath) ? "managed" : "foreign";
+}
+
 function hookPathFor(hooksDirectory: string, hook: HookName): string {
   return join(hooksDirectory, hook);
 }
@@ -149,11 +156,7 @@ function inspectHooks(hooksDirectory: string): { plan: HookInstallResult; signat
     const hookPath = hookPathFor(hooksDirectory, hook);
     const backupPath = backupPathFor(hookPath);
     const hasBackup = pathEntryExists(backupPath);
-    const state = !pathEntryExists(hookPath)
-      ? "missing"
-      : isManagedHook(hookPath)
-        ? "managed"
-        : "foreign";
+    const state = describeHookState(hookPath);
     states.push(`${hook}:${state}:${hasBackup ? "backup" : "no-backup"}`);
 
     if (state === "managed") {
