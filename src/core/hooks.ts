@@ -1,8 +1,9 @@
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import {
   lstatSync,
   mkdirSync,
   readFileSync,
+  readlinkSync,
   renameSync,
   rmSync,
   unlinkSync,
@@ -144,6 +145,18 @@ function isManagedHook(hookPath: string): boolean {
   return stats.isFile() && readFileSync(hookPath, "utf8").includes(HOOK_MARKER);
 }
 
+// Identifies the entry's contents (or symlink target) so a swapped foreign hook is detected as a change.
+function fingerprintHookEntry(hookPath: string): string {
+  const stats = lstatSync(hookPath);
+  if (stats.isSymbolicLink()) {
+    return `link:${readlinkSync(hookPath)}`;
+  }
+  if (stats.isFile()) {
+    return `file:${createHash("sha256").update(readFileSync(hookPath)).digest("hex")}`;
+  }
+  return "other";
+}
+
 // Preflight every hook before touching the filesystem so a conflict cannot leave a partial install.
 // The signature captures each hook's state so a plan can detect changes made after it was shown.
 function inspectHooks(hooksDirectory: string): { plan: HookInstallResult; signature: string } {
@@ -157,7 +170,8 @@ function inspectHooks(hooksDirectory: string): { plan: HookInstallResult; signat
     const backupPath = backupPathFor(hookPath);
     const hasBackup = pathEntryExists(backupPath);
     const state = describeHookState(hookPath);
-    states.push(`${hook}:${state}:${hasBackup ? "backup" : "no-backup"}`);
+    const fingerprint = state === "missing" ? "none" : fingerprintHookEntry(hookPath);
+    states.push(`${hook}:${state}:${fingerprint}:${hasBackup ? "backup" : "no-backup"}`);
 
     if (state === "managed") {
       alreadyInstalled.push(hook);
