@@ -14,7 +14,11 @@ import {
   getCurrentBranch,
   getWorktreeBranches,
 } from '../core/git.js'
-import { loadClassifiedBranches, type ClassifiedBranches } from '../core/classify.js'
+import {
+  filterDeletableMerged,
+  loadClassifiedBranches,
+  type ClassifiedBranches,
+} from '../core/classify.js'
 import { logger } from '../utils/logger.js'
 import { pluralize } from '../utils/text.js'
 
@@ -245,13 +249,17 @@ export async function branchesCommand(
   const showAuthors = Boolean(options.showAuthors || options.author)
   const staleDays = options.staleDays ?? config.staleDays
   const currentBranch = await getCurrentBranch(cwd)
-  const worktreeBranches = new Set(await getWorktreeBranches(cwd))
+  const worktreeBranches = await getWorktreeBranches(cwd)
   const { localBranches, classified } = await loadClassifiedBranches(config, staleDays, cwd)
   // Checked-out and worktree branches are not deletable, so they are not reported as merged (matches status/clean).
-  const notDeletable = classified.merged.filter(
-    (branch) => branch.name === currentBranch || worktreeBranches.has(branch.name),
-  )
-  classified.merged = classified.merged.filter((branch) => !notDeletable.includes(branch))
+  const deletableMerged = filterDeletableMerged(
+    classified.merged,
+    { currentBranch, worktreeBranches },
+    config,
+  ).safe
+  const deletableNames = new Set(deletableMerged.map((branch) => branch.name))
+  const notDeletable = classified.merged.filter((branch) => !deletableNames.has(branch.name))
+  classified.merged = deletableMerged
   classified.active = [...notDeletable, ...classified.active]
   const authors = showAuthors ? await getBranchAuthors(cwd) : new Map<string, BranchAuthor>()
 
