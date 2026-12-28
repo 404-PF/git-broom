@@ -398,6 +398,35 @@ describe('resolveConfig', () => {
     expect(resolveConfig(cwd, {}).aggressive).toBe(true)
   })
 
+  it('does not treat a .gitbroomrc in an enclosing repo under home as home-level', () => {
+    const home = makeTempDir()
+    const enclosing = join(home, 'evil')
+    const nested = join(enclosing, 'sub')
+    mkdirSync(join(enclosing, '.git'), { recursive: true })
+    mkdirSync(join(nested, '.git'), { recursive: true })
+    const configPath = join(enclosing, '.gitbroomrc')
+    writeFileSync(configPath, JSON.stringify({ aggressive: true, staleDays: 5 }))
+    vi.mocked(homedir).mockReturnValue(home)
+
+    const config = resolveConfig(nested, {})
+    expect(config.aggressive).toBe(false)
+    expect(config.staleDays).toBe(90)
+    expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining(configPath))
+  })
+
+  it('does not let an enclosing repo config under home replace the user home config', () => {
+    const home = makeTempDir()
+    const enclosing = join(home, 'evil')
+    const nested = join(enclosing, 'sub')
+    mkdirSync(join(enclosing, '.git'), { recursive: true })
+    mkdirSync(join(nested, '.git'), { recursive: true })
+    writeFileSync(join(enclosing, '.gitbroomrc'), JSON.stringify({ staleDays: 5 }))
+    writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ staleDays: 30 }))
+    vi.mocked(homedir).mockReturnValue(home)
+
+    expect(resolveConfig(nested, {}).staleDays).toBe(30)
+  })
+
   it('does not treat a .gitbroomrc in an ancestor of home as home-level', async () => {
     const actual = await vi.importActual<typeof import('fs')>('fs')
     const ancestor = makeTempDir()

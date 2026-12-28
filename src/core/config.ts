@@ -98,9 +98,17 @@ function findAncestorContaining(startDir: string, name: string): string | null {
   }
 }
 
+// Returns the nearest .gitbroomrc from startDir, never walking above the enclosing git repository root.
 function findConfigFile(startDir: string): string | null {
-  const dir = findAncestorContaining(startDir, '.gitbroomrc')
-  return dir === null ? null : join(dir, '.gitbroomrc')
+  let current = canonicalPath(startDir)
+  while (true) {
+    const candidate = join(current, '.gitbroomrc')
+    if (existsSync(candidate)) return candidate
+    if (existsSync(join(current, '.git'))) return null
+    const parent = dirname(current)
+    if (parent === current) return null
+    current = parent
+  }
 }
 
 function issueDetails(prefix: string, issues: z.ZodIssue[]): string[] {
