@@ -98,9 +98,20 @@ function findAncestorContaining(startDir: string, name: string): string | null {
   }
 }
 
+// Returns the nearest .gitbroomrc from startDir, never walking above the enclosing git repository or GIT_WORK_TREE root.
 function findConfigFile(startDir: string): string | null {
-  const dir = findAncestorContaining(startDir, '.gitbroomrc')
-  return dir === null ? null : join(dir, '.gitbroomrc')
+  let current = canonicalPath(startDir)
+  const workTree = process.env.GIT_WORK_TREE ? findRepoRoot(startDir) : null
+  // Inside GIT_WORK_TREE, Git ignores nested `.git` entries, so the selected worktree root is the only boundary.
+  const stopAtGitDir = workTree === null || !(current === workTree || isPathInside(workTree, current))
+  while (true) {
+    const candidate = join(current, '.gitbroomrc')
+    if (existsSync(candidate)) return candidate
+    if (current === workTree || (stopAtGitDir && existsSync(join(current, '.git')))) return null
+    const parent = dirname(current)
+    if (parent === current) return null
+    current = parent
+  }
 }
 
 function issueDetails(prefix: string, issues: z.ZodIssue[]): string[] {

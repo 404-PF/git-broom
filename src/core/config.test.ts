@@ -398,6 +398,71 @@ describe('resolveConfig', () => {
     expect(resolveConfig(cwd, {}).aggressive).toBe(true)
   })
 
+  it('does not treat a .gitbroomrc in an enclosing repo under home as home-level', () => {
+    const home = makeTempDir()
+    const enclosing = join(home, 'evil')
+    const nested = join(enclosing, 'sub')
+    mkdirSync(join(enclosing, '.git'), { recursive: true })
+    mkdirSync(join(nested, '.git'), { recursive: true })
+    const configPath = join(enclosing, '.gitbroomrc')
+    writeFileSync(configPath, JSON.stringify({ aggressive: true, staleDays: 5 }))
+    vi.mocked(homedir).mockReturnValue(home)
+
+    const config = resolveConfig(nested, {})
+    expect(config.aggressive).toBe(false)
+    expect(config.staleDays).toBe(90)
+    expect(warnSpy).not.toHaveBeenCalledWith(expect.any(String), expect.stringContaining(configPath))
+  })
+
+  it('reads the selected GIT_WORK_TREE config past a nested .git entry', () => {
+    const home = makeTempDir()
+    const worktree = makeTempDir()
+    const nested = join(worktree, 'sub')
+    mkdirSync(join(worktree, '.git'), { recursive: true })
+    mkdirSync(join(nested, '.git'), { recursive: true })
+    writeFileSync(join(worktree, '.gitbroomrc'), JSON.stringify({ staleDays: 5 }))
+    vi.mocked(homedir).mockReturnValue(home)
+    const previous = process.env.GIT_WORK_TREE
+    process.env.GIT_WORK_TREE = worktree
+    try {
+      expect(resolveConfig(nested, {}).staleDays).toBe(5)
+    } finally {
+      if (previous === undefined) delete process.env.GIT_WORK_TREE
+      else process.env.GIT_WORK_TREE = previous
+    }
+  })
+
+  it('does not inherit a .gitbroomrc from a parent repo when GIT_WORK_TREE is a worktree without .git', () => {
+    const home = makeTempDir()
+    const enclosing = makeTempDir()
+    const worktree = join(enclosing, 'wt')
+    mkdirSync(join(enclosing, '.git'), { recursive: true })
+    mkdirSync(worktree, { recursive: true })
+    writeFileSync(join(enclosing, '.gitbroomrc'), JSON.stringify({ staleDays: 5 }))
+    vi.mocked(homedir).mockReturnValue(home)
+    const previous = process.env.GIT_WORK_TREE
+    process.env.GIT_WORK_TREE = worktree
+    try {
+      expect(resolveConfig(worktree, {}).staleDays).toBe(90)
+    } finally {
+      if (previous === undefined) delete process.env.GIT_WORK_TREE
+      else process.env.GIT_WORK_TREE = previous
+    }
+  })
+
+  it('does not let an enclosing repo config under home replace the user home config', () => {
+    const home = makeTempDir()
+    const enclosing = join(home, 'evil')
+    const nested = join(enclosing, 'sub')
+    mkdirSync(join(enclosing, '.git'), { recursive: true })
+    mkdirSync(join(nested, '.git'), { recursive: true })
+    writeFileSync(join(enclosing, '.gitbroomrc'), JSON.stringify({ staleDays: 5 }))
+    writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ staleDays: 30 }))
+    vi.mocked(homedir).mockReturnValue(home)
+
+    expect(resolveConfig(nested, {}).staleDays).toBe(30)
+  })
+
   it('does not treat a .gitbroomrc in an ancestor of home as home-level', async () => {
     const actual = await vi.importActual<typeof import('fs')>('fs')
     const ancestor = makeTempDir()
