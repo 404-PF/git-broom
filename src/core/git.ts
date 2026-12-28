@@ -17,19 +17,33 @@ const LOCAL_BRANCH_NAMESPACE = 'refs/heads/'
 const WORKTREE_BRANCH_PREFIX = `branch ${LOCAL_BRANCH_NAMESPACE}`
 const MISSING_OBJECTS_CHUNK_SIZE = 100_000
 
-async function git(args: string[], cwd: string | undefined, options: Pick<Options, 'timeout' | 'env' | 'input'> = {}) {
-  const { stdout } = await execa('git', args, { cwd, timeout: options.timeout, env: options.env, input: options.input })
-  return stdout.trim()
+type GitOptions = Pick<Options, 'timeout' | 'env' | 'extendEnv' | 'input'> & {
+  // Keeps path output exact: execa's own newline stripping is disabled so only Git's single terminator is removed.
+  raw?: boolean
+  stream?: boolean
 }
 
-// Keeps path output exact: execa's own newline stripping is disabled so only Git's single terminator is removed.
-async function gitRawLine(args: string[], cwd: string | undefined, env?: NodeJS.ProcessEnv): Promise<string> {
-  const { stdout } = await execa('git', args, {
+type GitStream = { subprocess: ReturnType<typeof execa<{ buffer: false }>> }
+
+function git(args: string[], cwd: string | undefined, options: GitOptions & { stream: true }): Promise<GitStream>
+function git(args: string[], cwd: string | undefined, options?: GitOptions): Promise<string>
+async function git(args: string[], cwd: string | undefined, options: GitOptions = {}): Promise<string | GitStream> {
+  const execaOptions = {
     cwd,
-    stripFinalNewline: false,
-    ...(env === undefined ? {} : { env, extendEnv: false }),
-  })
-  return stdout.replace(/\r?\n$/, '')
+    timeout: options.timeout,
+    env: options.env,
+    extendEnv: options.extendEnv,
+    input: options.input,
+    ...(options.raw ? { stripFinalNewline: false } : {}),
+  }
+  // Wrapped because returning a subprocess from an async function would await its exit before iteration.
+  if (options.stream) return { subprocess: execa('git', args, { ...execaOptions, buffer: false }) }
+  const { stdout } = await execa('git', args, execaOptions)
+  return options.raw ? stdout.replace(/\r?\n$/, '') : stdout.trim()
+}
+
+function gitRawLine(args: string[], cwd: string | undefined, env?: NodeJS.ProcessEnv): Promise<string> {
+  return git(args, cwd, { raw: true, env, extendEnv: env === undefined ? undefined : false })
 }
 
 async function gitSucceeds(args: string[], cwd?: string): Promise<boolean> {
@@ -524,7 +538,7 @@ export async function parseUnreachableObjects(lines: AsyncIterable<string> | Ite
 // A non-zero fsck exit can mean corruption even when unreachable objects were printed,
 // so errors propagate rather than being treated as a successful partial scan.
 export async function getDanglingObjects(cwd?: string): Promise<DanglingObject[]> {
-  const subprocess = execa('git', ['fsck', '--unreachable', '--no-reflogs'], { cwd, buffer: false })
+  const { subprocess } = await git(['fsck', '--unreachable', '--no-reflogs'], cwd, { stream: true })
   const objects = await parseUnreachableObjects(subprocess.iterable())
   await subprocess
   return objects
