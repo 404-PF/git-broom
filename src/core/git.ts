@@ -68,11 +68,6 @@ function applySshFamilyFlags(program: string, rest: string, family: string): str
   return [program, '-o BatchMode=yes', rest].filter(Boolean).join(' ')
 }
 
-function withNoninteractiveSsh(sshCommand: string, variant: string | null): string {
-  const { head, program, rest } = parseSshCommand(sshCommand)
-  return applySshFamilyFlags(head, rest, resolveSshFamily(program, variant))
-}
-
 // core.sshCommand is run through a shell, so a GIT_SSH path with spaces or backslashes must be quoted to stay one program.
 function quoteShellProgram(program: string): string {
   if (/^[A-Za-z0-9_./:@%+,-]+$/.test(program)) return program
@@ -100,7 +95,13 @@ async function resolveGitSshFamily(program: string, variant: string | null): Pro
   if (variant && variant !== 'auto') return variant
   const basename = resolveSshFamily(program, null)
   if (['ssh', 'simple', ...PUTTY_FAMILY_VARIANTS].includes(basename)) return basename
+  if (!program) return 'simple'
   return (await probeOpenSshCompatible(program)) ? 'ssh' : 'simple'
+}
+
+async function withNoninteractiveSsh(sshCommand: string, variant: string | null): Promise<string> {
+  const { head, program, rest } = parseSshCommand(sshCommand)
+  return applySshFamilyFlags(head, rest, await resolveGitSshFamily(program, variant))
 }
 
 // Returns the per-invocation `-c core.sshCommand=` argument pair; only used when GIT_SSH_COMMAND is unset.
@@ -111,7 +112,7 @@ async function resolveCoreSshCommandArgs(cwd: string | undefined, variant: strin
     const sshCommand = applySshFamilyFlags(quoteShellProgram(process.env.GIT_SSH), '', family)
     return ['-c', `core.sshCommand=${sshCommand}`]
   }
-  return ['-c', `core.sshCommand=${withNoninteractiveSsh(configuredSshCommand || 'ssh', variant)}`]
+  return ['-c', `core.sshCommand=${await withNoninteractiveSsh(configuredSshCommand || 'ssh', variant)}`]
 }
 
 // GIT_SSH_COMMAND outranks core.sshCommand, so we avoid setting it unless the user already did.
@@ -125,7 +126,7 @@ async function gitNetwork(args: string[], cwd?: string) {
   const variant = process.env.GIT_SSH_VARIANT || (await gitOrNullOnExitOne(['config', '--get', 'ssh.variant'], cwd))
   const envSshCommand = process.env.GIT_SSH_COMMAND
   if (envSshCommand) {
-    const sshCommand = withNoninteractiveSsh(envSshCommand, variant)
+    const sshCommand = await withNoninteractiveSsh(envSshCommand, variant)
     return git(args, cwd, { timeout: NETWORK_TIMEOUT_MS, env: { ...env, GIT_SSH_COMMAND: sshCommand } })
   }
   const sshArgs = await resolveCoreSshCommandArgs(cwd, variant)

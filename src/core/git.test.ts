@@ -86,10 +86,22 @@ describe('network git calls', () => {
   })
 
   it('honors a configured core.sshCommand by inserting BatchMode after its program instead of overriding it', async () => {
-    const { args, options } = await pruneCallWith({ configuredSshCommand: '/opt/custom-ssh --proxy' })
+    const { args, options } = await pruneCallWith({ configuredSshCommand: '/opt/custom-ssh --proxy', probeSucceeds: true })
 
     expect(args).toEqual(['-c', 'core.sshCommand=/opt/custom-ssh -o BatchMode=yes --proxy', 'remote', 'prune', '--', 'origin'])
     expect(options.env).not.toHaveProperty('GIT_SSH_COMMAND')
+  })
+
+  it('leaves a configured core.sshCommand wrapper that fails the -G probe unmodified, so positional arguments are not shifted', async () => {
+    const { args } = await pruneCallWith({ configuredSshCommand: '/tmp/wrap.sh' })
+
+    expect(args).toEqual(['-c', 'core.sshCommand=/tmp/wrap.sh', 'remote', 'prune', '--', 'origin'])
+  })
+
+  it('leaves a GIT_SSH_COMMAND wrapper that fails the -G probe unmodified', async () => {
+    const { options } = await pruneCallWith({ env: { GIT_SSH_COMMAND: '/tmp/wrap.sh --proxy' } })
+
+    expect(options.env.GIT_SSH_COMMAND).toBe('/tmp/wrap.sh --proxy')
   })
 
   it('places BatchMode before user options so a conflicting BatchMode=no cannot win', async () => {
