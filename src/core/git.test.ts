@@ -39,7 +39,7 @@ async function pruneCallWith({ env = {}, configuredSshCommand = null, configured
   try {
     vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' }), configuredSshCommand, configuredVariant, probeSucceeds) as any)
     await pruneRemote('origin', '/repo')
-    const [, args, options] = vi.mocked(execa).mock.calls.find(([, callArgs]) => (callArgs as string[]).includes('prune')) as unknown as [string, string[], { env: Record<string, string> }]
+    const [, args, options] = vi.mocked(execa).mock.calls.find(([, callArgs]) => Array.isArray(callArgs) && callArgs.includes('prune')) as unknown as [string, string[], { env: Record<string, string> }]
     return { args, options }
   } finally {
     for (const key of SSH_ENV_KEYS) {
@@ -64,7 +64,7 @@ describe('network git calls', () => {
       await pruneRemote('origin', '/repo')
       await pruneRemote('origin', '/repo')
 
-      const probes = vi.mocked(execa).mock.calls.filter(([cmd]) => cmd === '/usr/local/bin/cached-ssh')
+      const probes = vi.mocked(execa).mock.calls.filter(([cmd]) => cmd === '/usr/local/bin/cached-ssh -G localhost')
       expect(probes).toHaveLength(1)
     } finally {
       for (const key of SSH_ENV_KEYS) {
@@ -135,10 +135,17 @@ describe('network git calls', () => {
     expect(options.env).not.toHaveProperty('GIT_SSH_COMMAND')
   })
 
-  it('runs the -G probe against an unrecognized GIT_SSH wrapper', async () => {
+  it('runs the -G probe against an unrecognized GIT_SSH wrapper in the repository cwd', async () => {
     await pruneCallWith({ env: { GIT_SSH: '/usr/local/bin/proxy-ssh' }, probeSucceeds: true })
 
-    expect(vi.mocked(execa)).toHaveBeenCalledWith('/usr/local/bin/proxy-ssh', ['-G', 'localhost'], expect.any(Object))
+    expect(vi.mocked(execa)).toHaveBeenCalledWith('/usr/local/bin/proxy-ssh -G localhost', expect.objectContaining({ shell: true, cwd: '/repo' }))
+  })
+
+  it('probes a configured wrapper with its arguments so an argument-requiring wrapper is recognized', async () => {
+    const { args } = await pruneCallWith({ configuredSshCommand: '/usr/local/bin/proxy-ssh --proxy', probeSucceeds: true })
+
+    expect(vi.mocked(execa)).toHaveBeenCalledWith('/usr/local/bin/proxy-ssh --proxy -G localhost', expect.objectContaining({ shell: true, cwd: '/repo' }))
+    expect(args).toEqual(['-c', 'core.sshCommand=/usr/local/bin/proxy-ssh -o BatchMode=yes --proxy', 'remote', 'prune', '--', 'origin'])
   })
 
   it('lets GIT_SSH_VARIANT override the basename of GIT_SSH_COMMAND', async () => {
