@@ -31,9 +31,13 @@ export async function loadClassifiedBranches(
   return { localBranches, mergedNames, staleNames, classified }
 }
 
-export async function loadCleanupState(config: BroomConfig, cwd?: string): Promise<CleanupState> {
+export async function loadCleanupState(
+  config: BroomConfig,
+  cwd?: string,
+  staleDays = config.staleDays,
+): Promise<CleanupState> {
   const currentBranch = await getCurrentBranch(cwd)
-  const loaded = await loadClassifiedBranches(config, config.staleDays, cwd)
+  const loaded = await loadClassifiedBranches(config, staleDays, cwd)
   const worktreeBranches = await getWorktreeBranches(cwd)
   return { currentBranch, ...loaded, worktreeBranches }
 }

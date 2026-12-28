@@ -9,14 +9,10 @@ import type {
   BranchReportEntry,
   GitBranch,
 } from '../types/index.js'
+import { getBranchAuthors } from '../core/git.js'
 import {
-  getBranchAuthors,
-  getCurrentBranch,
-  getWorktreeBranches,
-} from '../core/git.js'
-import {
-  filterDeletableMerged,
-  loadClassifiedBranches,
+  getDeletableMerged,
+  loadCleanupState,
   type ClassifiedBranches,
 } from '../core/classify.js'
 import { logger } from '../utils/logger.js'
@@ -248,24 +244,21 @@ export async function branchesCommand(
 ): Promise<BranchesReport> {
   const showAuthors = Boolean(options.showAuthors || options.author)
   const staleDays = options.staleDays ?? config.staleDays
-  const currentBranch = await getCurrentBranch(cwd)
-  const worktreeBranches = await getWorktreeBranches(cwd)
-  const { localBranches, classified } = await loadClassifiedBranches(config, staleDays, cwd)
+  const state = await loadCleanupState(config, cwd, staleDays)
   // Checked-out and worktree branches are not deletable, so they are not reported as merged (matches status/clean).
-  const deletableMerged = filterDeletableMerged(
-    classified.merged,
-    { currentBranch, worktreeBranches },
-    config,
-  ).safe
+  const deletableMerged = getDeletableMerged(state, config)
   const deletableNames = new Set(deletableMerged.map((branch) => branch.name))
-  const notDeletable = classified.merged.filter((branch) => !deletableNames.has(branch.name))
-  classified.merged = deletableMerged
-  classified.active = [...notDeletable, ...classified.active]
+  const notDeletable = state.classified.merged.filter((branch) => !deletableNames.has(branch.name))
+  const classified: ClassifiedBranches = {
+    ...state.classified,
+    merged: deletableMerged,
+    active: [...notDeletable, ...state.classified.active],
+  }
   const authors = showAuthors ? await getBranchAuthors(cwd) : new Map<string, BranchAuthor>()
 
   const report = buildBranchesReport(
     classified,
-    { totalBranches: localBranches.length, staleDays, authors, showAuthors },
+    { totalBranches: state.localBranches.length, staleDays, authors, showAuthors },
     options,
   )
 
