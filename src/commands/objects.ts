@@ -46,6 +46,32 @@ async function pruneDanglingObjects(
   return 'pruned'
 }
 
+function renderPruneOutcome(report: ObjectsReport, outcome: PruneOutcome): void {
+  if (outcome === 'verify-failed') {
+    const countLabel = report.remaining === undefined ? 'remaining' : 'removed'
+    logger.error(
+      `Pruning ran, but the ${countLabel} object count could not be verified: ${report.postPruneError}`,
+    )
+    return
+  }
+  if (outcome === 'declined') {
+    logger.info('Aborted.')
+    return
+  }
+  if (outcome === 'gc-failed') return
+
+  if (report.pruned) {
+    logger.success(`Pruned ${report.removed ?? 0} dangling objects.`)
+  } else {
+    logger.info('No dangling objects were removed.')
+  }
+  if ((report.remaining ?? 0) > 0) {
+    logger.info(
+      `${report.remaining} objects remain after garbage collection. Reflog-held objects can be removed with 'git reflog expire --expire-unreachable=now --all' followed by 'git gc --prune=now' (this makes history unrecoverable).`,
+    )
+  }
+}
+
 export async function objectsCommand(
   config: BroomConfig,
   options: { prune?: boolean },
@@ -111,29 +137,7 @@ export async function objectsCommand(
     }
 
     const outcome = await pruneDanglingObjects(config, report, cwd)
-    if (outcome === 'verify-failed') {
-      const countLabel = report.remaining === undefined ? 'remaining' : 'removed'
-      logger.error(
-        `Pruning ran, but the ${countLabel} object count could not be verified: ${report.postPruneError}`,
-      )
-      return report
-    }
-    if (outcome === 'declined') {
-      logger.info('Aborted.')
-      return report
-    }
-    if (outcome === 'gc-failed') return report
-
-    if (report.pruned) {
-      logger.success(`Pruned ${report.removed ?? 0} dangling objects.`)
-    } else {
-      logger.info('No dangling objects were removed.')
-    }
-    if ((report.remaining ?? 0) > 0) {
-      logger.info(
-        `${report.remaining} objects remain after garbage collection. Reflog-held objects can be removed with 'git reflog expire --expire-unreachable=now --all' followed by 'git gc --prune=now' (this makes history unrecoverable).`,
-      )
-    }
+    renderPruneOutcome(report, outcome)
   } else {
     logger.info('Use --prune to remove dangling objects.')
   }
