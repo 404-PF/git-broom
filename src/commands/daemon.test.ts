@@ -1,7 +1,7 @@
 import { execFileSync } from 'child_process'
 import { existsSync, linkSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { basename, dirname, join } from 'path'
+import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BroomConfig, CleanResult } from '../types/index.js'
 import { logger } from '../utils/logger.js'
@@ -28,10 +28,6 @@ vi.mock('fs', async (importOriginal) => {
     statSync: fsMocks.statSync,
   }
 })
-
-function swapCase(text: string): string {
-  return [...text].map((c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase())).join('')
-}
 
 vi.mock('./clean.js', () => ({ cleanCommand: cleanMocks.cleanCommand }))
 
@@ -62,6 +58,14 @@ function makeTrackedRepo() {
   writeFileSync(join(cwd, 'package.json'), '{}\n')
   execFileSync('git', ['add', 'package.json'], { cwd })
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], { cwd })
+  return cwd
+}
+
+function makeTrackedReadmeRepo() {
+  const cwd = makeTrackedRepo()
+  writeFileSync(join(cwd, 'README.md'), '# readme\n')
+  execFileSync('git', ['add', 'README.md'], { cwd })
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'readme'], { cwd })
   return cwd
 }
 
@@ -340,15 +344,12 @@ describe('daemonCommand', () => {
   })
 
   it('refuses a case-variant schedule log file when the volume is case-insensitive', async () => {
-    const cwd = makeTrackedRepo()
-    writeFileSync(join(cwd, 'README.md'), '# readme\n')
-    execFileSync('git', ['add', 'README.md'], { cwd })
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'readme'], { cwd })
+    const cwd = makeTrackedReadmeRepo()
     const warnSpy = vi.spyOn(logger, 'warn')
-    const swappedRoot = join(dirname(realpathSync(cwd)), swapCase(basename(realpathSync(cwd))))
+    const realRoot = realpathSync(cwd)
     const actualStatSync = fsMocks.actualStatSync!
     fsMocks.statSync.mockImplementation((path: unknown, options?: unknown) =>
-      path === swappedRoot ? actualStatSync(realpathSync(cwd), options as never) : actualStatSync(path as never, options as never),
+      actualStatSync(String(path).toLowerCase() === realRoot.toLowerCase() ? realRoot : (path as string), options as never),
     )
 
     try {
@@ -363,10 +364,7 @@ describe('daemonCommand', () => {
   })
 
   it('allows a case-variant schedule log file when the volume is case-sensitive', async () => {
-    const cwd = makeTrackedRepo()
-    writeFileSync(join(cwd, 'README.md'), '# readme\n')
-    execFileSync('git', ['add', 'README.md'], { cwd })
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'readme'], { cwd })
+    const cwd = makeTrackedReadmeRepo()
     const warnSpy = vi.spyOn(logger, 'warn')
 
     await runOnceWithLogFile(cwd, 'readme.md')
