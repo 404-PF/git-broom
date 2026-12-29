@@ -1,5 +1,5 @@
 import { appendFileSync, mkdirSync, statSync } from 'fs'
-import { dirname, isAbsolute, relative, resolve, sep } from 'path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'path'
 import type { BroomConfig, CleanResult } from '../types/index.js'
 import { logger, humanLog } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
@@ -43,6 +43,20 @@ function assertCanonicallyInside(canonicalRoot: string, canonicalPath: string): 
   }
 }
 
+// Probes the volume holding `canonicalRoot`: if the case-swapped basename resolves to the same inode, names are case-folded.
+// Case-insensitive volumes (e.g. macOS, Windows, or case-folded Linux mounts) let `readme.md` write to a tracked `README.md`.
+function isCaseInsensitiveVolume(canonicalRoot: string): boolean {
+  const name = basename(canonicalRoot)
+  const swapped = [...name].map((c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase())).join('')
+  // Without letters to swap we cannot probe; assume case-insensitive, which only over-rejects.
+  if (swapped === name) return true
+  const swappedPath = join(dirname(canonicalRoot), swapped)
+  const swappedStat = statSync(swappedPath, { throwIfNoEntry: false })
+  if (!swappedStat) return false
+  const rootStat = statSync(canonicalRoot)
+  return swappedStat.dev === rootStat.dev && swappedStat.ino === rootStat.ino
+}
+
 // Checks both the indexed (lexical) name and the resolved target so a tracked symlink or a link to a tracked file is caught.
 async function assertNoTrackedCandidate(
   root: string,
@@ -54,8 +68,9 @@ async function assertNoTrackedCandidate(
     relative(root, resolvedPath),
     relative(canonicalRoot, candidateWritePath),
   ])
+  const ignoreCase = isCaseInsensitiveVolume(canonicalRoot)
   for (const candidate of trackedCandidates) {
-    if (await isTrackedPath(candidate.split(sep).join('/'), root)) {
+    if (await isTrackedPath(candidate.split(sep).join('/'), root, ignoreCase)) {
       throw new Error(LOG_FILE_TRACKED_ERROR)
     }
   }

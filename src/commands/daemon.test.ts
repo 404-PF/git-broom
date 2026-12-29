@@ -1,7 +1,7 @@
 import { execFileSync } from 'child_process'
-import { existsSync, linkSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'fs'
+import { existsSync, linkSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { basename, dirname, join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BroomConfig, CleanResult } from '../types/index.js'
 import { logger } from '../utils/logger.js'
@@ -12,15 +12,20 @@ const cleanMocks = vi.hoisted(() => ({
 
 const fsMocks = vi.hoisted(() => ({
   actualAppendFileSync: undefined as typeof import('fs').appendFileSync | undefined,
+  actualStatSync: undefined as typeof import('fs').statSync | undefined,
   appendFileSync: vi.fn(),
+  statSync: vi.fn(),
 }))
 
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>()
   fsMocks.actualAppendFileSync = actual.appendFileSync
+  fsMocks.actualStatSync = actual.statSync
+  fsMocks.statSync.mockImplementation(actual.statSync)
   return {
     ...actual,
     appendFileSync: fsMocks.appendFileSync,
+    statSync: fsMocks.statSync,
   }
 })
 
@@ -53,6 +58,14 @@ function makeTrackedRepo() {
   writeFileSync(join(cwd, 'package.json'), '{}\n')
   execFileSync('git', ['add', 'package.json'], { cwd })
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], { cwd })
+  return cwd
+}
+
+function makeTrackedReadmeRepo() {
+  const cwd = makeTrackedRepo()
+  writeFileSync(join(cwd, 'README.md'), '# readme\n')
+  execFileSync('git', ['add', 'README.md'], { cwd })
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'readme'], { cwd })
   return cwd
 }
 
@@ -327,6 +340,47 @@ describe('daemonCommand', () => {
     expect(readFileSync(join(cwd, 'package.json'), 'utf8')).toBe(before)
     expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('must not be a tracked file'))
+    warnSpy.mockRestore()
+  })
+
+  it('refuses a case-variant schedule log file when the volume is case-insensitive', async () => {
+    const cwd = makeTrackedReadmeRepo()
+    const warnSpy = vi.spyOn(logger, 'warn')
+    const realRoot = realpathSync(cwd)
+    const actualStatSync = fsMocks.actualStatSync!
+    fsMocks.statSync.mockImplementation((path: unknown, options?: unknown) =>
+      actualStatSync(String(path).toLowerCase() === realRoot.toLowerCase() ? realRoot : (path as string), options as never),
+    )
+
+    try {
+      await runOnceWithLogFile(cwd, 'readme.md')
+    } finally {
+      fsMocks.statSync.mockImplementation(actualStatSync)
+    }
+
+    expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('must not be a tracked file'))
+    warnSpy.mockRestore()
+  })
+
+  it('allows a case-variant schedule log file when the volume is case-sensitive', async () => {
+    const cwd = makeTrackedReadmeRepo()
+    const warnSpy = vi.spyOn(logger, 'warn')
+    const realRoot = realpathSync(cwd)
+    const swapped = [...basename(realRoot)].map((c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase())).join('')
+    const swappedPath = join(dirname(realRoot), swapped)
+    const actualStatSync = fsMocks.actualStatSync!
+    fsMocks.statSync.mockImplementation((path: unknown, options?: unknown) =>
+      String(path) === swappedPath ? undefined : actualStatSync(path as string, options as never),
+    )
+
+    try {
+      await runOnceWithLogFile(cwd, 'readme.md')
+    } finally {
+      fsMocks.statSync.mockImplementation(actualStatSync)
+    }
+
+    expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('must not be a tracked file'))
     warnSpy.mockRestore()
   })
 
