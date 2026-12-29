@@ -1,7 +1,7 @@
 import { execFileSync } from 'child_process'
 import { existsSync, linkSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { basename, dirname, join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BroomConfig, CleanResult } from '../types/index.js'
 import { logger } from '../utils/logger.js'
@@ -366,8 +366,19 @@ describe('daemonCommand', () => {
   it('allows a case-variant schedule log file when the volume is case-sensitive', async () => {
     const cwd = makeTrackedReadmeRepo()
     const warnSpy = vi.spyOn(logger, 'warn')
+    const realRoot = realpathSync(cwd)
+    const swapped = [...basename(realRoot)].map((c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase())).join('')
+    const swappedPath = join(dirname(realRoot), swapped)
+    const actualStatSync = fsMocks.actualStatSync!
+    fsMocks.statSync.mockImplementation((path: unknown, options?: unknown) =>
+      String(path) === swappedPath ? undefined : actualStatSync(path as string, options as never),
+    )
 
-    await runOnceWithLogFile(cwd, 'readme.md')
+    try {
+      await runOnceWithLogFile(cwd, 'readme.md')
+    } finally {
+      fsMocks.statSync.mockImplementation(actualStatSync)
+    }
 
     expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('must not be a tracked file'))
     warnSpy.mockRestore()
