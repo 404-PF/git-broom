@@ -330,6 +330,26 @@ describe('daemonCommand', () => {
     warnSpy.mockRestore()
   })
 
+  it('refuses a case-variant schedule log file on case-insensitive platforms', async () => {
+    const cwd = makeTrackedRepo()
+    writeFileSync(join(cwd, 'README.md'), '# readme\n')
+    execFileSync('git', ['add', 'README.md'], { cwd })
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'readme'], { cwd })
+    const warnSpy = vi.spyOn(logger, 'warn')
+    const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
+
+    try {
+      await runOnceWithLogFile(cwd, 'readme.md')
+    } finally {
+      if (originalPlatform) Object.defineProperty(process, 'platform', originalPlatform)
+    }
+
+    expect(fsMocks.appendFileSync).not.toHaveBeenCalled()
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('must not be a tracked file'))
+    warnSpy.mockRestore()
+  })
+
   it('refuses tracked schedule log files even when GIT_LITERAL_PATHSPECS is set', async () => {
     const cwd = makeTrackedRepo()
     const warnSpy = vi.spyOn(logger, 'warn')

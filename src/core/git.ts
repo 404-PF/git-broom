@@ -188,12 +188,18 @@ export async function getGitDirectories(cwd?: string): Promise<string[]> {
 
 // `relativePath` is relative to cwd; a non-zero git exit throws so callers fail closed.
 // Recurses into initialized submodules and ignores an inherited GIT_LITERAL_PATHSPECS, which would break the `:(literal)` magic.
-export async function isTrackedPath(relativePath: string, cwd?: string): Promise<boolean> {
+// `ignoreCase` uses `:(icase)` because pathspecs ignore core.ignorecase; needed for case-insensitive volumes.
+export async function isTrackedPath(
+  relativePath: string,
+  cwd?: string,
+  ignoreCase = false,
+): Promise<boolean> {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'GIT_LITERAL_PATHSPECS'),
   )
+  const magic = ignoreCase ? 'icase,literal' : 'literal'
   const stdout = await gitRawLine(
-    ['ls-files', '--cached', '--recurse-submodules', '--', `:(literal)${relativePath}`],
+    ['ls-files', '--cached', '--recurse-submodules', '--', `:(${magic})${relativePath}`],
     cwd,
     env,
   )

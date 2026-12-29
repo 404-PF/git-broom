@@ -43,6 +43,9 @@ function assertCanonicallyInside(canonicalRoot: string, canonicalPath: string): 
   }
 }
 
+// macOS and Windows default volumes are case-insensitive, so `readme.md` can write to a tracked `README.md`.
+const CASE_INSENSITIVE_PLATFORMS = new Set<NodeJS.Platform>(['darwin', 'win32'])
+
 // Checks both the indexed (lexical) name and the resolved target so a tracked symlink or a link to a tracked file is caught.
 async function assertNoTrackedCandidate(
   root: string,
@@ -54,8 +57,9 @@ async function assertNoTrackedCandidate(
     relative(root, resolvedPath),
     relative(canonicalRoot, candidateWritePath),
   ])
+  const ignoreCase = CASE_INSENSITIVE_PLATFORMS.has(process.platform)
   for (const candidate of trackedCandidates) {
-    if (await isTrackedPath(candidate.split(sep).join('/'), root)) {
+    if (await isTrackedPath(candidate.split(sep).join('/'), root, ignoreCase)) {
       throw new Error(LOG_FILE_TRACKED_ERROR)
     }
   }
