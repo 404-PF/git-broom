@@ -172,6 +172,17 @@ describe('resolveConfig', () => {
     )
   })
 
+  it('escapes control characters from .gitbroomrc values in config warnings', () => {
+    const cwd = makeTempDir()
+    writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ schedule: { interval: '\u001b[2J' } }))
+
+    resolveConfig(cwd, {})
+
+    const message = warnSpy.mock.calls.map((call) => String(call[1])).join('\n')
+    expect(message).not.toContain('\u001b')
+    expect(message).toContain('\\u001b')
+  })
+
   it('warns and falls back to defaults when .gitbroomrc fails validation', () => {
     const cwd = makeTempDir()
     const configPath = join(cwd, '.gitbroomrc')

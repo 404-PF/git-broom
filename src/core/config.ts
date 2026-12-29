@@ -4,6 +4,7 @@ import { join, dirname, resolve } from 'path'
 import { homedir } from 'os'
 import { logger } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
+import { escapeControlChars } from '../utils/text.js'
 import { canonicalPath, isPathInside } from '../utils/fs.js'
 import { isValidStaleDays, STALE_DAYS_MESSAGE } from '../utils/stale-days.js'
 import { SCHEDULE_INTERVALS, type BranchNamingConfig, type BroomConfig } from '../types/index.js'
@@ -119,7 +120,9 @@ function issueDetails(prefix: string, issues: z.ZodIssue[]): string[] {
 }
 
 function warnInvalidConfig(configPath: string, details: string[]): void {
-  logger.warnStderr(`Ignoring invalid config file at ${configPath}: ${details.join('; ')}`)
+  logger.warnStderr(
+    `Ignoring invalid config file at ${escapeControlChars(configPath)}: ${escapeControlChars(details.join('; '))}`,
+  )
 }
 
 // Parses one field; `details` is non-empty only when validation failed.
