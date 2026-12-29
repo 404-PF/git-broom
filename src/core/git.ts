@@ -619,16 +619,28 @@ function dirSize(dir: string): number {
 
 // Compare-and-delete: git refuses the update if the branch tip no longer equals expectedSha.
 // `update-ref -d` skips git's checked-out checks, so revalidate those at deletion time.
-export async function deleteBranch(branch: string, expectedSha: string, cwd?: string): Promise<void> {
+async function isBranchCheckedOut(branch: string, cwd?: string): Promise<boolean> {
   const [currentBranch, worktreeBranches] = await Promise.all([
     getCurrentBranch(cwd),
     getWorktreeBranches(cwd),
   ])
-  if (currentBranch === branch || worktreeBranches.includes(branch)) {
+  return currentBranch === branch || worktreeBranches.includes(branch)
+}
+
+export async function deleteBranch(branch: string, expectedSha: string, cwd?: string): Promise<void> {
+  if (await isBranchCheckedOut(branch, cwd)) {
     throw new Error('branch is checked out in a worktree')
   }
   // --no-deref keeps a symbolic branch from resolving to, and deleting, its target.
   await git(['update-ref', '--no-deref', '-d', `${LOCAL_BRANCH_NAMESPACE}${branch}`, expectedSha], cwd)
+  // A checkout can land between the pre-check and the delete; restore the ref if so (create-if-absent CAS).
+  if (await isBranchCheckedOut(branch, cwd)) {
+    // The null OID must match the repo's object format (SHA-1 or SHA-256), inferred from expectedSha.
+    const nullSha = '0'.repeat(expectedSha.length)
+    // --no-deref: a symbolic ref recreated in the meantime must not be written through to its target.
+    await git(['update-ref', '--no-deref', `${LOCAL_BRANCH_NAMESPACE}${branch}`, expectedSha, nullSha], cwd)
+    throw new Error('branch became checked out during deletion; restored it')
+  }
   // Mirror `git branch -D`, which also removes the branch's config section; ignore when absent.
   await git(['config', '--remove-section', `branch.${branch}`], cwd).catch(() => undefined)
 }
