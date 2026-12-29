@@ -1,6 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
-import { tmpdir } from 'os'
+import { mkdirSync, rmSync, writeFileSync } from 'fs'
 import { join, resolve } from 'path'
 
 vi.mock('execa', () => ({
@@ -8,6 +7,7 @@ vi.mock('execa', () => ({
 }))
 
 import { execa } from 'execa'
+import { makeTempDir } from '../test-utils/temp-dir.js'
 import { clearSshProbeCache, deleteBranch, findMissingObjects, getCurrentBranch, garbageCollect, getBranchAuthors, getDanglingObjects, getGitDirSize, getGitPath, getLocalBranches, getMergedBranches, getUpstreamSyncedBranches, getWorktreeBranches, loadBranchState, pruneRemote } from './git.js'
 
 // Mocks execa as git: strips the per-invocation `-c` prefix and answers `config` lookups for core.sshCommand and ssh.variant (unset by default).
@@ -30,23 +30,31 @@ function gitMock(handler: (args: string[]) => unknown, configuredSshCommand: str
 }
 
 const SSH_ENV_KEYS = ['GIT_SSH_COMMAND', 'GIT_SSH', 'GIT_SSH_VARIANT'] as const
+type SshEnvKey = (typeof SSH_ENV_KEYS)[number]
 
-// Runs pruneRemote with SSH env vars set (unset unless given) and returns the git prune call's args and execa options.
-async function pruneCallWith({ env = {}, configuredSshCommand = null, configuredVariant = null, probeSucceeds = false }: { env?: Partial<Record<(typeof SSH_ENV_KEYS)[number], string>>; configuredSshCommand?: string | null; configuredVariant?: string | null; probeSucceeds?: boolean } = {}) {
+// Clears SSH env vars, applies `env`, runs `fn`, then restores the original values (deleting keys that were unset).
+async function withSshEnv<T>(env: Partial<Record<SshEnvKey, string>>, fn: () => Promise<T>): Promise<T> {
   const saved = Object.fromEntries(SSH_ENV_KEYS.map((key) => [key, process.env[key]]))
   for (const key of SSH_ENV_KEYS) delete process.env[key]
   Object.assign(process.env, env)
   try {
-    vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' }), configuredSshCommand, configuredVariant, probeSucceeds) as any)
-    await pruneRemote('origin', '/repo')
-    const [, args, options] = vi.mocked(execa).mock.calls.find(([, callArgs]) => Array.isArray(callArgs) && callArgs.includes('prune')) as unknown as [string, string[], { env: Record<string, string> }]
-    return { args, options }
+    return await fn()
   } finally {
     for (const key of SSH_ENV_KEYS) {
       if (saved[key] === undefined) delete process.env[key]
       else process.env[key] = saved[key]
     }
   }
+}
+
+// Runs pruneRemote with SSH env vars set (unset unless given) and returns the git prune call's args and execa options.
+async function pruneCallWith({ env = {}, configuredSshCommand = null, configuredVariant = null, probeSucceeds = false }: { env?: Partial<Record<SshEnvKey, string>>; configuredSshCommand?: string | null; configuredVariant?: string | null; probeSucceeds?: boolean } = {}) {
+  return withSshEnv(env, async () => {
+    vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' }), configuredSshCommand, configuredVariant, probeSucceeds) as any)
+    await pruneRemote('origin', '/repo')
+    const [, args, options] = vi.mocked(execa).mock.calls.find(([, callArgs]) => Array.isArray(callArgs) && callArgs.includes('prune')) as unknown as [string, string[], { env: Record<string, string> }]
+    return { args, options }
+  })
 }
 
 describe('network git calls', () => {
@@ -56,22 +64,14 @@ describe('network git calls', () => {
   })
 
   it('probes an unrecognized GIT_SSH wrapper only once across repeated network calls', async () => {
-    const saved = Object.fromEntries(SSH_ENV_KEYS.map((key) => [key, process.env[key]]))
-    for (const key of SSH_ENV_KEYS) delete process.env[key]
-    process.env.GIT_SSH = '/usr/local/bin/cached-ssh'
-    try {
+    await withSshEnv({ GIT_SSH: '/usr/local/bin/cached-ssh' }, async () => {
       vi.mocked(execa).mockImplementation(gitMock(() => ({ stdout: '' }), null, null, true) as any)
       await pruneRemote('origin', '/repo')
       await pruneRemote('origin', '/repo')
 
       const probes = vi.mocked(execa).mock.calls.filter(([cmd, args]) => cmd === '/usr/local/bin/cached-ssh' && Array.isArray(args) && args.join(' ') === '-G localhost')
       expect(probes).toHaveLength(1)
-    } finally {
-      for (const key of SSH_ENV_KEYS) {
-        if (saved[key] === undefined) delete process.env[key]
-        else process.env[key] = saved[key]
-      }
-    }
+    })
   })
 
   it('bounds remote prune with a timeout and disables credential and SSH prompts', async () => {
@@ -654,7 +654,7 @@ describe('getGitDirSize', () => {
   })
 
   it('sizes the directory resolved from a relative --git-common-dir', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'git-broom-'))
+    const root = makeTempDir('dir-size')
     try {
       const commonDir = join(root, 'repo', '.git')
       const worktree = join(root, 'worktree')
