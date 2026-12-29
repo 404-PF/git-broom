@@ -842,6 +842,22 @@ describe('deleteBranch', () => {
     expect(gitCalls().some((call) => call.startsWith('update-ref'))).toBe(false)
   })
 
+  it('restores the branch and rejects when HEAD moves to it between the check and the delete', async () => {
+    let head = 'main'
+    vi.mocked(execa).mockImplementation((async (_file: string, args: string[]) => {
+      const key = args.join(' ')
+      if (key === 'symbolic-ref --quiet HEAD') return { stdout: `refs/heads/${head}` }
+      if (key === 'worktree list --porcelain') return { stdout: '' }
+      if (key.startsWith('update-ref --no-deref -d')) head = 'feature/race'
+      return { stdout: '' }
+    }) as any)
+
+    await expect(deleteBranch('feature/race', 'abc123', '/repo')).rejects.toThrow('restored')
+    expect(gitCalls()).toContain('update-ref --no-deref -d refs/heads/feature/race abc123')
+    expect(gitCalls()).toContain(`update-ref refs/heads/feature/race abc123 ${'0'.repeat(40)}`)
+    expect(gitCalls().some((call) => call.startsWith('config --remove-section'))).toBe(false)
+  })
+
   it('still succeeds when the branch has no config section to remove', async () => {
     mockGit({ configFails: true })
 
