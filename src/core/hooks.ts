@@ -124,13 +124,6 @@ function renderHookScript(hook: HookName): string {
   ].join("\n");
 }
 
-function describeHookState(hookPath: string): "missing" | "managed" | "foreign" {
-  if (!pathEntryExists(hookPath)) {
-    return "missing";
-  }
-  return isManagedHook(hookPath) ? "managed" : "foreign";
-}
-
 function hookPathFor(hooksDirectory: string, hook: HookName): string {
   return join(hooksDirectory, hook);
 }
@@ -139,22 +132,33 @@ function backupPathFor(hookPath: string): string {
   return `${hookPath}${BACKUP_SUFFIX}`;
 }
 
-// Uses lstat so dangling symlinks count as existing entries and are backed up, not followed.
-function isManagedHook(hookPath: string): boolean {
-  const stats = lstatSync(hookPath);
-  return stats.isFile() && readFileSync(hookPath, "utf8").includes(HOOK_MARKER);
+interface HookEntryInspection {
+  state: "missing" | "managed" | "foreign";
+  fingerprint: string;
 }
 
-// Identifies the entry's contents (or symlink target) so a swapped foreign hook is detected as a change.
-function fingerprintHookEntry(hookPath: string): string {
-  const stats = lstatSync(hookPath);
+// Uses lstat so dangling symlinks count as existing entries and are never followed or treated as managed.
+// Each entry is stat'd and (for regular files) read exactly once. The fingerprint identifies the
+// contents (or symlink target) so a swapped foreign hook is detected as a change.
+function inspectHookEntry(hookPath: string): HookEntryInspection {
+  let stats;
+  try {
+    stats = lstatSync(hookPath);
+  } catch {
+    return { state: "missing", fingerprint: "none" };
+  }
   if (stats.isSymbolicLink()) {
-    return `link:${readlinkSync(hookPath)}`;
+    return { state: "foreign", fingerprint: `link:${readlinkSync(hookPath)}` };
   }
   if (stats.isFile()) {
-    return `file:${createHash("sha256").update(readFileSync(hookPath)).digest("hex")}`;
+    const content = readFileSync(hookPath);
+    const state = content.toString("utf8").includes(HOOK_MARKER) ? "managed" : "foreign";
+    return {
+      state,
+      fingerprint: `file:${createHash("sha256").update(content).digest("hex")}`,
+    };
   }
-  return "other";
+  return { state: "foreign", fingerprint: "other" };
 }
 
 // Preflight every hook before touching the filesystem so a conflict cannot leave a partial install.
@@ -169,8 +173,7 @@ function inspectHooks(hooksDirectory: string): { plan: HookInstallResult; signat
     const hookPath = hookPathFor(hooksDirectory, hook);
     const backupPath = backupPathFor(hookPath);
     const hasBackup = pathEntryExists(backupPath);
-    const state = describeHookState(hookPath);
-    const fingerprint = state === "missing" ? "none" : fingerprintHookEntry(hookPath);
+    const { state, fingerprint } = inspectHookEntry(hookPath);
     const fingerprintDigest = createHash("sha256").update(fingerprint).digest("hex");
     states.push(`${hook}:${state}:${fingerprintDigest}:${hasBackup ? "backup" : "no-backup"}`);
 
