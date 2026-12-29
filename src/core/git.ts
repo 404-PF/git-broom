@@ -627,8 +627,6 @@ async function isBranchCheckedOut(branch: string, cwd?: string): Promise<boolean
   return currentBranch === branch || worktreeBranches.includes(branch)
 }
 
-const NULL_SHA = '0000000000000000000000000000000000000000'
-
 export async function deleteBranch(branch: string, expectedSha: string, cwd?: string): Promise<void> {
   if (await isBranchCheckedOut(branch, cwd)) {
     throw new Error('branch is checked out in a worktree')
@@ -637,7 +635,10 @@ export async function deleteBranch(branch: string, expectedSha: string, cwd?: st
   await git(['update-ref', '--no-deref', '-d', `${LOCAL_BRANCH_NAMESPACE}${branch}`, expectedSha], cwd)
   // A checkout can land between the pre-check and the delete; restore the ref if so (create-if-absent CAS).
   if (await isBranchCheckedOut(branch, cwd)) {
-    await git(['update-ref', `${LOCAL_BRANCH_NAMESPACE}${branch}`, expectedSha, NULL_SHA], cwd)
+    // The null OID must match the repo's object format (SHA-1 or SHA-256), inferred from expectedSha.
+    const nullSha = '0'.repeat(expectedSha.length)
+    // --no-deref: a symbolic ref recreated in the meantime must not be written through to its target.
+    await git(['update-ref', '--no-deref', `${LOCAL_BRANCH_NAMESPACE}${branch}`, expectedSha, nullSha], cwd)
     throw new Error('branch became checked out during deletion; restored it')
   }
   // Mirror `git branch -D`, which also removes the branch's config section; ignore when absent.
