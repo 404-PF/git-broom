@@ -121,7 +121,7 @@ function issueDetails(prefix: string, issues: z.ZodIssue[]): string[] {
 
 function warnInvalidConfig(configPath: string, details: string[]): void {
   logger.warnStderr(
-    `Ignoring invalid config file at ${configPath}: ${escapeControlChars(details.join('; '))}`,
+    `Ignoring invalid config file at ${escapeControlChars(configPath)}: ${escapeControlChars(details.join('; '))}`,
   )
 }
 
