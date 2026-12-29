@@ -70,6 +70,37 @@ function atomToken(kind: AtomToken['kind'], broad: boolean, text: string): AtomT
   return { type: 'atom', kind, broad, text, ascii: asciiCharacterSet({ kind, text }) }
 }
 
+// Reads the escape starting at `index`. `nextIndex` is the last character it consumed.
+function readEscapeToken(
+  value: string,
+  index: number,
+): { token: TicketPatternToken; nextIndex: number } | null {
+  const escape = value[index + 1]
+  if (escape === undefined) return null
+  if (escape === '-') return { token: { type: 'hyphen', escaped: true }, nextIndex: index + 1 }
+  const text = multiCharacterEscape.exec(value.slice(index))?.[0] ?? `\\${escape}`
+  return {
+    token: atomToken('escape', escape !== 'd', text),
+    nextIndex: index + text.length - 1,
+  }
+}
+
+// Reads the `{n}`, `{n,}` or `{n,m}` quantifier starting at `index`. `nextIndex` is the closing brace.
+function readBracedQuantifier(
+  value: string,
+  index: number,
+): { token: TicketPatternToken; nextIndex: number } | null {
+  const end = value.indexOf('}', index + 1)
+  const bounds = end === -1 ? null : /^(\d+)(?:,(\d*))?$/.exec(value.slice(index + 1, end))
+  if (!bounds || [bounds[1], bounds[2]].some((bound) => Number(bound) > MAX_QUANTIFIER_BOUND)) {
+    return null
+  }
+  return {
+    token: { type: 'quantifier', kind: 'braced', max: parseBraceMax(bounds) },
+    nextIndex: end,
+  }
+}
+
 // Splits a ticket pattern into atoms, hyphens and quantifiers. Returns null for any
 // syntax outside the supported subset.
 function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
@@ -77,16 +108,10 @@ function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
   for (let index = 0; index < value.length; index++) {
     const character = value[index]
     if (character === '\\') {
-      const escape = value[index + 1]
-      if (escape === undefined) return null
-      if (escape === '-') {
-        tokens.push({ type: 'hyphen', escaped: true })
-        index++
-      } else {
-        const text = multiCharacterEscape.exec(value.slice(index))?.[0] ?? `\\${escape}`
-        index += text.length - 1
-        tokens.push(atomToken('escape', escape !== 'd', text))
-      }
+      const escape = readEscapeToken(value, index)
+      if (!escape) return null
+      tokens.push(escape.token)
+      index = escape.nextIndex
     } else if (character === '[') {
       const characterClass = readCharacterClass(value, index)
       if (!characterClass) return null
@@ -108,17 +133,10 @@ function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
         max: character === '?' ? 1 : null,
       })
     } else if (character === '{') {
-      const end = value.indexOf('}', index + 1)
-      const bounds = end === -1 ? null : /^(\d+)(?:,(\d*))?$/.exec(value.slice(index + 1, end))
-      if (!bounds || [bounds[1], bounds[2]].some((bound) => Number(bound) > MAX_QUANTIFIER_BOUND)) {
-        return null
-      }
-      tokens.push({
-        type: 'quantifier',
-        kind: 'braced',
-        max: parseBraceMax(bounds),
-      })
-      index = end
+      const quantifier = readBracedQuantifier(value, index)
+      if (!quantifier) return null
+      tokens.push(quantifier.token)
+      index = quantifier.nextIndex
     } else {
       tokens.push(atomToken('literal', false, character))
     }
