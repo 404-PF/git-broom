@@ -146,12 +146,11 @@ async function gitNetwork(args: string[], cwd?: string) {
   }
   const variant = process.env.GIT_SSH_VARIANT || (await gitOrNullOnExitOne(['config', '--get', 'ssh.variant'], cwd))
   const envSshCommand = process.env.GIT_SSH_COMMAND
-  if (envSshCommand) {
-    const sshCommand = await withNoninteractiveSsh(envSshCommand, variant, cwd)
-    return git(args, cwd, { timeout: NETWORK_TIMEOUT_MS, env: { ...env, GIT_SSH_COMMAND: sshCommand } })
-  }
-  const sshArgs = await resolveCoreSshCommandArgs(cwd, variant)
-  return git([...sshArgs, ...args], cwd, { timeout: NETWORK_TIMEOUT_MS, env })
+  const sshArgs = envSshCommand ? [] : await resolveCoreSshCommandArgs(cwd, variant)
+  const sshEnv = envSshCommand
+    ? { ...env, GIT_SSH_COMMAND: await withNoninteractiveSsh(envSshCommand, variant, cwd) }
+    : env
+  return git([...sshArgs, ...args], cwd, { timeout: NETWORK_TIMEOUT_MS, env: sshEnv })
 }
 
 function stripRefPrefix(ref: string, namespace: string): string {
