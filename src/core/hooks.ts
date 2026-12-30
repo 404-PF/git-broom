@@ -20,7 +20,8 @@ import { errorMessage } from "../utils/errors.js";
 import { matchesGlob } from "../utils/glob.js";
 
 export const HOOK_MARKER = "# git-broom managed hook";
-const MANAGED_HOOK_HEADER = `#!/bin/sh\n${HOOK_MARKER}\n`;
+const MANAGED_HOOK_LINES = ["#!/bin/sh", HOOK_MARKER];
+const MANAGED_HOOK_HEADER = `${MANAGED_HOOK_LINES.join("\n")}\n`;
 const BACKUP_SUFFIX = ".git-broom-backup";
 export const HOOK_NAMES = ["post-checkout", "pre-commit", "pre-push"] as const;
 export type HookName = (typeof HOOK_NAMES)[number];
@@ -106,7 +107,7 @@ export function getBranchNamingWarnings(
 function renderHookScript(hook: HookName): string {
   // hook is a HOOK_NAMES enum literal — safe to interpolate without shell quoting
   return [
-    ...MANAGED_HOOK_HEADER.split("\n").slice(0, 2),
+    ...MANAGED_HOOK_LINES,
     `if [ -f "$0${BACKUP_SUFFIX}" ] && [ -x "$0${BACKUP_SUFFIX}" ]; then`,
     `  "$0${BACKUP_SUFFIX}" "$@"`,
     "  status=$?",
