@@ -232,6 +232,24 @@ describe("branch naming hooks", () => {
     }
   });
 
+  it("treats a foreign hook that only mentions the marker mid-file as foreign", async () => {
+    const cwd = makeTempDir();
+    const hooksDirectory = join(cwd, "hooks");
+    const foreignHook = join(hooksDirectory, "pre-commit");
+    const foreignContent = `#!/bin/sh\necho "${HOOK_MARKER}"\nexit 0\n`;
+    mkdirSync(hooksDirectory);
+    writeFileSync(foreignHook, foreignContent);
+    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+
+    const plan = await planHookInstall(cwd);
+    expect(plan.installed).toContain("pre-commit");
+    expect(plan.alreadyInstalled).not.toContain("pre-commit");
+
+    applyHookPlan(plan);
+    expect(readFileSync(`${foreignHook}.git-broom-backup`, "utf8")).toBe(foreignContent);
+    expect(readFileSync(foreignHook, "utf8").startsWith(`#!/bin/sh\n${HOOK_MARKER}\n`)).toBe(true);
+  });
+
   it.skipIf(process.platform === "win32")(
     "does not run a non-executable backed-up hook from the wrapper",
     async () => {
