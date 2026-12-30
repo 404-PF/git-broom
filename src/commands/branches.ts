@@ -17,6 +17,7 @@ import {
 } from '../core/classify.js'
 import { logger } from '../utils/logger.js'
 import { pluralize } from '../utils/text.js'
+import { MS_PER_DAY } from '../utils/time.js'
 
 const AGE_BUCKET_LIMITS: readonly { maxDays: number; bucket: BranchAgeBucket }[] = [
   { maxDays: 7, bucket: '0-7d' },
@@ -31,7 +32,7 @@ const AGE_BUCKETS: readonly BranchAgeBucket[] = [
 const HISTOGRAM_BAR_WIDTH = 20
 
 function ageInDays(date: Date, now: Date): number {
-  return Math.max(0, Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24)))
+  return Math.max(0, Math.floor((now.getTime() - date.getTime()) / MS_PER_DAY))
 }
 
 const RELATIVE_DATE_UNITS: readonly {
