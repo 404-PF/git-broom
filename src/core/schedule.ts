@@ -1,9 +1,10 @@
 import type { ScheduleInterval } from '../types/index.js'
+import { MS_PER_DAY } from '../utils/time.js'
 
 const INTERVAL_MS: Record<ScheduleInterval, number> = {
-  daily: 24 * 60 * 60 * 1000,
-  weekly: 7 * 24 * 60 * 60 * 1000,
-  monthly: 30 * 24 * 60 * 60 * 1000,
+  daily: MS_PER_DAY,
+  weekly: 7 * MS_PER_DAY,
+  monthly: 30 * MS_PER_DAY,
 }
 
 export function intervalToMs(interval: ScheduleInterval): number {
