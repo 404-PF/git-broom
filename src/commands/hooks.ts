@@ -82,27 +82,32 @@ function isBranchCheckoutEvent(hook: HookName, hookArgs?: string[]): boolean {
   );
 }
 
+function resolveHookName(value: string, config: BroomConfig): HookName {
+  if (isHookName(value)) {
+    return value;
+  }
+  humanLog(config).warn(`Unknown hook name "${value}", falling back to "pre-commit"`);
+  return "pre-commit";
+}
+
+async function readHookBranch(config: BroomConfig, cwd?: string): Promise<string | null> {
+  try {
+    return await getCurrentBranch(cwd);
+  } catch (error) {
+    humanLog(config).warn(
+      `Could not read the current branch: ${errorMessage(error)}`,
+    );
+    return null;
+  }
+}
+
 export async function hooksCheckCommand(
   config: BroomConfig,
   options: { hook: string; force?: boolean; hookArgs?: string[] },
   cwd?: string,
 ): Promise<HookCheckResult> {
-  let hook: HookName;
-  if (isHookName(options.hook)) {
-    hook = options.hook;
-  } else {
-    humanLog(config).warn(`Unknown hook name "${options.hook}", falling back to "pre-commit"`);
-    hook = "pre-commit";
-  }
-  let branch: string | null;
-  try {
-    branch = await getCurrentBranch(cwd);
-  } catch (error) {
-    humanLog(config).warn(
-      `Could not read the current branch: ${errorMessage(error)}`,
-    );
-    branch = null;
-  }
+  const hook = resolveHookName(options.hook, config);
+  const branch = await readHookBranch(config, cwd);
   const warnings =
     options.force || !isBranchCheckoutEvent(hook, options.hookArgs)
       ? []
