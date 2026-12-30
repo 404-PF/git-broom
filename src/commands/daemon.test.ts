@@ -53,19 +53,21 @@ function makeGitRepo() {
   return cwd
 }
 
+function commitFile(cwd: string, relativePath: string, content: string, message: string) {
+  writeFileSync(join(cwd, relativePath), content)
+  execFileSync('git', ['add', relativePath], { cwd })
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', message], { cwd })
+}
+
 function makeTrackedRepo() {
   const cwd = makeGitRepo()
-  writeFileSync(join(cwd, 'package.json'), '{}\n')
-  execFileSync('git', ['add', 'package.json'], { cwd })
-  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], { cwd })
+  commitFile(cwd, 'package.json', '{}\n', 'init')
   return cwd
 }
 
 function makeTrackedReadmeRepo() {
   const cwd = makeTrackedRepo()
-  writeFileSync(join(cwd, 'README.md'), '# readme\n')
-  execFileSync('git', ['add', 'README.md'], { cwd })
-  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'readme'], { cwd })
+  commitFile(cwd, 'README.md', '# readme\n', 'readme')
   return cwd
 }
 
