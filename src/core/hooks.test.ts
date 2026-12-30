@@ -250,6 +250,19 @@ describe("branch naming hooks", () => {
     expect(readFileSync(foreignHook, "utf8").startsWith(`#!/bin/sh\n${HOOK_MARKER}\n`)).toBe(true);
   });
 
+  it("recognizes a managed hook with CRLF line endings as managed", async () => {
+    const cwd = makeTempDir();
+    const hooksDirectory = join(cwd, "hooks");
+    const hook = join(hooksDirectory, "pre-commit");
+    mkdirSync(hooksDirectory);
+    writeFileSync(hook, `#!/bin/sh\r\n${HOOK_MARKER}\r\nexit 0\r\n`);
+    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+
+    const plan = await planHookInstall(cwd);
+    expect(plan.alreadyInstalled).toContain("pre-commit");
+    expect(plan.installed).not.toContain("pre-commit");
+  });
+
   it.skipIf(process.platform === "win32")(
     "does not run a non-executable backed-up hook from the wrapper",
     async () => {

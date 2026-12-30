@@ -152,7 +152,8 @@ function inspectHookEntry(hookPath: string): HookEntryInspection {
   }
   if (stats.isFile()) {
     const content = readFileSync(hookPath);
-    const state = content.toString("utf8").startsWith(`#!/bin/sh\n${HOOK_MARKER}\n`) ? "managed" : "foreign";
+    const text = content.toString("utf8").replace(/\r\n/g, "\n");
+    const state = text.startsWith(`#!/bin/sh\n${HOOK_MARKER}\n`) ? "managed" : "foreign";
     return {
       state,
       fingerprint: `file:${createHash("sha256").update(content).digest("hex")}`,
