@@ -20,6 +20,7 @@ import { errorMessage } from "../utils/errors.js";
 import { matchesGlob } from "../utils/glob.js";
 
 export const HOOK_MARKER = "# git-broom managed hook";
+const MANAGED_HOOK_HEADER = `#!/bin/sh\n${HOOK_MARKER}\n`;
 const BACKUP_SUFFIX = ".git-broom-backup";
 export const HOOK_NAMES = ["post-checkout", "pre-commit", "pre-push"] as const;
 export type HookName = (typeof HOOK_NAMES)[number];
@@ -105,8 +106,7 @@ export function getBranchNamingWarnings(
 function renderHookScript(hook: HookName): string {
   // hook is a HOOK_NAMES enum literal — safe to interpolate without shell quoting
   return [
-    "#!/bin/sh",
-    HOOK_MARKER,
+    ...MANAGED_HOOK_HEADER.split("\n").slice(0, 2),
     `if [ -f "$0${BACKUP_SUFFIX}" ] && [ -x "$0${BACKUP_SUFFIX}" ]; then`,
     `  "$0${BACKUP_SUFFIX}" "$@"`,
     "  status=$?",
@@ -153,7 +153,7 @@ function inspectHookEntry(hookPath: string): HookEntryInspection {
   if (stats.isFile()) {
     const content = readFileSync(hookPath);
     const text = content.toString("utf8").replace(/\r\n/g, "\n");
-    const state = text.startsWith(`#!/bin/sh\n${HOOK_MARKER}\n`) ? "managed" : "foreign";
+    const state = text.startsWith(MANAGED_HOOK_HEADER) ? "managed" : "foreign";
     return {
       state,
       fingerprint: `file:${createHash("sha256").update(content).digest("hex")}`,
