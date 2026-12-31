@@ -175,7 +175,8 @@ describe('getUpstreamSyncedBranches', () => {
     vi.clearAllMocks()
   })
 
-  it('counts only branches whose tip is an ancestor of the live remote tip, and skips local upstreams', async () => {
+  // Remote 'origin' has 'pushed' (tip ppp, ancestor of local aaa) and 'force-pushed' (rewritten, not an ancestor).
+  function mockPushedRemote() {
     vi.mocked(execa).mockImplementation(gitMock((args) => {
       if (args[0] === 'for-each-ref') return { stdout: forEachRef }
       if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed\nfff\trefs/heads/force-pushed' }
@@ -186,31 +187,28 @@ describe('getUpstreamSyncedBranches', () => {
       }
       throw new Error(`unexpected git ${args.join(' ')}`)
     }) as any)
+  }
+
+  function executedGitCommands() {
+    return vi.mocked(execa).mock.calls.map((c) => (c[1] as string[]).join(' '))
+  }
+
+  it('counts only branches whose tip is an ancestor of the live remote tip, and skips local upstreams', async () => {
+    mockPushedRemote()
 
     const { synced } = await getUpstreamSyncedBranches('/repo')
 
     expect([...synced]).toEqual(['pushed'])
-    const calls = vi.mocked(execa).mock.calls.map((c) => (c[1] as string[]).join(' '))
-    expect(calls.some((c) => c.includes('ls-remote --heads .'))).toBe(false)
+    expect(executedGitCommands().some((c) => c.includes('ls-remote --heads .'))).toBe(false)
   })
 
   it('uses provided knownRemotes instead of querying git remote', async () => {
-    vi.mocked(execa).mockImplementation(gitMock((args) => {
-      if (args[0] === 'for-each-ref') return { stdout: forEachRef }
-      if (args[0] === 'ls-remote') return { stdout: 'ppp\trefs/heads/pushed\nfff\trefs/heads/force-pushed' }
-      if (args[0] === 'cat-file') return { stdout: '' }
-      if (args[0] === 'merge-base') {
-        if (args[2] === 'aaa' && args[3] === 'ppp') return { stdout: '' }
-        throw new Error('not an ancestor')
-      }
-      throw new Error(`unexpected git ${args.join(' ')}`)
-    }) as any)
+    mockPushedRemote()
 
     const { synced } = await getUpstreamSyncedBranches('/repo', { knownRemotes: ['origin'] })
 
     expect([...synced]).toEqual(['pushed'])
-    const calls = vi.mocked(execa).mock.calls.map((c) => (c[1] as string[]).join(' '))
-    expect(calls.some((c) => c.startsWith('remote'))).toBe(false)
+    expect(executedGitCommands().some((c) => c.startsWith('remote'))).toBe(false)
   })
 
   it('treats remotes missing from knownRemotes as untrusted', async () => {
@@ -222,8 +220,7 @@ describe('getUpstreamSyncedBranches', () => {
     const { synced } = await getUpstreamSyncedBranches('/repo', { knownRemotes: [] })
 
     expect([...synced]).toEqual([])
-    const calls = vi.mocked(execa).mock.calls.map((c) => (c[1] as string[]).join(' '))
-    expect(calls.some((c) => c.startsWith('ls-remote'))).toBe(false)
+    expect(executedGitCommands().some((c) => c.startsWith('ls-remote'))).toBe(false)
   })
 
   it('fetches a remote tip missing locally before checking ancestry', async () => {
