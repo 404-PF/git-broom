@@ -39,8 +39,8 @@ function buildSafetyCorpus(): string[] {
 
 // Characterization of isSafeTicketPattern: adjacent unbounded quantifiers are only rejected
 // when their atoms can match the same text (e.g. `a*b*` and `[A-Z]+\d+` are accepted).
-const SAFETY_CORPUS_ACCEPT_COUNT = 24661
-const SAFETY_CORPUS_FINGERPRINT = 'b519930f5e929ce33c150eb4147d16f159d7ae4e7a40646e30296f0a78abfcb9'
+const SAFETY_CORPUS_ACCEPT_COUNT = 25288
+const SAFETY_CORPUS_FINGERPRINT = 'fa2fd6aa67a0b6f8e73c46fe4db3809cb2fd39d6cfd3954c276f968a7e7b770e'
 
 const SAFETY_CASES: Array<[string, boolean]> = [
   ['[A-Z]+-\\d+', true],
@@ -57,6 +57,9 @@ const SAFETY_CASES: Array<[string, boolean]> = [
   ['a{1,100}', true],
   ['a{1,101}', false],
   ['\\w+\\w{0,100}!', false],
+  ['\\w{0,100}\\w+!', false],
+  ['a{2}a{2}!', true],
+  ['\\w{0,100}\\w{0,100}!', true],
   ['[A-Z]+[A-Z]{1,100}', false],
   ['.*-.*', false],
   ['.*a', true],
