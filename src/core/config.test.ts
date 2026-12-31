@@ -74,6 +74,7 @@ const SAFETY_CASES: Array<[string, boolean]> = [
   ['a?a?a', true],
   ['a{2,}a?', true],
   ['a{3}', true],
+  ['ABC-{2,2}\\d+', true],
   ['a{,3}', false],
   ['\\.+', true],
   ['[A-Z]+\\d+', true],

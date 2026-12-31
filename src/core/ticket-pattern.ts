@@ -95,10 +95,12 @@ function readBracedQuantifier(
   if (!bounds || [bounds[1], bounds[2]].some((bound) => Number(bound) > MAX_QUANTIFIER_BOUND)) {
     return null
   }
+  const isFixedWidth =
+    bounds[2] === undefined || (bounds[2] !== '' && Number(bounds[1]) === Number(bounds[2]))
   return {
     token: {
       type: 'quantifier',
-      kind: bounds[2] === undefined ? 'exact' : 'braced',
+      kind: isFixedWidth ? 'exact' : 'braced',
       max: parseBraceMax(bounds),
     },
     nextIndex: end,
