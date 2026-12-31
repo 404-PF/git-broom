@@ -258,8 +258,6 @@ function splitGitLines(output: string): string[] {
 // Each record's fields follow the format order; records with an empty first field are dropped.
 async function readForEachRefFields(format: string, pattern: string, cwd?: string, extraArgs: string[] = []): Promise<string[][]> {
   const output = await git(['for-each-ref', ...extraArgs, `--format=${format}`, pattern], cwd)
-  if (!output) return []
-
   return splitGitLines(output)
     .map((line) => line.split('\0'))
     .filter((fields) => fields[0])
@@ -480,7 +478,6 @@ export async function getUpstreamSyncedBranches(
 
 export async function getWorktreeBranches(cwd?: string): Promise<string[]> {
   const output = await git(['worktree', 'list', '--porcelain'], cwd)
-  if (!output) return []
   return splitGitLines(output)
     .filter((line) => line.startsWith(WORKTREE_BRANCH_PREFIX))
     .map((line) => line.slice(WORKTREE_BRANCH_PREFIX.length))
@@ -589,7 +586,6 @@ export async function findMissingObjects(hashes: string[], cwd?: string, chunkSi
 export async function getRemotes(cwd?: string): Promise<string[]> {
   try {
     const output = await git(['remote'], cwd)
-    if (!output) return []
     return splitGitLines(output)
   } catch {
     return []
