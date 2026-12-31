@@ -71,10 +71,15 @@ function makeTempDir() {
   return makeSharedTempDir("hooks");
 }
 
-function mockEmptyHooksDirectory() {
+function mockHooksDirectory(files: Record<string, string> = {}, options: { mode?: number } = {}) {
   const cwd = makeTempDir();
   const hooksDirectory = join(cwd, "hooks");
   mkdirSync(hooksDirectory);
+  for (const [name, content] of Object.entries(files)) {
+    const path = join(hooksDirectory, name);
+    writeFileSync(path, content);
+    if (options.mode !== undefined && process.platform !== "win32") chmodSync(path, options.mode);
+  }
   vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
   return { cwd, hooksDirectory };
 }
@@ -215,13 +220,11 @@ describe("branch naming hooks", () => {
       alreadyInstalled: ["post-checkout", "pre-commit", "pre-push"],
     });
 
-    const existingCwd = makeTempDir();
-    const existingHooksDirectory = join(existingCwd, "hooks");
+    const { cwd: existingCwd, hooksDirectory: existingHooksDirectory } = mockHooksDirectory(
+      { "pre-commit": "# existing hook\n" },
+      { mode: 0o755 },
+    );
     const existingPreCommit = join(existingHooksDirectory, "pre-commit");
-    mkdirSync(existingHooksDirectory);
-    writeFileSync(existingPreCommit, "# existing hook\n");
-    if (process.platform !== "win32") chmodSync(existingPreCommit, 0o755);
-    vi.mocked(gitMocks.getGitPath).mockResolvedValue(existingHooksDirectory);
 
     applyHookPlan(await planHookInstall(existingCwd));
     expect(
@@ -233,13 +236,9 @@ describe("branch naming hooks", () => {
   });
 
   it("treats a foreign hook that only mentions the marker mid-file as foreign", async () => {
-    const cwd = makeTempDir();
-    const hooksDirectory = join(cwd, "hooks");
-    const foreignHook = join(hooksDirectory, "pre-commit");
     const foreignContent = `#!/bin/sh\necho "${HOOK_MARKER}"\nexit 0\n`;
-    mkdirSync(hooksDirectory);
-    writeFileSync(foreignHook, foreignContent);
-    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+    const { cwd, hooksDirectory } = mockHooksDirectory({ "pre-commit": foreignContent });
+    const foreignHook = join(hooksDirectory, "pre-commit");
 
     const plan = await planHookInstall(cwd);
     expect(plan.installed).toContain("pre-commit");
@@ -251,12 +250,7 @@ describe("branch naming hooks", () => {
   });
 
   it("recognizes a managed hook with CRLF line endings as managed", async () => {
-    const cwd = makeTempDir();
-    const hooksDirectory = join(cwd, "hooks");
-    const hook = join(hooksDirectory, "pre-commit");
-    mkdirSync(hooksDirectory);
-    writeFileSync(hook, `#!/bin/sh\r\n${HOOK_MARKER}\r\nexit 0\r\n`);
-    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+    const { cwd } = mockHooksDirectory({ "pre-commit": `#!/bin/sh\r\n${HOOK_MARKER}\r\nexit 0\r\n` });
 
     const plan = await planHookInstall(cwd);
     expect(plan.alreadyInstalled).toContain("pre-commit");
@@ -266,13 +260,11 @@ describe("branch naming hooks", () => {
   it.skipIf(process.platform === "win32")(
     "does not run a non-executable backed-up hook from the wrapper",
     async () => {
-      const cwd = makeTempDir();
-      const hooksDirectory = join(cwd, "hooks");
+      const { cwd, hooksDirectory } = mockHooksDirectory(
+        { "pre-commit": "#!/bin/sh\nexit 1\n" },
+        { mode: 0o644 },
+      );
       const existingPreCommit = join(hooksDirectory, "pre-commit");
-      mkdirSync(hooksDirectory);
-      writeFileSync(existingPreCommit, "#!/bin/sh\nexit 1\n");
-      chmodSync(existingPreCommit, 0o644);
-      vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
 
       applyHookPlan(await planHookInstall(cwd));
 
@@ -288,12 +280,9 @@ describe("branch naming hooks", () => {
   it.skipIf(process.platform === "win32")(
     "preserves a dangling symlinked hook by backing up the link itself",
     async () => {
-      const cwd = makeTempDir();
-      const hooksDirectory = join(cwd, "hooks");
+      const { cwd, hooksDirectory } = mockHooksDirectory();
       const danglingTarget = join(cwd, "missing-target");
-      mkdirSync(hooksDirectory);
       symlinkSync(danglingTarget, join(hooksDirectory, "pre-commit"));
-      vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
 
       applyHookPlan(await planHookInstall(cwd));
 
@@ -303,12 +292,10 @@ describe("branch naming hooks", () => {
   );
 
   it("rolls back earlier hooks and backups when a mid-install write fails", async () => {
-    const cwd = makeTempDir();
-    const hooksDirectory = join(cwd, "hooks");
-    mkdirSync(hooksDirectory);
-    writeFileSync(join(hooksDirectory, "pre-commit"), "# existing hook\n");
-    writeFileSync(join(hooksDirectory, "pre-push"), "# other hook\n");
-    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+    const { cwd, hooksDirectory } = mockHooksDirectory({
+      "pre-commit": "# existing hook\n",
+      "pre-push": "# other hook\n",
+    });
     fsFaults.failWriteTo = join(hooksDirectory, "pre-push");
 
     const error = await planHookInstall(cwd).then(applyHookPlan).catch((caught: unknown) => caught);
@@ -322,11 +309,7 @@ describe("branch naming hooks", () => {
   });
 
   it("tells the user where backups are when rollback fails", async () => {
-    const cwd = makeTempDir();
-    const hooksDirectory = join(cwd, "hooks");
-    mkdirSync(hooksDirectory);
-    writeFileSync(join(hooksDirectory, "pre-commit"), "# existing hook\n");
-    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+    const { cwd, hooksDirectory } = mockHooksDirectory({ "pre-commit": "# existing hook\n" });
     fsFaults.failWriteTo = join(hooksDirectory, "pre-push");
     fsFaults.failBackupRestore = true;
 
@@ -341,12 +324,10 @@ describe("branch naming hooks", () => {
   });
 
   it("refuses all installs without writing when any backup path conflicts", async () => {
-    const cwd = makeTempDir();
-    const hooksDirectory = join(cwd, "hooks");
-    mkdirSync(hooksDirectory);
-    writeFileSync(join(hooksDirectory, "pre-push"), "# existing\n");
-    writeFileSync(join(hooksDirectory, "pre-push.git-broom-backup"), "# old\n");
-    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+    const { cwd, hooksDirectory } = mockHooksDirectory({
+      "pre-push": "# existing\n",
+      "pre-push.git-broom-backup": "# old\n",
+    });
 
     await expect(planHookInstall(cwd).then(applyHookPlan)).rejects.toThrow("no hooks were changed");
     expect(existsSync(join(hooksDirectory, "pre-commit"))).toBe(false);
@@ -354,11 +335,10 @@ describe("branch naming hooks", () => {
   });
 
   it("refuses installs when a backup remains for a missing hook", async () => {
-    const cwd = makeTempDir();
-    const hooksDirectory = join(cwd, "hooks");
-    mkdirSync(hooksDirectory);
-    writeFileSync(join(hooksDirectory, "pre-commit.git-broom-backup"), "#!/bin/sh\necho old\n", { mode: 0o755 });
-    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+    const { cwd, hooksDirectory } = mockHooksDirectory(
+      { "pre-commit.git-broom-backup": "#!/bin/sh\necho old\n" },
+      { mode: 0o755 },
+    );
 
     await expect(planHookInstall(cwd).then(applyHookPlan)).rejects.toThrow("no hooks were changed");
     expect(existsSync(join(hooksDirectory, "pre-commit"))).toBe(false);
@@ -366,7 +346,7 @@ describe("branch naming hooks", () => {
   });
 
   it("re-checks conflicts when applying a plan made earlier", async () => {
-    const { cwd, hooksDirectory } = mockEmptyHooksDirectory();
+    const { cwd, hooksDirectory } = mockHooksDirectory();
 
     const plan = await planHookInstall(cwd);
     writeFileSync(join(hooksDirectory, "pre-push.git-broom-backup"), "# old\n");
@@ -376,7 +356,7 @@ describe("branch naming hooks", () => {
   });
 
   it("aborts without writes when hooks changed after the plan was made", async () => {
-    const { cwd, hooksDirectory } = mockEmptyHooksDirectory();
+    const { cwd, hooksDirectory } = mockHooksDirectory();
 
     const plan = await planHookInstall(cwd);
     writeFileSync(join(hooksDirectory, "pre-commit"), "#!/bin/sh\necho other tool\n");
@@ -391,11 +371,9 @@ describe("branch naming hooks", () => {
   });
 
   it("aborts without writes when a foreign hook's contents change after the plan was made", async () => {
-    const cwd = makeTempDir();
-    const hooksDirectory = join(cwd, "hooks");
-    mkdirSync(hooksDirectory);
-    writeFileSync(join(hooksDirectory, "pre-commit"), "#!/bin/sh\necho reviewed tool\n");
-    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+    const { cwd, hooksDirectory } = mockHooksDirectory({
+      "pre-commit": "#!/bin/sh\necho reviewed tool\n",
+    });
 
     const plan = await planHookInstall(cwd);
     writeFileSync(join(hooksDirectory, "pre-commit"), "#!/bin/sh\necho swapped tool\n");
@@ -408,11 +386,7 @@ describe("branch naming hooks", () => {
   });
 
   it("never replaces an existing backup when one appears after preflight", async () => {
-    const cwd = makeTempDir();
-    const hooksDirectory = join(cwd, "hooks");
-    mkdirSync(hooksDirectory);
-    writeFileSync(join(hooksDirectory, "pre-commit"), "# existing hook\n");
-    vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
+    const { cwd, hooksDirectory } = mockHooksDirectory({ "pre-commit": "# existing hook\n" });
     fsFaults.createBackupBeforeLink = join(hooksDirectory, "pre-commit.git-broom-backup");
 
     const error = await planHookInstall(cwd).then(applyHookPlan).catch((caught: unknown) => caught);
@@ -435,14 +409,11 @@ describe("branch naming hooks", () => {
   it.skipIf(process.platform === "win32")(
     "preserves symlinked hooks without overwriting their targets",
     async () => {
-      const cwd = makeTempDir();
-      const hooksDirectory = join(cwd, "hooks");
+      const { cwd, hooksDirectory } = mockHooksDirectory();
       const sharedHook = join(cwd, "shared-pre-commit");
       const existingPreCommit = join(hooksDirectory, "pre-commit");
-      mkdirSync(hooksDirectory);
       writeFileSync(sharedHook, "# shared hook\n");
       symlinkSync(sharedHook, existingPreCommit);
-      vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
 
       applyHookPlan(await planHookInstall(cwd));
 
