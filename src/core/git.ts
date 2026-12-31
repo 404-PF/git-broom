@@ -641,30 +641,26 @@ export async function deleteBranch(branch: string, expectedSha: string, cwd?: st
   if (await isBranchCheckedOut(branch, cwd)) {
     throw new Error('branch is checked out in a worktree')
   }
+  const ref = `${LOCAL_BRANCH_NAMESPACE}${branch}`
   // --no-deref keeps a symbolic branch from resolving to, and deleting, its target.
-  await git(['update-ref', '--no-deref', '-d', `${LOCAL_BRANCH_NAMESPACE}${branch}`, expectedSha], cwd)
-  // A checkout can land between the pre-check and the delete; restore the ref if so (create-if-absent CAS).
+  await git(['update-ref', '--no-deref', '-d', ref, expectedSha], cwd)
+  // A checkout can land between the pre-check and the delete. Leave whatever now occupies the branch untouched
+  // and report how to recover the old tip (CAS update; the zero OID means "must not exist").
   if (await isBranchCheckedOut(branch, cwd)) {
-    const ref = `${LOCAL_BRANCH_NAMESPACE}${branch}`
     const recreatedSha = await gitOrNullOnExitOne(['rev-parse', '--verify', '--quiet', ref], cwd)
     if (recreatedSha !== null) {
       throw new Error(
         `branch became checked out and was recreated at ${recreatedSha} during deletion; ` +
-          `previous tip ${expectedSha} is no longer referenced (recover with: git branch ${branch} ${expectedSha})`,
+          `previous tip ${expectedSha} is no longer referenced ` +
+          `(after switching away from it, recover with: git update-ref ${ref} ${expectedSha} ${recreatedSha})`,
       )
     }
-    // The null OID must match the repo's object format (SHA-1 or SHA-256), inferred from expectedSha.
     const nullSha = '0'.repeat(expectedSha.length)
-    try {
-      // --no-deref: a symbolic ref recreated in the meantime must not be written through to its target.
-      await git(['update-ref', '--no-deref', ref, expectedSha, nullSha], cwd)
-    } catch {
-      throw new Error(
-        `branch became checked out during deletion and could not be restored; ` +
-          `previous tip ${expectedSha} is no longer referenced (recover with: git branch ${branch} ${expectedSha})`,
-      )
-    }
-    throw new Error('branch became checked out during deletion; restored it')
+    throw new Error(
+      `branch became checked out as an unborn branch during deletion; left it untouched. ` +
+        `previous tip ${expectedSha} is no longer referenced ` +
+        `(after switching away from it, recover with: git update-ref ${ref} ${expectedSha} ${nullSha})`,
+    )
   }
   // Mirror `git branch -D`, which also removes the branch's config section; ignore when absent.
   await git(['config', '--remove-section', `branch.${branch}`], cwd).catch(() => undefined)

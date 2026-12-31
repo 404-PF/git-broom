@@ -842,7 +842,7 @@ describe('deleteBranch', () => {
     expect(gitCalls().some((call) => call.startsWith('update-ref'))).toBe(false)
   })
 
-  it('restores the branch and rejects when HEAD moves to it between the check and the delete', async () => {
+  it('leaves an unborn branch checked out during deletion untouched and reports the recovery command', async () => {
     let head = 'main'
     vi.mocked(execa).mockImplementation((async (_file: string, args: string[]) => {
       const key = args.join(' ')
@@ -853,13 +853,15 @@ describe('deleteBranch', () => {
       return { stdout: '' }
     }) as any)
 
-    await expect(deleteBranch('feature/race', 'abc123', '/repo')).rejects.toThrow('restored')
+    await expect(deleteBranch('feature/race', 'abc123', '/repo')).rejects.toThrow(
+      `git update-ref refs/heads/feature/race abc123 ${'0'.repeat(6)}`,
+    )
     expect(gitCalls()).toContain('update-ref --no-deref -d refs/heads/feature/race abc123')
-    expect(gitCalls()).toContain(`update-ref --no-deref refs/heads/feature/race abc123 ${'0'.repeat(6)}`)
+    expect(gitCalls().some((call) => call.startsWith('update-ref --no-deref refs/heads/'))).toBe(false)
     expect(gitCalls().some((call) => call.startsWith('config --remove-section'))).toBe(false)
   })
 
-  it('uses a SHA-256-length null OID when restoring a SHA-256 branch', async () => {
+  it('uses a SHA-256-length zero OID in the recovery command for a SHA-256 branch', async () => {
     const sha256 = 'a'.repeat(64)
     let head = 'main'
     vi.mocked(execa).mockImplementation((async (_file: string, args: string[]) => {
@@ -871,8 +873,7 @@ describe('deleteBranch', () => {
       return { stdout: '' }
     }) as any)
 
-    await expect(deleteBranch('feature/race', sha256, '/repo')).rejects.toThrow('restored')
-    expect(gitCalls()).toContain(`update-ref --no-deref refs/heads/feature/race ${sha256} ${'0'.repeat(64)}`)
+    await expect(deleteBranch('feature/race', sha256, '/repo')).rejects.toThrow(`${'0'.repeat(64)}`)
   })
 
   it('does not overwrite a branch recreated at another SHA and reports how to recover the old tip', async () => {
@@ -887,8 +888,9 @@ describe('deleteBranch', () => {
     }) as any)
 
     await expect(deleteBranch('feature/race', 'abc123', '/repo')).rejects.toThrow(
-      'git branch feature/race abc123',
+      'git update-ref refs/heads/feature/race abc123 def456',
     )
+    expect(gitCalls()).toContain('update-ref --no-deref -d refs/heads/feature/race abc123')
     expect(gitCalls().some((call) => call.startsWith('update-ref --no-deref refs/heads/'))).toBe(false)
   })
 
