@@ -926,6 +926,16 @@ describe('deleteBranch', () => {
     expect(gitCalls().some((call) => call.startsWith('update-ref --no-deref refs/heads/'))).toBe(false)
   })
 
+  it('does not claim the old tip is unreferenced when the branch is recreated at the same SHA', async () => {
+    mockGit({ recreatedSha: 'abc123' })
+
+    const error = await deleteBranch('feature/z', 'abc123', '/repo').catch((err: Error) => err)
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).toContain('recreated at the same tip abc123')
+    expect((error as Error).message).not.toContain('no longer referenced')
+    expect(gitCalls().some((call) => call.startsWith('config --remove-section'))).toBe(false)
+  })
+
   it('keeps the config section when the branch is recreated without checkout during deletion', async () => {
     mockGit({ recreatedSha: 'def456' })
 
