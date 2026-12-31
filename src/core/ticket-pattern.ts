@@ -170,7 +170,8 @@ function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean
       applyHyphen(state, token)
     } else if (token.type === 'atom') {
       applyAtom(state, token)
-    } else if (token.max === null) {
+    } else if (token.max === null || token.max > 1) {
+      // Braced bounds above 1 still allow quadratic overlap, e.g. `\w+\w{0,100}`.
       if (isAmbiguousUnboundedQuantifier(state)) return true
       applyUnboundedQuantifier(state)
     } else if (token.kind === 'optional') {
