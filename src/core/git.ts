@@ -407,6 +407,8 @@ async function fetchMissingRemoteRefs(
 interface UpstreamSyncOptions {
   // When false, never fetch: remote tips absent locally count as unsynced. Used by dry-run.
   allowFetch?: boolean
+  // Remotes already loaded by the caller; when omitted, `git remote` is queried.
+  knownRemotes?: string[]
 }
 
 // Keyed by full refname: custom fetch refspecs may place tracking refs outside refs/remotes/.
@@ -457,7 +459,7 @@ async function resolveTrackingRemoteTips(candidates: UpstreamCandidate[], cwd?: 
 // `unverified`: branches left unsynced only because their remote tip is absent locally (no fetch).
 export async function getUpstreamSyncedBranches(
   cwd?: string,
-  { allowFetch = true }: UpstreamSyncOptions = {},
+  { allowFetch = true, knownRemotes: providedRemotes }: UpstreamSyncOptions = {},
 ): Promise<UpstreamSyncResult> {
   const records = await readForEachRefRecords(
     '%(refname)%00%(objectname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream:track)%00%(upstream)',
@@ -465,7 +467,7 @@ export async function getUpstreamSyncedBranches(
     cwd,
   )
   // Only remotes configured in the repo are trusted; anything else is never passed to git.
-  const knownRemotes = new Set(await getRemotes(cwd))
+  const knownRemotes = new Set(providedRemotes ?? (await getRemotes(cwd)))
   const candidates = collectUpstreamCandidates(records).filter((c) => knownRemotes.has(c.remote))
 
   const synced = new Set<string>()
