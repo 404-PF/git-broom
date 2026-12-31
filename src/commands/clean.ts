@@ -16,7 +16,7 @@ import {
 import { runGarbageCollection } from '../core/gc.js'
 import { logger, humanLog } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
-import { pluralize } from '../utils/text.js'
+import { escapeControlChars, pluralize } from '../utils/text.js'
 
 type CleanupCandidate = { branch: GitBranch; reason: CleanupReason }
 type CleanupPlan = Awaited<ReturnType<typeof buildCleanupPlan>>
@@ -154,12 +154,13 @@ async function pruneRemotes(
   cwd?: string,
 ) {
   await runPerItem(remotes, config, {
-    dryRunMessage: (remote) => `[dry-run] Would prune remote: ${remote}`,
+    dryRunMessage: (remote) => `[dry-run] Would prune remote: ${escapeControlChars(remote)}`,
     run: (remote) => pruneRemote(remote, cwd),
     onSuccess: (remote) => result.prunedRemotes.push(remote),
-    successMessage: (remote) => `Pruned remote: ${remote}`,
+    successMessage: (remote) => `Pruned remote: ${escapeControlChars(remote)}`,
     onFailure: (remote, message) => result.failedRemotes.push({ remote, error: message }),
-    failureMessage: (remote, message) => `Failed to prune remote ${remote}: ${message}`,
+    failureMessage: (remote, message) =>
+      `Failed to prune remote ${escapeControlChars(remote)}: ${escapeControlChars(message)}`,
   })
 }
 

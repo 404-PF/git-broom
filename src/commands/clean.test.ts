@@ -105,6 +105,81 @@ describe("cleanCommand remote prune failures", () => {
   });
 });
 
+describe("cleanCommand control characters in remote names", () => {
+  const remoteName = "-bad\u001b[31mname";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    gitMocks.getCurrentBranch.mockResolvedValue("main");
+    gitMocks.getLocalBranches.mockResolvedValue([]);
+    gitMocks.getMergedBranches.mockResolvedValue([]);
+    gitMocks.getUpstreamSyncedBranches.mockResolvedValue({ synced: new Set(), unverified: new Set() });
+    gitMocks.getWorktreeBranches.mockResolvedValue([]);
+    gitMocks.getRemotes.mockResolvedValue([remoteName]);
+    gitMocks.getGitDirSize.mockResolvedValue(1000);
+    gitMocks.garbageCollect.mockResolvedValue(undefined);
+    gitMocks.pruneRemote.mockImplementation(async (remote: string) => {
+      throw new Error(`unsafe remote name "${remote}"`);
+    });
+    safetyMocks.filterSafeToDelete.mockReturnValue({ safe: [], skipped: [] });
+    safetyMocks.confirmAction.mockResolvedValue(true);
+    process.exitCode = undefined;
+  });
+
+  afterEach(() => {
+    process.exitCode = undefined;
+  });
+
+  it("keeps the raw remote name and error in JSON results", async () => {
+    const result = await cleanCommand(baseConfig, "/repo");
+
+    expect(result.failedRemotes).toEqual([
+      { remote: remoteName, error: `unsafe remote name "${remoteName}"` },
+    ]);
+  });
+
+  it("escapes control characters in human-readable prune failures", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await cleanCommand({ ...baseConfig, json: false }, "/repo");
+      const output = [...errorSpy.mock.calls, ...logSpy.mock.calls]
+        .map((args) => args.join(" "))
+        .join("\n");
+      expect(output).toContain("Failed to prune remote -bad\\u001b[31mname");
+      expect(output).not.toContain("\u001b");
+    } finally {
+      errorSpy.mockRestore();
+      logSpy.mockRestore();
+    }
+  });
+
+  it("escapes control characters in the dry-run prune message", async () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await cleanCommand({ ...baseConfig, json: false, dryRun: true }, "/repo");
+      const output = logSpy.mock.calls.map((args) => args.join(" ")).join("\n");
+      expect(output).toContain("[dry-run] Would prune remote: -bad\\u001b[31mname");
+      expect(output).not.toContain("\u001b");
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  it("escapes control characters in the successful prune message", async () => {
+    gitMocks.pruneRemote.mockResolvedValue(undefined);
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await cleanCommand({ ...baseConfig, json: false }, "/repo");
+      const output = logSpy.mock.calls.map((args) => args.join(" ")).join("\n");
+      expect(output).toContain("Pruned remote: -bad\\u001b[31mname");
+      expect(output).not.toContain("\u001b");
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+});
+
 describe("cleanCommand dry-run human output", () => {
   beforeEach(() => {
     vi.clearAllMocks();
