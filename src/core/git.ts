@@ -205,7 +205,7 @@ export async function isTrackedPath(
   return stdout.length > 0
 }
 
-export async function getGitCommonDir(cwd?: string): Promise<string> {
+async function getGitCommonDir(cwd?: string): Promise<string> {
   const commonGitDir = await gitRawLine(['rev-parse', '--git-common-dir'], cwd)
   return resolveFromCwd(commonGitDir, cwd)
 }
@@ -528,7 +528,7 @@ export function loadBranchState(staleDays: number, cwd?: string): Promise<Branch
 }
 
 // Streams lines so huge fsck outputs (one line per dangling object) are never buffered whole.
-export async function parseUnreachableObjects(lines: AsyncIterable<string> | Iterable<string>): Promise<DanglingObject[]> {
+async function parseUnreachableObjects(lines: AsyncIterable<string> | Iterable<string>): Promise<DanglingObject[]> {
   const objects: DanglingObject[] = []
   for await (const line of lines) {
     const match = line.match(/^unreachable\s+(\w+)\s+(\w+)$/)

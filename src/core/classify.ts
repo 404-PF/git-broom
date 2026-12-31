@@ -21,7 +21,7 @@ export interface CleanupState extends LoadedClassifiedBranches {
   worktreeBranches: string[]
 }
 
-export async function loadClassifiedBranches(
+async function loadClassifiedBranches(
   config: BroomConfig,
   staleDays: number,
   cwd?: string,
