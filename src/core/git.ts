@@ -676,6 +676,16 @@ export async function deleteBranch(branch: string, expectedSha: string, cwd?: st
       'branch became checked out as an unborn branch during deletion; left it untouched.',
     )
   }
+  // A concurrent process may have recreated the branch without checking it out. Its config (upstream tracking)
+  // belongs to the new branch, so leave it untouched.
+  const recreatedSha = await gitOrNullOnExitOne(['rev-parse', '--verify', '--quiet', ref], cwd)
+  if (recreatedSha !== null) {
+    throw new Error(
+      `branch was recreated at ${recreatedSha} during deletion; left it untouched. ` +
+        `previous tip ${expectedSha} is no longer referenced ` +
+        `(recover with: git update-ref --no-deref ${quoteShellProgram(ref)} ${expectedSha} ${recreatedSha})`,
+    )
+  }
   // Mirror `git branch -D`, which also removes the branch's config section; ignore when absent.
   await git(['config', '--remove-section', `branch.${branch}`], cwd).catch(() => undefined)
 }

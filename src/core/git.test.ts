@@ -818,7 +818,7 @@ describe('garbageCollect', () => {
 })
 
 describe('deleteBranch', () => {
-  function mockGit(options: { current?: string; worktrees?: string[]; configFails?: boolean } = {}) {
+  function mockGit(options: { current?: string; worktrees?: string[]; configFails?: boolean; recreatedSha?: string } = {}) {
     vi.mocked(execa).mockImplementation((async (_file: string, args: string[]) => {
       const key = args.join(' ')
       if (key === 'symbolic-ref --quiet HEAD') return { stdout: `refs/heads/${options.current ?? 'main'}` }
@@ -826,6 +826,10 @@ describe('deleteBranch', () => {
         return { stdout: options.worktrees?.map((b) => `worktree /w\nbranch refs/heads/${b}\n`).join('\n') ?? '' }
       }
       if (key.startsWith('config --remove-section') && options.configFails) throw new Error('no such section')
+      if (key.startsWith('rev-parse --verify --quiet')) {
+        if (options.recreatedSha) return { stdout: options.recreatedSha }
+        throw Object.assign(new Error('missing'), { exitCode: 1 })
+      }
       return { stdout: '' }
     }) as any)
   }
@@ -920,6 +924,15 @@ describe('deleteBranch', () => {
     )
     expect(gitCalls()).toContain('update-ref --no-deref -d refs/heads/feature/race abc123')
     expect(gitCalls().some((call) => call.startsWith('update-ref --no-deref refs/heads/'))).toBe(false)
+  })
+
+  it('keeps the config section when the branch is recreated without checkout during deletion', async () => {
+    mockGit({ recreatedSha: 'def456' })
+
+    await expect(deleteBranch('feature/z', 'abc123', '/repo')).rejects.toThrow(
+      'git update-ref --no-deref refs/heads/feature/z abc123 def456',
+    )
+    expect(gitCalls().some((call) => call.startsWith('config --remove-section'))).toBe(false)
   })
 
   it('still succeeds when the branch has no config section to remove', async () => {
