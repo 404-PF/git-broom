@@ -59,8 +59,11 @@ describe('objectsCommand prune', () => {
 
     const report = await objectsCommand({ ...baseConfig, aggressive: true }, { prune: true }, '/repo')
 
-    expect(safetyMocks.confirmAction).toHaveBeenCalledWith('Prune 2 dangling objects?', false)
-    expect(gitMocks.garbageCollect).toHaveBeenCalledWith(true, '/repo', { pruneNow: true })
+    expect(safetyMocks.confirmAction).toHaveBeenCalledWith(
+      'Prune dangling objects unreachable for longer than gc.pruneExpire (Git default: 2 weeks)? 2 dangling objects found.',
+      false,
+    )
+    expect(gitMocks.garbageCollect).toHaveBeenCalledWith(true, '/repo')
     expect(report.pruned).toBe(true)
   })
 
@@ -102,7 +105,7 @@ describe('objectsCommand prune', () => {
       '/repo',
     )
 
-    expect(gitMocks.garbageCollect).toHaveBeenCalledWith(false, '/repo', { pruneNow: true })
+    expect(gitMocks.garbageCollect).toHaveBeenCalledWith(false, '/repo')
     expect(report.pruned).toBe(true)
     expect(JSON.parse(logSpy.mock.calls[0]?.[0] as string).pruned).toBe(true)
   })

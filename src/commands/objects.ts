@@ -18,12 +18,12 @@ async function pruneDanglingObjects(
   cwd?: string,
 ): Promise<PruneOutcome> {
   const confirmed = await confirmAction(
-    `Prune ${report.total} dangling objects?`,
+    `Prune dangling objects unreachable for longer than gc.pruneExpire (Git default: 2 weeks)? ${report.total} dangling objects found.`,
     config.skipConfirmation,
   )
   if (!confirmed) return 'declined'
 
-  report.gcError = await runGarbageCollection(config, cwd, true)
+  report.gcError = await runGarbageCollection(config, cwd)
   if (report.gcError) return 'gc-failed'
 
   try {

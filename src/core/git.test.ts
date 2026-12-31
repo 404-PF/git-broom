@@ -777,15 +777,14 @@ describe('garbageCollect', () => {
 
   const lastGitArgs = () => vi.mocked(execa).mock.calls.at(-1)?.[1] as string[]
 
-  it('passes --prune=now when pruneNow is requested', async () => {
-    await garbageCollect(false, '/repo', { pruneNow: true })
-    expect(lastGitArgs()).toEqual(expect.arrayContaining(['gc', '--prune=now']))
-    expect(lastGitArgs()).not.toContain('--aggressive')
-  })
-
   it('uses plain gc by default', async () => {
     await garbageCollect(false, '/repo')
     expect(lastGitArgs()).toEqual(['gc'])
+  })
+
+  it('keeps the gc.pruneExpire grace period when aggressive', async () => {
+    await garbageCollect(true, '/repo')
+    expect(lastGitArgs()).toEqual(['gc', '--aggressive'])
   })
 })
 

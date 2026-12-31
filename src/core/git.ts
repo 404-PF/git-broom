@@ -673,13 +673,9 @@ export async function pruneRemote(remote: string, cwd?: string): Promise<void> {
   await gitNetwork(['remote', 'prune', '--', remote], cwd)
 }
 
-export async function garbageCollect(
-  aggressive = false,
-  cwd?: string,
-  options: { pruneNow?: boolean } = {},
-): Promise<void> {
+// Unreachable objects keep Git's gc.pruneExpire grace period so objects written by concurrent Git processes survive.
+export async function garbageCollect(aggressive = false, cwd?: string): Promise<void> {
   const args = ['gc']
-  if (aggressive || options.pruneNow) args.push('--prune=now')
   if (aggressive) args.push('--aggressive')
   await git(args, cwd)
 }

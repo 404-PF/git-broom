@@ -248,7 +248,7 @@ describe("cleanCommand unmerged stale branches", () => {
       "feature/pushed",
     ]);
     expect(result.skippedBranches).toContain("feature/unmerged (unmerged)");
-    expect(gitMocks.garbageCollect).toHaveBeenCalledWith(false, "/repo", { pruneNow: false });
+    expect(gitMocks.garbageCollect).toHaveBeenCalledWith(false, "/repo");
   });
 
   it("reports dry-run branches whose remote tip could not be verified locally", async () => {
