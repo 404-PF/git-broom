@@ -168,15 +168,14 @@ function inspectHooks(hooksDirectory: string): { plan: HookInstallResult; signat
   const installed: HookName[] = [];
   const alreadyInstalled: HookName[] = [];
   const conflicts: string[] = [];
-  const states: string[] = [];
+  const states: [HookName, HookEntryInspection["state"], string, string][] = [];
 
   for (const hook of HOOK_NAMES) {
     const hookPath = hookPathFor(hooksDirectory, hook);
     const backupPath = backupPathFor(hookPath);
     const hasBackup = pathEntryExists(backupPath);
     const { state, fingerprint } = inspectHookEntry(hookPath);
-    const fingerprintDigest = createHash("sha256").update(fingerprint).digest("hex");
-    states.push(`${hook}:${state}:${fingerprintDigest}:${hasBackup ? "backup" : "no-backup"}`);
+    states.push([hook, state, fingerprint, hasBackup ? "backup" : "no-backup"]);
 
     if (state === "managed") {
       alreadyInstalled.push(hook);
@@ -197,7 +196,7 @@ function inspectHooks(hooksDirectory: string): { plan: HookInstallResult; signat
 
   return {
     plan: { hooksDirectory, installed, alreadyInstalled },
-    signature: states.join("|"),
+    signature: JSON.stringify(states),
   };
 }
 
