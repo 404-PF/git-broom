@@ -318,14 +318,8 @@ function rollbackHookInstall(applied: { hookPath: string; backedUp: boolean }[])
   let restored = true;
   for (const { hookPath, backedUp } of [...applied].reverse()) {
     if (!removeIfPresent(hookPath)) restored = false;
-    if (backedUp) {
-      try {
-        renameSync(backupPathFor(hookPath), hookPath);
-      } catch {
-        // Leave the backup in place so the user can restore it manually.
-        restored = false;
-      }
-    }
+    // A failed restore leaves the backup in place so the user can restore it manually.
+    if (backedUp && !restoreBackupNoClobber(hookPath)) restored = false;
   }
   return restored;
 }
