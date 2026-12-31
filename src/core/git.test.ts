@@ -848,6 +848,7 @@ describe('deleteBranch', () => {
       const key = args.join(' ')
       if (key === 'symbolic-ref --quiet HEAD') return { stdout: `refs/heads/${head}` }
       if (key === 'worktree list --porcelain') return { stdout: '' }
+      if (key === 'rev-parse --verify --quiet refs/heads/feature/race') throw Object.assign(new Error('missing'), { exitCode: 1 })
       if (key.startsWith('update-ref --no-deref -d')) head = 'feature/race'
       return { stdout: '' }
     }) as any)
@@ -865,12 +866,30 @@ describe('deleteBranch', () => {
       const key = args.join(' ')
       if (key === 'symbolic-ref --quiet HEAD') return { stdout: `refs/heads/${head}` }
       if (key === 'worktree list --porcelain') return { stdout: '' }
+      if (key === 'rev-parse --verify --quiet refs/heads/feature/race') throw Object.assign(new Error('missing'), { exitCode: 1 })
       if (key.startsWith('update-ref --no-deref -d')) head = 'feature/race'
       return { stdout: '' }
     }) as any)
 
     await expect(deleteBranch('feature/race', sha256, '/repo')).rejects.toThrow('restored')
     expect(gitCalls()).toContain(`update-ref --no-deref refs/heads/feature/race ${sha256} ${'0'.repeat(64)}`)
+  })
+
+  it('does not overwrite a branch recreated at another SHA and reports how to recover the old tip', async () => {
+    let head = 'main'
+    vi.mocked(execa).mockImplementation((async (_file: string, args: string[]) => {
+      const key = args.join(' ')
+      if (key === 'symbolic-ref --quiet HEAD') return { stdout: `refs/heads/${head}` }
+      if (key === 'worktree list --porcelain') return { stdout: '' }
+      if (key === 'rev-parse --verify --quiet refs/heads/feature/race') return { stdout: 'def456' }
+      if (key.startsWith('update-ref --no-deref -d')) head = 'feature/race'
+      return { stdout: '' }
+    }) as any)
+
+    await expect(deleteBranch('feature/race', 'abc123', '/repo')).rejects.toThrow(
+      'git branch feature/race abc123',
+    )
+    expect(gitCalls().some((call) => call.startsWith('update-ref --no-deref refs/heads/'))).toBe(false)
   })
 
   it('still succeeds when the branch has no config section to remove', async () => {

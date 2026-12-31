@@ -645,10 +645,25 @@ export async function deleteBranch(branch: string, expectedSha: string, cwd?: st
   await git(['update-ref', '--no-deref', '-d', `${LOCAL_BRANCH_NAMESPACE}${branch}`, expectedSha], cwd)
   // A checkout can land between the pre-check and the delete; restore the ref if so (create-if-absent CAS).
   if (await isBranchCheckedOut(branch, cwd)) {
+    const ref = `${LOCAL_BRANCH_NAMESPACE}${branch}`
+    const recreatedSha = await gitOrNullOnExitOne(['rev-parse', '--verify', '--quiet', ref], cwd)
+    if (recreatedSha !== null) {
+      throw new Error(
+        `branch became checked out and was recreated at ${recreatedSha} during deletion; ` +
+          `previous tip ${expectedSha} is no longer referenced (recover with: git branch ${branch} ${expectedSha})`,
+      )
+    }
     // The null OID must match the repo's object format (SHA-1 or SHA-256), inferred from expectedSha.
     const nullSha = '0'.repeat(expectedSha.length)
-    // --no-deref: a symbolic ref recreated in the meantime must not be written through to its target.
-    await git(['update-ref', '--no-deref', `${LOCAL_BRANCH_NAMESPACE}${branch}`, expectedSha, nullSha], cwd)
+    try {
+      // --no-deref: a symbolic ref recreated in the meantime must not be written through to its target.
+      await git(['update-ref', '--no-deref', ref, expectedSha, nullSha], cwd)
+    } catch {
+      throw new Error(
+        `branch became checked out during deletion and could not be restored; ` +
+          `previous tip ${expectedSha} is no longer referenced (recover with: git branch ${branch} ${expectedSha})`,
+      )
+    }
     throw new Error('branch became checked out during deletion; restored it')
   }
   // Mirror `git branch -D`, which also removes the branch's config section; ignore when absent.
