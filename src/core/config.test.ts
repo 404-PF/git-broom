@@ -39,8 +39,8 @@ function buildSafetyCorpus(): string[] {
 
 // Characterization of isSafeTicketPattern: adjacent unbounded quantifiers are only rejected
 // when their atoms can match the same text (e.g. `a*b*` and `[A-Z]+\d+` are accepted).
-const SAFETY_CORPUS_ACCEPT_COUNT = 31931
-const SAFETY_CORPUS_FINGERPRINT = '245061dc4c9aac2211be6ce407bed9b5b9ca08e3eedd2e6d96874bf84ba6b061'
+const SAFETY_CORPUS_ACCEPT_COUNT = 25288
+const SAFETY_CORPUS_FINGERPRINT = 'fa2fd6aa67a0b6f8e73c46fe4db3809cb2fd39d6cfd3954c276f968a7e7b770e'
 
 const SAFETY_CASES: Array<[string, boolean]> = [
   ['[A-Z]+-\\d+', true],
@@ -56,6 +56,11 @@ const SAFETY_CASES: Array<[string, boolean]> = [
   ['a{1,3}', true],
   ['a{1,100}', true],
   ['a{1,101}', false],
+  ['\\w+\\w{0,100}!', false],
+  ['\\w{0,100}\\w+!', false],
+  ['a{2}a{2}!', true],
+  ['\\w{0,100}\\w{0,100}!', true],
+  ['[A-Z]+[A-Z]{1,100}', false],
   ['.*-.*', false],
   ['.*a', true],
   ['a+.', true],
@@ -69,6 +74,7 @@ const SAFETY_CASES: Array<[string, boolean]> = [
   ['a?a?a', true],
   ['a{2,}a?', true],
   ['a{3}', true],
+  ['ABC-{2,2}\\d+', true],
   ['a{,3}', false],
   ['\\.+', true],
   ['[A-Z]+\\d+', true],
@@ -95,6 +101,9 @@ const SAFETY_CASES: Array<[string, boolean]> = [
   ['.+-\\d+', false],
   ['\\w+\\d+', false],
   ['\\d+\\b-[0-9]+', true],
+  ['ABC-{2}\\d+', true],
+  ['\\w+-{2}\\w+', false],
+  ['\\w+-{0,100}\\w+', false],
   ['x'.repeat(129), false],
 ]
 
@@ -121,6 +130,11 @@ describe('isSafeTicketPattern characterization', () => {
   const allSafetyCases = [...SAFETY_CASES, ...SEPARATOR_SAFETY_CASES, ...NON_ASCII_AND_ANCHOR_SAFETY_CASES]
   it.each(allSafetyCases)('classifies %j as safe=%s', (pattern, expected) => {
     expect(isSafeTicketPattern(pattern)).toBe(expected)
+  })
+
+  it('accepts bounded hyphen patterns that match the ticket branch name', () => {
+    expect(isSafeTicketPattern('ABC-{2}\\d+')).toBe(true)
+    expect(new RegExp('ABC-{2}\\d+').test('feature/ABC--123')).toBe(true)
   })
 
   it('keeps the accept/reject results for the generated corpus unchanged', () => {
