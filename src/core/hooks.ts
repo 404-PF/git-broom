@@ -6,7 +6,6 @@ import {
   readlinkSync,
   renameSync,
   rmSync,
-  unlinkSync,
   writeFileSync,
 } from "fs";
 import { join } from "path";
@@ -204,6 +203,16 @@ function inspectHooks(hooksDirectory: string): { plan: HookInstallResult; signat
 
 const planSignatures = new WeakMap<HookInstallResult, string>();
 
+// Returns false only when the file exists but cannot be removed (e.g. it is a directory).
+function removeIfPresent(path: string): boolean {
+  try {
+    rmSync(path, { force: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Portable no-clobber rename without hard links (unsupported on some volumes, e.g. FAT/exFAT).
 // An exclusive create claims `to` atomically, failing with EEXIST if it is taken; the rename then replaces our own placeholder.
 function renameNoClobber(from: string, to: string): void {
@@ -309,12 +318,7 @@ function restoreBackupNoClobber(hookPath: string): boolean {
 function rollbackHookInstall(applied: { hookPath: string; backedUp: boolean }[]): boolean {
   let restored = true;
   for (const { hookPath, backedUp } of [...applied].reverse()) {
-    try {
-      unlinkSync(hookPath);
-    } catch (error: unknown) {
-      // A hook that was never written has nothing to remove.
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") restored = false;
-    }
+    if (!removeIfPresent(hookPath)) restored = false;
     if (backedUp) {
       try {
         renameSync(backupPathFor(hookPath), hookPath);
