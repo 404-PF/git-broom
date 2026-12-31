@@ -9,7 +9,7 @@ import {
   type UpstreamSyncResult,
 } from '../types/index.js'
 import { errorMessage } from '../utils/errors.js'
-import { CONTROL_CHAR_PATTERN } from '../utils/text.js'
+import { CONTROL_CHAR_PATTERN, escapeControlChars } from '../utils/text.js'
 import { isValidStaleDays, STALE_DAYS_MESSAGE } from '../utils/stale-days.js'
 import { logger } from '../utils/logger.js'
 
@@ -293,7 +293,7 @@ export async function getMergedBranches(cwd?: string): Promise<string[]> {
 
 // Remote names come from repo-controlled config; a leading '-' would be parsed by git as an option.
 function assertSafeRemoteName(remote: string): void {
-  if (remote.startsWith('-')) throw new Error(`unsafe remote name "${remote}"`)
+  if (remote.startsWith('-')) throw new Error(`unsafe remote name "${escapeControlChars(remote)}"`)
 }
 
 // Logs failures to stderr (keeping JSON stdout intact) and returns `fallback` instead of throwing.
@@ -314,7 +314,8 @@ async function runRemoteOperation<T>(
 
 async function listRemoteHeads(remote: string, cwd?: string): Promise<Map<string, string> | null> {
   // null makes the caller treat the branch as unsynced.
-  return runRemoteOperation(remote, `list heads for remote "${remote}"`, null, async () => {
+  const safeRemote = escapeControlChars(remote)
+  return runRemoteOperation(remote, `list heads for remote "${safeRemote}"`, null, async () => {
     const output = await gitNetwork(['ls-remote', '--heads', '--', remote], cwd)
     const heads = new Map<string, string>()
     for (const line of splitGitLines(output)) {
@@ -337,7 +338,8 @@ async function hasCommit(sha: string, cwd?: string): Promise<boolean> {
 // `--refmap=` leaves remote-tracking refs untouched; `--no-write-fetch-head` preserves the user's FETCH_HEAD;
 // `--recurse-submodules=no` stops submodules from being fetched during this dry-run-safe ancestry check.
 async function fetchRemoteRefs(remote: string, remoteRefs: string[], cwd?: string): Promise<void> {
-  await runRemoteOperation(remote, `fetch ${remoteRefs.join(', ')} from remote "${remote}"`, undefined, async () => {
+  const safeRemote = escapeControlChars(remote)
+  await runRemoteOperation(remote, `fetch ${remoteRefs.join(', ')} from remote "${safeRemote}"`, undefined, async () => {
     await gitNetwork(
       [
         'fetch',

@@ -9,7 +9,7 @@ import {
 import { getDeletableMerged, loadCleanupState } from '../core/classify.js'
 import { formatBytes } from '../utils/format.js'
 import { logger } from '../utils/logger.js'
-import { pluralize } from '../utils/text.js'
+import { escapeControlChars, pluralize } from '../utils/text.js'
 
 export function countBranchesByAuthor(
   authors: Map<string, BranchAuthor>,
@@ -65,7 +65,7 @@ function renderStatus(report: RepoStatus): void {
     ['Merged branches', String(report.mergedBranches)],
     ['Stale branches (>' + report.staleDays + 'd)', String(report.staleBranches)],
     ['Dangling objects', report.danglingObjects === null ? 'unknown' : String(report.danglingObjects)],
-    ['Remotes', report.remotes.join(', ') || '(none)'],
+    ['Remotes', report.remotes.map(escapeControlChars).join(', ') || '(none)'],
     ['.git size', formatBytes(report.gitDirSize)],
   ]
 
