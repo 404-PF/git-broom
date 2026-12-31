@@ -3,14 +3,10 @@ import { humanLog } from '../utils/logger.js'
 import { errorMessage } from '../utils/errors.js'
 import { garbageCollect } from './git.js'
 
-export async function runGarbageCollection(
-  config: BroomConfig,
-  cwd?: string,
-  pruneNow = false,
-): Promise<string | undefined> {
+export async function runGarbageCollection(config: BroomConfig, cwd?: string): Promise<string | undefined> {
   humanLog(config).info('Running garbage collection...')
   try {
-    await garbageCollect(config.aggressive, cwd, { pruneNow })
+    await garbageCollect(config.aggressive, cwd)
     return undefined
   } catch (error) {
     const message = errorMessage(error)
