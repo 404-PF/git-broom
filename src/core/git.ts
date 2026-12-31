@@ -296,9 +296,25 @@ function assertSafeRemoteName(remote: string): void {
   if (remote.startsWith('-')) throw new Error(`unsafe remote name "${remote}"`)
 }
 
-async function listRemoteHeads(remote: string, cwd?: string): Promise<Map<string, string> | null> {
+// Logs failures to stderr (keeping JSON stdout intact) and returns `fallback` instead of throwing.
+async function runRemoteOperation<T>(
+  remote: string,
+  describe: string,
+  fallback: T,
+  operation: () => Promise<T>,
+): Promise<T> {
   try {
     assertSafeRemoteName(remote)
+    return await operation()
+  } catch (error) {
+    logger.error(`Could not ${describe}: ${errorMessage(error)}`)
+    return fallback
+  }
+}
+
+async function listRemoteHeads(remote: string, cwd?: string): Promise<Map<string, string> | null> {
+  // null makes the caller treat the branch as unsynced.
+  return runRemoteOperation(remote, `list heads for remote "${remote}"`, null, async () => {
     const output = await gitNetwork(['ls-remote', '--heads', '--', remote], cwd)
     const heads = new Map<string, string>()
     for (const line of splitGitLines(output)) {
@@ -306,11 +322,7 @@ async function listRemoteHeads(remote: string, cwd?: string): Promise<Map<string
       if (sha && ref) heads.set(ref, sha)
     }
     return heads
-  } catch (error) {
-    // Stderr keeps JSON stdout intact; null makes the caller treat the branch as unsynced.
-    logger.error(`Could not list heads for remote "${remote}": ${errorMessage(error)}`)
-    return null
-  }
+  })
 }
 
 // Exit 1 means not an ancestor; other failures (e.g. missing object) fail closed.
@@ -325,8 +337,7 @@ async function hasCommit(sha: string, cwd?: string): Promise<boolean> {
 // `--refmap=` leaves remote-tracking refs untouched; `--no-write-fetch-head` preserves the user's FETCH_HEAD;
 // `--recurse-submodules=no` stops submodules from being fetched during this dry-run-safe ancestry check.
 async function fetchRemoteRefs(remote: string, remoteRefs: string[], cwd?: string): Promise<void> {
-  try {
-    assertSafeRemoteName(remote)
+  await runRemoteOperation(remote, `fetch ${remoteRefs.join(', ')} from remote "${remote}"`, undefined, async () => {
     await gitNetwork(
       [
         'fetch',
@@ -341,9 +352,7 @@ async function fetchRemoteRefs(remote: string, remoteRefs: string[], cwd?: strin
       ],
       cwd,
     )
-  } catch (error) {
-    logger.error(`Could not fetch ${remoteRefs.join(', ')} from remote "${remote}": ${errorMessage(error)}`)
-  }
+  })
 }
 
 interface UpstreamCandidate {
