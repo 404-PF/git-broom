@@ -97,6 +97,9 @@ const SAFETY_CASES: Array<[string, boolean]> = [
   ['.+-\\d+', false],
   ['\\w+\\d+', false],
   ['\\d+\\b-[0-9]+', true],
+  ['ABC-{2}\\d+', true],
+  ['\\w+-{2}\\w+', false],
+  ['\\w+-{0,100}\\w+', false],
   ['x'.repeat(129), false],
 ]
 
@@ -123,6 +126,11 @@ describe('isSafeTicketPattern characterization', () => {
   const allSafetyCases = [...SAFETY_CASES, ...SEPARATOR_SAFETY_CASES, ...NON_ASCII_AND_ANCHOR_SAFETY_CASES]
   it.each(allSafetyCases)('classifies %j as safe=%s', (pattern, expected) => {
     expect(isSafeTicketPattern(pattern)).toBe(expected)
+  })
+
+  it('accepts bounded hyphen patterns that match the ticket branch name', () => {
+    expect(isSafeTicketPattern('ABC-{2}\\d+')).toBe(true)
+    expect(new RegExp('ABC-{2}\\d+').test('feature/ABC--123')).toBe(true)
   })
 
   it('keeps the accept/reject results for the generated corpus unchanged', () => {

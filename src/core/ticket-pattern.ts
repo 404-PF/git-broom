@@ -15,7 +15,7 @@ type TicketPatternToken =
   | { type: 'hyphen'; escaped: boolean }
   | {
       type: 'quantifier'
-      kind: 'star' | 'plus' | 'optional' | 'braced'
+      kind: 'star' | 'plus' | 'optional' | 'exact' | 'braced'
       max: number | null
     }
 
@@ -96,7 +96,11 @@ function readBracedQuantifier(
     return null
   }
   return {
-    token: { type: 'quantifier', kind: 'braced', max: parseBraceMax(bounds) },
+    token: {
+      type: 'quantifier',
+      kind: bounds[2] === undefined ? 'exact' : 'braced',
+      max: parseBraceMax(bounds),
+    },
     nextIndex: end,
   }
 }
@@ -172,7 +176,7 @@ function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean
       applyAtom(state, token)
     } else if (token.max === null || token.max > 1) {
       // Braced bounds above 1 still allow quadratic overlap, e.g. `\w+\w{0,100}`.
-      if (isAmbiguousUnboundedQuantifier(state)) return true
+      if (isAmbiguousUnboundedQuantifier(state, token.kind === 'exact')) return true
       applyUnboundedQuantifier(state)
     } else if (token.kind === 'optional') {
       applyBoundedQuantifier(state)
@@ -226,8 +230,9 @@ function singleCharacterOf(atom: AtomToken): string | null {
 
 // Two unbounded quantifiers only conflict when their atoms can match the same text, unless a
 // separator character sits between them that the quantified atom cannot consume.
-function isAmbiguousUnboundedQuantifier(state: AmbiguityScanState): boolean {
-  if (state.previousAtomIsHyphen) return true
+// A fixed `{n}` count does not repeat variably, so it may follow a hyphen (e.g. `ABC-{2}\d+`).
+function isAmbiguousUnboundedQuantifier(state: AmbiguityScanState, fixedCount: boolean): boolean {
+  if (state.previousAtomIsHyphen && !fixedCount) return true
   const lastAtom = state.lastAtom
   const hasSeparator =
     lastAtom !== null &&
