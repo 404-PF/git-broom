@@ -22,6 +22,12 @@ function makeTempDir() {
   return makeSharedTempDir('config')
 }
 
+function writeConfigFile(dir: string, contents: object | string) {
+  const configPath = join(dir, '.gitbroomrc')
+  writeFileSync(configPath, typeof contents === 'string' ? contents : JSON.stringify(contents))
+  return configPath
+}
+
 const CORPUS_ATOMS = ['a', '.', '-', '\\d', '\\-', '\\.', '[A-Z]', '[+-/]', '[^a]', '[a-z]', '[-]', '\\w', '[\\d-]', '[A-Z-]', '\\\\', '[', '\\s', 'Z']
 const CORPUS_QUANTIFIERS = ['', '*', '+', '?', '{1,}', '{2,3}', '{0,1000}', '{101}', '{1,', '{x}', '{100,}', '{,3}']
 const CORPUS_UNITS = CORPUS_ATOMS.flatMap((atom) => CORPUS_QUANTIFIERS.map((quantifier) => atom + quantifier))
@@ -164,7 +170,7 @@ describe('resolveConfig', () => {
 
   it('writes config warnings to stderr so stdout stays clean for --json output', () => {
     const cwd = makeTempDir()
-    writeFileSync(join(cwd, '.gitbroomrc'), '{ invalid json')
+    writeConfigFile(cwd, '{ invalid json')
 
     resolveConfig(cwd, {})
 
@@ -174,8 +180,7 @@ describe('resolveConfig', () => {
 
   it('warns and falls back to defaults when .gitbroomrc contains invalid JSON', () => {
     const cwd = makeTempDir()
-    const configPath = join(cwd, '.gitbroomrc')
-    writeFileSync(configPath, '{ invalid json')
+    const configPath = writeConfigFile(cwd, '{ invalid json')
 
     const config = resolveConfig(cwd, {})
 
@@ -188,7 +193,7 @@ describe('resolveConfig', () => {
 
   it('escapes control characters from .gitbroomrc values in config warnings', () => {
     const cwd = makeTempDir()
-    writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ schedule: { interval: '\u001b[2J' } }))
+    writeConfigFile(cwd, { schedule: { interval: '\u001b[2J' } })
 
     resolveConfig(cwd, {})
 
@@ -199,8 +204,7 @@ describe('resolveConfig', () => {
 
   it('warns and falls back to defaults when .gitbroomrc fails validation', () => {
     const cwd = makeTempDir()
-    const configPath = join(cwd, '.gitbroomrc')
-    writeFileSync(configPath, JSON.stringify({ staleDays: -5 }))
+    const configPath = writeConfigFile(cwd, { staleDays: -5 })
 
     const config = resolveConfig(cwd, {})
 
@@ -213,11 +217,10 @@ describe('resolveConfig', () => {
 
   it('keeps valid siblings and reports invalid branchNaming fields and top-level keys in stderr', () => {
     const cwd = makeTempDir()
-    const configPath = join(cwd, '.gitbroomrc')
-    writeFileSync(
-      configPath,
-      JSON.stringify({ staleDays: 1.5, branchNaming: { requireTicket: 'yes', requirePrefix: true } })
-    )
+    const configPath = writeConfigFile(cwd, {
+      staleDays: 1.5,
+      branchNaming: { requireTicket: 'yes', requirePrefix: true },
+    })
 
     const config = resolveConfig(cwd, {})
 
@@ -235,8 +238,7 @@ describe('resolveConfig', () => {
 
   it('warns and falls back to defaults when staleDays is fractional', () => {
     const cwd = makeTempDir()
-    const configPath = join(cwd, '.gitbroomrc')
-    writeFileSync(configPath, JSON.stringify({ staleDays: 1.5 }))
+    const configPath = writeConfigFile(cwd, { staleDays: 1.5 })
 
     const config = resolveConfig(cwd, {})
 
@@ -249,7 +251,7 @@ describe('resolveConfig', () => {
 
   it('finds .gitbroomrc above the cwd when the repo path is relative', () => {
     const root = makeTempDir()
-    writeFileSync(join(root, '.gitbroomrc'), JSON.stringify({ staleDays: 42 }))
+    writeConfigFile(root, { staleDays: 42 })
     const repoDir = join(root, 'a', 'b', 'repo')
     mkdirSync(repoDir, { recursive: true })
 
@@ -265,7 +267,7 @@ describe('resolveConfig', () => {
 
   it('uses valid config values without warning', () => {
     const cwd = makeTempDir()
-    writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ staleDays: 30, verbose: true }))
+    writeConfigFile(cwd, { staleDays: 30, verbose: true })
 
     const config = resolveConfig(cwd, {})
 
@@ -276,8 +278,7 @@ describe('resolveConfig', () => {
 
   it('ignores repo-local dryRun and skipConfirmation so they cannot change safety behavior', () => {
     const cwd = makeTempDir()
-    const configPath = join(cwd, '.gitbroomrc')
-    writeFileSync(configPath, JSON.stringify({ dryRun: true, skipConfirmation: true, staleDays: 30 }))
+    const configPath = writeConfigFile(cwd, { dryRun: true, skipConfirmation: true, staleDays: 30 })
 
     const config = resolveConfig(cwd, {})
 
@@ -292,8 +293,7 @@ describe('resolveConfig', () => {
 
   it('ignores repo-local aggressive so it cannot force gc --prune=now', () => {
     const cwd = makeTempDir()
-    const configPath = join(cwd, '.gitbroomrc')
-    writeFileSync(configPath, JSON.stringify({ aggressive: true }))
+    const configPath = writeConfigFile(cwd, { aggressive: true })
 
     const config = resolveConfig(cwd, {})
 
@@ -308,8 +308,7 @@ describe('resolveConfig', () => {
     const home = makeTempDir()
     const cwd = join(home, 'code', 'repo')
     mkdirSync(cwd, { recursive: true })
-    const configPath = join(cwd, '.gitbroomrc')
-    writeFileSync(configPath, JSON.stringify({ aggressive: true }))
+    const configPath = writeConfigFile(cwd, { aggressive: true })
     vi.mocked(homedir).mockReturnValue(home)
 
     expect(resolveConfig(cwd, {}).aggressive).toBe(false)
@@ -322,8 +321,7 @@ describe('resolveConfig', () => {
   it('ignores aggressive in a .gitbroomrc at a repo root that is the home directory', () => {
     const home = makeTempDir()
     mkdirSync(join(home, '.git'))
-    const configPath = join(home, '.gitbroomrc')
-    writeFileSync(configPath, JSON.stringify({ aggressive: true }))
+    const configPath = writeConfigFile(home, { aggressive: true })
     vi.mocked(homedir).mockReturnValue(home)
 
     expect(resolveConfig(home, {}).aggressive).toBe(false)
@@ -339,8 +337,7 @@ describe('resolveConfig', () => {
     const subdir = join(repoRoot, 'sub')
     mkdirSync(join(repoRoot, '.git'), { recursive: true })
     mkdirSync(subdir, { recursive: true })
-    const configPath = join(repoRoot, '.gitbroomrc')
-    writeFileSync(configPath, JSON.stringify({ aggressive: true }))
+    const configPath = writeConfigFile(repoRoot, { aggressive: true })
     vi.mocked(homedir).mockReturnValue(home)
 
     expect(resolveConfig(repoRoot, {}).aggressive).toBe(false)
@@ -357,8 +354,7 @@ describe('resolveConfig', () => {
     const subdir = join(repoRoot, 'sub')
     mkdirSync(join(repoRoot, '.git'), { recursive: true })
     mkdirSync(subdir, { recursive: true })
-    const configPath = join(subdir, '.gitbroomrc')
-    writeFileSync(configPath, JSON.stringify({ aggressive: true }))
+    const configPath = writeConfigFile(subdir, { aggressive: true })
     vi.mocked(homedir).mockReturnValue(home)
 
     expect(resolveConfig(subdir, {}).aggressive).toBe(false)
@@ -375,8 +371,7 @@ describe('resolveConfig', () => {
     const child = join(subdir, 'child')
     mkdirSync(join(repoRoot, '.git'), { recursive: true })
     mkdirSync(child, { recursive: true })
-    const configPath = join(subdir, '.gitbroomrc')
-    writeFileSync(configPath, JSON.stringify({ aggressive: true }))
+    const configPath = writeConfigFile(subdir, { aggressive: true })
     symlinkSync(subdir, join(home, 'link'))
     vi.mocked(homedir).mockReturnValue(home)
 
@@ -391,7 +386,7 @@ describe('resolveConfig', () => {
     const home = makeTempDir()
     const cwd = join(home, 'work', 'repo')
     mkdirSync(cwd, { recursive: true })
-    writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ aggressive: true }))
+    writeConfigFile(home, { aggressive: true })
     vi.mocked(homedir).mockReturnValue(home)
 
     expect(resolveConfig(cwd, {}).aggressive).toBe(true)
@@ -401,7 +396,7 @@ describe('resolveConfig', () => {
     const home = makeTempDir()
     const repo = makeTempDir()
     mkdirSync(join(repo, '.git'))
-    writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ aggressive: true }))
+    writeConfigFile(home, { aggressive: true })
     vi.mocked(homedir).mockReturnValue(home)
     const previous = process.env.GIT_WORK_TREE
     process.env.GIT_WORK_TREE = repo
@@ -417,7 +412,7 @@ describe('resolveConfig', () => {
     const home = makeTempDir()
     const cwd = join(home, 'code', 'repo')
     mkdirSync(cwd, { recursive: true })
-    writeFileSync(join(home, 'code', '.gitbroomrc'), JSON.stringify({ aggressive: true }))
+    writeConfigFile(join(home, 'code'), { aggressive: true })
     vi.mocked(homedir).mockReturnValue(home)
 
     expect(resolveConfig(cwd, {}).aggressive).toBe(true)
@@ -429,8 +424,7 @@ describe('resolveConfig', () => {
     const nested = join(enclosing, 'sub')
     mkdirSync(join(enclosing, '.git'), { recursive: true })
     mkdirSync(join(nested, '.git'), { recursive: true })
-    const configPath = join(enclosing, '.gitbroomrc')
-    writeFileSync(configPath, JSON.stringify({ aggressive: true, staleDays: 5 }))
+    const configPath = writeConfigFile(enclosing, { aggressive: true, staleDays: 5 })
     vi.mocked(homedir).mockReturnValue(home)
 
     const config = resolveConfig(nested, {})
@@ -445,7 +439,7 @@ describe('resolveConfig', () => {
     const nested = join(worktree, 'sub')
     mkdirSync(join(worktree, '.git'), { recursive: true })
     mkdirSync(join(nested, '.git'), { recursive: true })
-    writeFileSync(join(worktree, '.gitbroomrc'), JSON.stringify({ staleDays: 5 }))
+    writeConfigFile(worktree, { staleDays: 5 })
     vi.mocked(homedir).mockReturnValue(home)
     const previous = process.env.GIT_WORK_TREE
     process.env.GIT_WORK_TREE = worktree
@@ -463,7 +457,7 @@ describe('resolveConfig', () => {
     const worktree = join(enclosing, 'wt')
     mkdirSync(join(enclosing, '.git'), { recursive: true })
     mkdirSync(worktree, { recursive: true })
-    writeFileSync(join(enclosing, '.gitbroomrc'), JSON.stringify({ staleDays: 5 }))
+    writeConfigFile(enclosing, { staleDays: 5 })
     vi.mocked(homedir).mockReturnValue(home)
     const previous = process.env.GIT_WORK_TREE
     process.env.GIT_WORK_TREE = worktree
@@ -481,8 +475,8 @@ describe('resolveConfig', () => {
     const nested = join(enclosing, 'sub')
     mkdirSync(join(enclosing, '.git'), { recursive: true })
     mkdirSync(join(nested, '.git'), { recursive: true })
-    writeFileSync(join(enclosing, '.gitbroomrc'), JSON.stringify({ staleDays: 5 }))
-    writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ staleDays: 30 }))
+    writeConfigFile(enclosing, { staleDays: 5 })
+    writeConfigFile(home, { staleDays: 30 })
     vi.mocked(homedir).mockReturnValue(home)
 
     expect(resolveConfig(nested, {}).staleDays).toBe(30)
@@ -494,8 +488,7 @@ describe('resolveConfig', () => {
     const home = join(ancestor, 'home', 'user')
     const cwd = join(home, 'repo')
     mkdirSync(cwd, { recursive: true })
-    const ancestorConfig = join(ancestor, '.gitbroomrc')
-    writeFileSync(ancestorConfig, JSON.stringify({ aggressive: true }))
+    const ancestorConfig = writeConfigFile(ancestor, { aggressive: true })
     vi.mocked(homedir).mockReturnValue(home)
     vi.mocked(existsSync).mockImplementation((path) => path === ancestorConfig || actual.existsSync(path))
     vi.mocked(readFileSync).mockImplementation((path, ...rest) =>
@@ -518,8 +511,8 @@ describe('resolveConfig', () => {
     const home = makeTempDir()
     const cwd = join(home, 'work', 'repo')
     mkdirSync(cwd, { recursive: true })
-    writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ protectedBranches: ['staging'], staleDays: 10 }))
-    writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ protectedBranches: ['qa'], staleDays: 30 }))
+    writeConfigFile(home, { protectedBranches: ['staging'], staleDays: 10 })
+    writeConfigFile(cwd, { protectedBranches: ['qa'], staleDays: 30 })
     vi.mocked(homedir).mockReturnValue(home)
 
     const config = resolveConfig(cwd, {})
@@ -532,8 +525,8 @@ describe('resolveConfig', () => {
     const home = makeTempDir()
     const cwd = join(home, 'work', 'repo')
     mkdirSync(cwd, { recursive: true })
-    writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ staleDays: 10, aggressive: true }))
-    writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ protectedBranches: ['qa'] }))
+    writeConfigFile(home, { staleDays: 10, aggressive: true })
+    writeConfigFile(cwd, { protectedBranches: ['qa'] })
     vi.mocked(homedir).mockReturnValue(home)
 
     const config = resolveConfig(cwd, {})
@@ -545,8 +538,8 @@ describe('resolveConfig', () => {
   it('applies home-level protectedBranches to a repo outside the home tree', () => {
     const home = makeTempDir()
     const repo = makeTempDir()
-    writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ protectedBranches: ['staging'], staleDays: 10 }))
-    writeFileSync(join(repo, '.gitbroomrc'), JSON.stringify({ staleDays: 30 }))
+    writeConfigFile(home, { protectedBranches: ['staging'], staleDays: 10 })
+    writeConfigFile(repo, { staleDays: 30 })
     vi.mocked(homedir).mockReturnValue(home)
 
     const config = resolveConfig(repo, {})
@@ -557,7 +550,7 @@ describe('resolveConfig', () => {
   it('uses the home-level config as the settings source when a repo has no config', () => {
     const home = makeTempDir()
     const repo = makeTempDir()
-    writeFileSync(join(home, '.gitbroomrc'), JSON.stringify({ protectedBranches: ['staging'], staleDays: 10 }))
+    writeConfigFile(home, { protectedBranches: ['staging'], staleDays: 10 })
     vi.mocked(homedir).mockReturnValue(home)
 
     const config = resolveConfig(repo, {})
@@ -590,7 +583,7 @@ describe('resolveConfig', () => {
 
   it('still honors explicit CLI overrides for aggressive', () => {
     const cwd = makeTempDir()
-    writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ aggressive: true }))
+    writeConfigFile(cwd, { aggressive: true })
 
     const config = resolveConfig(cwd, { aggressive: true })
 
@@ -599,7 +592,7 @@ describe('resolveConfig', () => {
 
   it('still honors explicit CLI overrides for dryRun', () => {
     const cwd = makeTempDir()
-    writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ dryRun: true }))
+    writeConfigFile(cwd, { dryRun: true })
 
     const config = resolveConfig(cwd, { dryRun: false })
 
@@ -625,7 +618,7 @@ describe('resolveConfig', () => {
 
   it('allows CLI overrides to omit json so config-backed JSON stays enabled', () => {
     const cwd = makeTempDir()
-    writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ json: true }))
+    writeConfigFile(cwd, { json: true })
 
     const config = resolveConfig(cwd, { verbose: true })
 
@@ -635,15 +628,12 @@ describe('resolveConfig', () => {
 
   it('parses schedule configuration with interval and log file', () => {
     const cwd = makeTempDir()
-    writeFileSync(
-      join(cwd, '.gitbroomrc'),
-      JSON.stringify({
-        schedule: {
-          interval: 'daily',
-          logFile: 'logs/git-broom.log',
-        },
-      }),
-    )
+    writeConfigFile(cwd, {
+      schedule: {
+        interval: 'daily',
+        logFile: 'logs/git-broom.log',
+      },
+    })
 
     const config = resolveConfig(cwd, {})
 
@@ -655,17 +645,14 @@ describe('resolveConfig', () => {
 
   it('parses configurable branch naming rules', () => {
     const cwd = makeTempDir()
-    writeFileSync(
-      join(cwd, '.gitbroomrc'),
-      JSON.stringify({
-        branchNaming: {
-          requireTicket: false,
-          requirePrefix: true,
-          allowedPrefixes: ['work'],
-          ignorePatterns: ['dependabot/*'],
-        },
-      }),
-    )
+    writeConfigFile(cwd, {
+      branchNaming: {
+        requireTicket: false,
+        requirePrefix: true,
+        allowedPrefixes: ['work'],
+        ignorePatterns: ['dependabot/*'],
+      },
+    })
 
     const config = resolveConfig(cwd, {})
 
@@ -680,15 +667,11 @@ describe('resolveConfig', () => {
 
   it('falls back to default branch naming when ticketPattern is invalid', () => {
     const cwd = makeTempDir()
-    const configPath = join(cwd, '.gitbroomrc')
-    writeFileSync(
-      configPath,
-      JSON.stringify({
-        branchNaming: {
-          ticketPattern: '[',
-        },
-      }),
-    )
+    const configPath = writeConfigFile(cwd, {
+      branchNaming: {
+        ticketPattern: '[',
+      },
+    })
 
     const config = resolveConfig(cwd, {})
 
@@ -707,11 +690,7 @@ describe('resolveConfig', () => {
 
   it('ignores config with an unsafe ticketPattern', () => {
     const cwd = makeTempDir()
-    const configPath = join(cwd, '.gitbroomrc')
-    writeFileSync(
-      configPath,
-      JSON.stringify({ branchNaming: { ticketPattern: '(a+)+$' } }),
-    )
+    const configPath = writeConfigFile(cwd, { branchNaming: { ticketPattern: '(a+)+$' } })
 
     const config = resolveConfig(cwd, {})
 
@@ -724,15 +703,11 @@ describe('resolveConfig', () => {
 
   it('rejects adjacent unbounded ticket quantifiers', () => {
     const cwd = makeTempDir()
-    const configPath = join(cwd, '.gitbroomrc')
-    writeFileSync(
-      configPath,
-      JSON.stringify({
-        branchNaming: {
-          ticketPattern: 'a{1,}a{1,}!',
-        },
-      }),
-    )
+    const configPath = writeConfigFile(cwd, {
+      branchNaming: {
+        ticketPattern: 'a{1,}a{1,}!',
+      },
+    })
 
     const config = resolveConfig(cwd, {})
 
@@ -752,10 +727,7 @@ describe('resolveConfig', () => {
       '\\055+-\\055+!',
     ]) {
       const cwd = makeTempDir()
-      writeFileSync(
-        join(cwd, '.gitbroomrc'),
-        JSON.stringify({ branchNaming: { ticketPattern } }),
-      )
+      writeConfigFile(cwd, { branchNaming: { ticketPattern } })
 
       const config = resolveConfig(cwd, {})
 
@@ -766,7 +738,7 @@ describe('resolveConfig', () => {
   it('loads bracket-heavy ticket patterns without rejecting them', () => {
     const cwd = makeTempDir()
     const ticketPattern = '['.repeat(28) + ']'.repeat(28)
-    writeFileSync(join(cwd, '.gitbroomrc'), JSON.stringify({ branchNaming: { ticketPattern } }))
+    writeConfigFile(cwd, { branchNaming: { ticketPattern } })
 
     const config = resolveConfig(cwd, {})
 
@@ -775,8 +747,7 @@ describe('resolveConfig', () => {
 
   it('ignores invalid schedule configuration and falls back safely', () => {
     const cwd = makeTempDir()
-    const configPath = join(cwd, '.gitbroomrc')
-    writeFileSync(configPath, JSON.stringify({ schedule: { interval: 'hourly' } }))
+    const configPath = writeConfigFile(cwd, { schedule: { interval: 'hourly' } })
 
     const config = resolveConfig(cwd, {})
 
@@ -798,14 +769,11 @@ describe('resolveConfig', () => {
 
   it('keeps protectedBranches and staleDays when branchNaming is invalid', () => {
     const cwd = makeTempDir()
-    writeFileSync(
-      join(cwd, '.gitbroomrc'),
-      JSON.stringify({
-        protectedBranches: ['staging', 'hotfix/*'],
-        staleDays: 30,
-        branchNaming: { ticketPattern: '(a|b)+', requireTicket: false },
-      }),
-    )
+    writeConfigFile(cwd, {
+      protectedBranches: ['staging', 'hotfix/*'],
+      staleDays: 30,
+      branchNaming: { ticketPattern: '(a|b)+', requireTicket: false },
+    })
 
     const config = resolveConfig(cwd, {})
 
