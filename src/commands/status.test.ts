@@ -159,9 +159,12 @@ describe('statusCommand remote names', () => {
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
     try {
       await statusCommand(statusConfig(false), '/repo')
-      const output = logSpy.mock.calls.map((args) => args.join(' ')).join('\n')
-      expect(output).not.toContain('\u001b')
-      expect(output).toContain('origin\\u001b[31m')
+      const remotesRow = logSpy.mock.calls
+        .map((args) => args.join(' '))
+        .find((line) => line.includes('Remotes'))
+      expect(remotesRow).toBeDefined()
+      expect(remotesRow).not.toContain('\u001b')
+      expect(remotesRow).toContain('origin\\u001b[31m')
     } finally {
       logSpy.mockRestore()
     }

@@ -153,6 +153,31 @@ describe("cleanCommand control characters in remote names", () => {
       logSpy.mockRestore();
     }
   });
+
+  it("escapes control characters in the dry-run prune message", async () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await cleanCommand({ ...baseConfig, json: false, dryRun: true }, "/repo");
+      const output = logSpy.mock.calls.map((args) => args.join(" ")).join("\n");
+      expect(output).toContain("[dry-run] Would prune remote: -bad\\u001b[31mname");
+      expect(output).not.toContain("\u001b");
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  it("escapes control characters in the successful prune message", async () => {
+    gitMocks.pruneRemote.mockResolvedValue(undefined);
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await cleanCommand({ ...baseConfig, json: false }, "/repo");
+      const output = logSpy.mock.calls.map((args) => args.join(" ")).join("\n");
+      expect(output).toContain("Pruned remote: -bad\\u001b[31mname");
+      expect(output).not.toContain("\u001b");
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
 });
 
 describe("cleanCommand dry-run human output", () => {
