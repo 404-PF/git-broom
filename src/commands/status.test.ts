@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { BranchAuthor, BroomConfig, GitBranch } from '../types/index.js'
-import { buildStatusReport, countBranchesByAuthor } from './status.js'
+import { buildStatusReport, countBranchesByAuthor, statusCommand } from './status.js'
 import { DEFAULT_BRANCH_NAMING } from '../core/config.js'
 
 vi.mock('../core/git.js', () => ({
@@ -125,5 +125,58 @@ describe('countBranchesByAuthor', () => {
 
   it('returns an empty array when there are no authors', () => {
     expect(countBranchesByAuthor(new Map())).toEqual([])
+  })
+})
+
+describe('statusCommand remote names', () => {
+  const remoteName = 'origin\u001b[31m'
+
+  function statusConfig(json: boolean): BroomConfig {
+    return {
+      protectedBranches: [],
+      staleDays: 90,
+      dryRun: true,
+      aggressive: false,
+      skipConfirmation: false,
+      verbose: false,
+      json,
+      branchNaming: DEFAULT_BRANCH_NAMING,
+    } as BroomConfig
+  }
+
+  async function mockRemotes() {
+    const git = await import('../core/git.js')
+    vi.mocked(git.loadBranchState).mockResolvedValue({
+      localBranches: [],
+      mergedNames: new Set(),
+      staleNames: new Set(),
+    } as Awaited<ReturnType<typeof git.loadBranchState>>)
+    vi.mocked(git.getRemotes).mockResolvedValueOnce([remoteName])
+  }
+
+  it('escapes control characters in the human-readable remotes row', async () => {
+    await mockRemotes()
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      await statusCommand(statusConfig(false), '/repo')
+      const output = logSpy.mock.calls.map((args) => args.join(' ')).join('\n')
+      expect(output).not.toContain('\u001b')
+      expect(output).toContain('origin\\u001b[31m')
+    } finally {
+      logSpy.mockRestore()
+    }
+  })
+
+  it('keeps the raw remote name in JSON output', async () => {
+    await mockRemotes()
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const report = await statusCommand(statusConfig(true), '/repo')
+      expect(report.remotes).toEqual([remoteName])
+      const output = logSpy.mock.calls.map((args) => args.join(' ')).join('\n')
+      expect(JSON.parse(output).remotes).toEqual([remoteName])
+    } finally {
+      logSpy.mockRestore()
+    }
   })
 })

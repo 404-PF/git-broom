@@ -293,7 +293,7 @@ export async function getMergedBranches(cwd?: string): Promise<string[]> {
 
 // Remote names come from repo-controlled config; a leading '-' would be parsed by git as an option.
 function assertSafeRemoteName(remote: string): void {
-  if (remote.startsWith('-')) throw new Error(`unsafe remote name "${escapeControlChars(remote)}"`)
+  if (remote.startsWith('-')) throw new Error(`unsafe remote name "${remote}"`)
 }
 
 // Logs failures to stderr (keeping JSON stdout intact) and returns `fallback` instead of throwing.
@@ -307,7 +307,7 @@ async function runRemoteOperation<T>(
     assertSafeRemoteName(remote)
     return await operation()
   } catch (error) {
-    logger.error(`Could not ${describe}: ${errorMessage(error)}`)
+    logger.error(`Could not ${describe}: ${escapeControlChars(errorMessage(error))}`)
     return fallback
   }
 }

@@ -159,7 +159,8 @@ async function pruneRemotes(
     onSuccess: (remote) => result.prunedRemotes.push(remote),
     successMessage: (remote) => `Pruned remote: ${escapeControlChars(remote)}`,
     onFailure: (remote, message) => result.failedRemotes.push({ remote, error: message }),
-    failureMessage: (remote, message) => `Failed to prune remote ${escapeControlChars(remote)}: ${message}`,
+    failureMessage: (remote, message) =>
+      `Failed to prune remote ${escapeControlChars(remote)}: ${escapeControlChars(message)}`,
   })
 }
 
