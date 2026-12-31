@@ -639,6 +639,14 @@ async function isBranchCheckedOut(branch: string, cwd?: string): Promise<boolean
   return currentBranch === branch || worktreeBranches.includes(branch)
 }
 
+function unreferencedTipError(ref: string, expectedSha: string, newValue: string, summary: string): Error {
+  return new Error(
+    `${summary} ` +
+      `previous tip ${expectedSha} is no longer referenced ` +
+      `(after switching away from it, recover with: git update-ref --no-deref ${quoteShellProgram(ref)} ${expectedSha} ${newValue})`,
+  )
+}
+
 export async function deleteBranch(branch: string, expectedSha: string, cwd?: string): Promise<void> {
   if (await isBranchCheckedOut(branch, cwd)) {
     throw new Error('branch is checked out in a worktree')
@@ -651,17 +659,18 @@ export async function deleteBranch(branch: string, expectedSha: string, cwd?: st
   if (await isBranchCheckedOut(branch, cwd)) {
     const recreatedSha = await gitOrNullOnExitOne(['rev-parse', '--verify', '--quiet', ref], cwd)
     if (recreatedSha !== null) {
-      throw new Error(
-        `branch became checked out and was recreated at ${recreatedSha} during deletion; ` +
-          `previous tip ${expectedSha} is no longer referenced ` +
-          `(after switching away from it, recover with: git update-ref --no-deref ${quoteShellProgram(ref)} ${expectedSha} ${recreatedSha})`,
+      throw unreferencedTipError(
+        ref,
+        expectedSha,
+        recreatedSha,
+        `branch became checked out and was recreated at ${recreatedSha} during deletion;`,
       )
     }
-    const nullSha = '0'.repeat(expectedSha.length)
-    throw new Error(
-      `branch became checked out as an unborn branch during deletion; left it untouched. ` +
-        `previous tip ${expectedSha} is no longer referenced ` +
-        `(after switching away from it, recover with: git update-ref --no-deref ${quoteShellProgram(ref)} ${expectedSha} ${nullSha})`,
+    throw unreferencedTipError(
+      ref,
+      expectedSha,
+      '0'.repeat(expectedSha.length),
+      'branch became checked out as an unborn branch during deletion; left it untouched.',
     )
   }
   // Mirror `git branch -D`, which also removes the branch's config section; ignore when absent.
