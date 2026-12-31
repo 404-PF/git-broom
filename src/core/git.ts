@@ -652,14 +652,14 @@ export async function deleteBranch(branch: string, expectedSha: string, cwd?: st
       throw new Error(
         `branch became checked out and was recreated at ${recreatedSha} during deletion; ` +
           `previous tip ${expectedSha} is no longer referenced ` +
-          `(after switching away from it, recover with: git update-ref ${ref} ${expectedSha} ${recreatedSha})`,
+          `(after switching away from it, recover with: git update-ref --no-deref ${quoteShellProgram(ref)} ${expectedSha} ${recreatedSha})`,
       )
     }
     const nullSha = '0'.repeat(expectedSha.length)
     throw new Error(
       `branch became checked out as an unborn branch during deletion; left it untouched. ` +
         `previous tip ${expectedSha} is no longer referenced ` +
-        `(after switching away from it, recover with: git update-ref ${ref} ${expectedSha} ${nullSha})`,
+        `(after switching away from it, recover with: git update-ref --no-deref ${quoteShellProgram(ref)} ${expectedSha} ${nullSha})`,
     )
   }
   // Mirror `git branch -D`, which also removes the branch's config section; ignore when absent.

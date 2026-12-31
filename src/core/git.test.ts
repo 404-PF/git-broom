@@ -854,7 +854,7 @@ describe('deleteBranch', () => {
     }) as any)
 
     await expect(deleteBranch('feature/race', 'abc123', '/repo')).rejects.toThrow(
-      `git update-ref refs/heads/feature/race abc123 ${'0'.repeat(6)}`,
+      `git update-ref --no-deref refs/heads/feature/race abc123 ${'0'.repeat(6)}`,
     )
     expect(gitCalls()).toContain('update-ref --no-deref -d refs/heads/feature/race abc123')
     expect(gitCalls().some((call) => call.startsWith('update-ref --no-deref refs/heads/'))).toBe(false)
@@ -888,7 +888,7 @@ describe('deleteBranch', () => {
     }) as any)
 
     await expect(deleteBranch('feature/race', 'abc123', '/repo')).rejects.toThrow(
-      'git update-ref refs/heads/feature/race abc123 def456',
+      'git update-ref --no-deref refs/heads/feature/race abc123 def456',
     )
     expect(gitCalls()).toContain('update-ref --no-deref -d refs/heads/feature/race abc123')
     expect(gitCalls().some((call) => call.startsWith('update-ref --no-deref refs/heads/'))).toBe(false)
