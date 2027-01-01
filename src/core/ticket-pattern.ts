@@ -13,7 +13,6 @@ type TicketPatternToken =
       ascii: Set<string> | null
     }
   | { type: 'hyphen'; escaped: boolean }
-  | { type: 'hyphen'; escaped: boolean }
   | {
       type: 'quantifier'
       kind: 'star' | 'plus' | 'optional' | 'exact' | 'braced'
@@ -156,6 +155,7 @@ function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
 
 type AtomToken = Extract<TicketPatternToken, { type: 'atom' }>
 type HyphenToken = Extract<TicketPatternToken, { type: 'hyphen' }>
+type QuantifierToken = Extract<TicketPatternToken, { type: 'quantifier' }>
 
 interface AmbiguityScanState {
   // Variable-quantified atoms that a later variable quantifier can still overlap with without a
@@ -254,7 +254,7 @@ function singleCharacterOf(atom: AtomToken): string | null {
 }
 
 // Fixed counts like `{2}` never vary.
-function isVariableQuantifier(token: Extract<TicketPatternToken, { type: 'quantifier' }>): boolean {
+function isVariableQuantifier(token: QuantifierToken): boolean {
   return token.kind !== 'exact' && (token.max === null || token.max > 1)
 }
 
@@ -373,8 +373,6 @@ export function isSafeTicketPattern(value: string): boolean {
       token.type === 'quantifier' &&
       token.max !== null &&
       token.kind !== 'exact' &&
-      token.kind !== 'star' &&
-      token.kind !== 'plus' &&
       !isLazyModifier(tokens, index),
   )
   return boundedVariable.length <= 2
