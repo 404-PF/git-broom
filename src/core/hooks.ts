@@ -16,7 +16,7 @@ import { escapeControlChars } from "../utils/text.js";
 import { isProtectedBranch } from "./safety.js";
 import { pathEntryExists } from "../utils/fs.js";
 import { errorMessage } from "../utils/errors.js";
-import { matchesGlob } from "../utils/glob.js";
+import { matchesGlobWithQuestionMark } from "../utils/glob.js";
 
 export const HOOK_MARKER = "# git-broom managed hook";
 const MANAGED_HOOK_LINES = ["#!/bin/sh", HOOK_MARKER];
@@ -94,7 +94,7 @@ export function getBranchNamingWarnings(
 ): BranchNamingWarning[] {
   if (!branch || isProtectedBranch(branch, config)) return [];
   const rules = config.branchNaming;
-  if (rules.ignorePatterns.some((pattern) => matchesGlob(branch, pattern, { singleCharWildcard: true }))) {
+  if (rules.ignorePatterns.some((pattern) => matchesGlobWithQuestionMark(branch, pattern))) {
     return [];
   }
 

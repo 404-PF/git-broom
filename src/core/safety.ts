@@ -11,7 +11,7 @@ function getAllProtectedPatterns(config: BroomConfig): string[] {
 
 export function isProtectedBranch(branch: string, config: BroomConfig): boolean {
   return getAllProtectedPatterns(config).some((pattern) =>
-    matchesGlob(branch, pattern, { singleCharWildcard: false }),
+    matchesGlob(branch, pattern),
   )
 }
 
