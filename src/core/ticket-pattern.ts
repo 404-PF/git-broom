@@ -13,6 +13,7 @@ type TicketPatternToken =
       ascii: Set<string> | null
     }
   | { type: 'hyphen'; escaped: boolean }
+  | { type: 'hyphen'; escaped: boolean }
   | {
       type: 'quantifier'
       kind: 'star' | 'plus' | 'optional' | 'exact' | 'braced'
@@ -178,13 +179,12 @@ function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean
       applyHyphen(state, token)
     } else if (token.type === 'atom') {
       applyAtom(state, token)
-    } else if (token.max === null || (token.kind !== 'exact' && token.max > 1)) {
-      // Fixed counts like `{2}` never vary, so they are skipped above.
+    } else if (isVariableQuantifier(token)) {
       const unbounded = token.max === null
       if (isAmbiguousVariableQuantifier(state, unbounded)) return true
       applyVariableQuantifier(state, unbounded)
     } else if (token.kind === 'optional') {
-      applyBoundedQuantifier(state)
+      applyOptionalQuantifier(state)
     }
   }
 
@@ -233,6 +233,11 @@ function singleCharacterOf(atom: AtomToken): string | null {
   return atom.ascii?.size === 1 ? [...atom.ascii][0] : null
 }
 
+// Fixed counts like `{2}` never vary.
+function isVariableQuantifier(token: Extract<TicketPatternToken, { type: 'quantifier' }>): boolean {
+  return token.kind !== 'exact' && (token.max === null || token.max > 1)
+}
+
 // Two variable quantifiers only conflict when their atoms can match the same text, unless a
 // separator character sits between them that the quantified atom cannot consume. At least one
 // of the two must be unbounded: bounded-only pairs such as `\w{0,100}\w{0,100}` stay linear.
@@ -259,8 +264,8 @@ function applyVariableQuantifier(state: AmbiguityScanState, unbounded: boolean):
   state.atomBeforeVariable = state.lastAtom
 }
 
-// Bounded braces leave the hyphen state untouched; only '?' clears it.
-function applyBoundedQuantifier(state: AmbiguityScanState): void {
+// '?' clears the hyphen state; braced counts leave it untouched.
+function applyOptionalQuantifier(state: AmbiguityScanState): void {
   state.previousAtomIsHyphen = false
 }
 
