@@ -52,7 +52,7 @@ vi.mock("fs", async (importOriginal) => {
 });
 
 import { applyHookPlan, getBranchNamingWarnings, HOOK_MARKER, planHookInstall } from "./hooks.js";
-import { makeTempDir as makeSharedTempDir } from "../test-utils/temp-dir.js";
+import { makeTempDir } from "../test-utils/temp-dir.js";
 import { makeConfig } from "../test-utils/config.js";
 
 const baseConfig: BroomConfig = makeConfig({
@@ -67,12 +67,8 @@ const baseConfig: BroomConfig = makeConfig({
   },
 });
 
-function makeTempDir() {
-  return makeSharedTempDir("hooks");
-}
-
 function mockHooksDirectory(files: Record<string, string> = {}, options: { mode?: number } = {}) {
-  const cwd = makeTempDir();
+  const cwd = makeTempDir("hooks");
   const hooksDirectory = join(cwd, "hooks");
   mkdirSync(hooksDirectory);
   for (const [name, content] of Object.entries(files)) {
@@ -200,7 +196,7 @@ describe("branch naming hooks", () => {
   });
 
   it("installs all hooks and preserves an existing hook", async () => {
-    const cwd = makeTempDir();
+    const cwd = makeTempDir("hooks");
     const hooksDirectory = join(cwd, "hooks");
     vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
 
@@ -396,7 +392,7 @@ describe("branch naming hooks", () => {
   });
 
   it("reports planned installs without writing in dry-run mode", async () => {
-    const cwd = makeTempDir();
+    const cwd = makeTempDir("hooks");
     const hooksDirectory = join(cwd, "hooks");
     vi.mocked(gitMocks.getGitPath).mockResolvedValue(hooksDirectory);
 

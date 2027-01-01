@@ -30,11 +30,7 @@ vi.mock('./commands/hooks.js', () => ({
 
 import { createProgram, main } from './index.js'
 import { logger } from './utils/logger.js'
-import { makeTempDir as makeSharedTempDir } from './test-utils/temp-dir.js'
-
-function makeTempDir() {
-  return makeSharedTempDir('cli')
-}
+import { makeTempDir } from './test-utils/temp-dir.js'
 
 describe('CLI top-level error handling', () => {
   beforeEach(() => {
@@ -52,7 +48,7 @@ describe('CLI top-level error handling', () => {
   })
 
   it('logs human errors and sets exit code 1 by default', async () => {
-    await main(['node', 'git-broom', '--repo', makeTempDir(), 'status'])
+    await main(['node', 'git-broom', '--repo', makeTempDir('cli'), 'status'])
 
     expect(logger.error).toHaveBeenCalledWith('boom')
     expect(logger.json).not.toHaveBeenCalled()
@@ -60,7 +56,7 @@ describe('CLI top-level error handling', () => {
   })
 
   it('emits a JSON error for --json', async () => {
-    await main(['node', 'git-broom', '--repo', makeTempDir(), '--json', 'status'])
+    await main(['node', 'git-broom', '--repo', makeTempDir('cli'), '--json', 'status'])
 
     expect(logger.json).toHaveBeenCalledWith({ error: 'boom' })
     expect(logger.error).not.toHaveBeenCalled()
@@ -68,7 +64,7 @@ describe('CLI top-level error handling', () => {
   })
 
   it('emits a JSON error for config-backed json', async () => {
-    const repo = makeTempDir()
+    const repo = makeTempDir('cli')
     writeFileSync(join(repo, '.gitbroomrc'), JSON.stringify({ json: true }))
 
     await main(['node', 'git-broom', '--repo', repo, 'status'])
@@ -79,7 +75,7 @@ describe('CLI top-level error handling', () => {
   })
 
   it('emits a single JSON error for invalid --stale-days under --json', async () => {
-    const repo = makeTempDir()
+    const repo = makeTempDir('cli')
     await main(['node', 'git-broom', '--repo', repo, '--json', 'clean', '--stale-days', 'abc'])
 
     expect(logger.json).toHaveBeenCalledTimes(1)
@@ -92,7 +88,7 @@ describe('CLI top-level error handling', () => {
   })
 
   it('warns about an invalid config only once when a non-git --repo fails', async () => {
-    const repo = makeTempDir()
+    const repo = makeTempDir('cli')
     writeFileSync(join(repo, '.gitbroomrc'), JSON.stringify({ staleDays: 1.5 }))
     gitMocks.isGitRepo.mockResolvedValueOnce(false)
     const warnSpy = vi.spyOn(logger, 'warnStderr').mockImplementation(() => {})
@@ -105,7 +101,7 @@ describe('CLI top-level error handling', () => {
   })
 
   it('honors config-backed json for a non-git --repo without repeating the config warning', async () => {
-    const repo = makeTempDir()
+    const repo = makeTempDir('cli')
     writeFileSync(join(repo, '.gitbroomrc'), JSON.stringify({ json: true, staleDays: 1.5 }))
     gitMocks.isGitRepo.mockResolvedValueOnce(false)
     const warnSpy = vi.spyOn(logger, 'warnStderr').mockImplementation(() => {})
@@ -120,7 +116,7 @@ describe('CLI top-level error handling', () => {
   })
 
   it('emits a single JSON error for a non-git --repo under --json', async () => {
-    const repo = makeTempDir()
+    const repo = makeTempDir('cli')
     gitMocks.isGitRepo.mockResolvedValueOnce(false)
     await main(['node', 'git-broom', '--repo', repo, '--json', 'status'])
 
@@ -139,7 +135,7 @@ describe('CLI JSON wiring', () => {
   })
 
   it('passes --json through to statusCommand config', async () => {
-    const repo = makeTempDir()
+    const repo = makeTempDir('cli')
     const program = createProgram()
 
     await program.parseAsync(['node', 'git-broom', '--repo', repo, '--json', 'status'])
@@ -153,7 +149,7 @@ describe('CLI JSON wiring', () => {
   })
 
   it('keeps config-backed json enabled when the CLI flag is omitted', async () => {
-    const repo = makeTempDir()
+    const repo = makeTempDir('cli')
     writeFileSync(join(repo, '.gitbroomrc'), JSON.stringify({ json: true }))
     const program = createProgram()
 
@@ -168,7 +164,7 @@ describe('CLI JSON wiring', () => {
   })
 
   it('lets the CLI disable config-backed json with --no-json', async () => {
-    const repo = makeTempDir()
+    const repo = makeTempDir('cli')
     writeFileSync(join(repo, '.gitbroomrc'), JSON.stringify({ json: true }))
     const program = createProgram()
 
@@ -183,7 +179,7 @@ describe('CLI JSON wiring', () => {
   })
 
   it('applies config-backed verbose and defaults to no dry run when global flags are omitted', async () => {
-    const repo = makeTempDir()
+    const repo = makeTempDir('cli')
     writeFileSync(join(repo, '.gitbroomrc'), JSON.stringify({ verbose: true }))
     const program = createProgram()
 
@@ -198,7 +194,7 @@ describe('CLI JSON wiring', () => {
   })
 
   it('lets an explicit --dry-run override config-backed dryRun', async () => {
-    const repo = makeTempDir()
+    const repo = makeTempDir('cli')
     writeFileSync(join(repo, '.gitbroomrc'), JSON.stringify({ dryRun: false }))
     const program = createProgram()
 
@@ -213,7 +209,7 @@ describe('CLI JSON wiring', () => {
   })
 
   it('wires daemon to config-backed schedule and run-once mode', async () => {
-    const repo = makeTempDir()
+    const repo = makeTempDir('cli')
     writeFileSync(
       join(repo, '.gitbroomrc'),
       JSON.stringify({ schedule: { interval: 'weekly', logFile: 'logs/git-broom.log' } }),
@@ -243,7 +239,7 @@ describe('CLI JSON wiring', () => {
     ['clean', '0'],
     ['branches', 'abc'],
   ])('rejects invalid --stale-days for %s (%s)', async (command, value) => {
-    const repo = makeTempDir()
+    const repo = makeTempDir('cli')
     const program = createProgram()
 
     await expect(
@@ -256,7 +252,7 @@ describe('CLI JSON wiring', () => {
 
 
   it('passes --histogram through to branchesCommand', async () => {
-    const repo = makeTempDir()
+    const repo = makeTempDir('cli')
     const program = createProgram()
 
     await program.parseAsync([
@@ -282,7 +278,7 @@ describe('CLI JSON wiring', () => {
   })
 
   it('wires nested hook checks to the repository and hook arguments', async () => {
-    const repo = makeTempDir()
+    const repo = makeTempDir('cli')
     const program = createProgram()
 
     await program.parseAsync([
@@ -307,7 +303,7 @@ describe('CLI JSON wiring', () => {
   })
 
   it('wires nested hook installation to the repository', async () => {
-    const repo = makeTempDir()
+    const repo = makeTempDir('cli')
     const program = createProgram()
 
     await program.parseAsync(['node', 'git-broom', '--repo', repo, 'hooks', 'install'])
@@ -318,7 +314,7 @@ describe('CLI JSON wiring', () => {
 
 describe('CLI entrypoint through a symlink', () => {
   it.skipIf(process.platform === 'win32')('runs main when the bin is invoked via a symlink', () => {
-    const dir = makeTempDir()
+    const dir = makeTempDir('cli')
     const link = join(dir, 'git-broom')
     symlinkSync(join(process.cwd(), 'src', 'index.ts'), link)
 
@@ -344,7 +340,7 @@ describe('CLI entrypoint through a symlink', () => {
     }, 180_000)
 
     it.skipIf(process.platform === 'win32')('runs dist/index.js with node without tsx', () => {
-      const dir = makeTempDir()
+      const dir = makeTempDir('cli')
       const link = join(dir, 'git-broom')
       symlinkSync(join(process.cwd(), 'dist', 'index.js'), link)
 

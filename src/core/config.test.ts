@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_BRANCH_NAMING, resolveConfig } from './config.js'
 import { isSafeTicketPattern } from './ticket-pattern.js'
 import { isProtectedBranch } from './safety.js'
-import { makeTempDir as makeSharedTempDir } from '../test-utils/temp-dir.js'
+import { makeTempDir } from '../test-utils/temp-dir.js'
 
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>()
@@ -17,10 +17,6 @@ vi.mock('os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('os')>()
   return { ...actual, homedir: vi.fn(actual.homedir) }
 })
-
-function makeTempDir() {
-  return makeSharedTempDir('config')
-}
 
 function writeConfigFile(dir: string, contents: object | string) {
   const configPath = join(dir, '.gitbroomrc')
@@ -191,7 +187,7 @@ describe('resolveConfig', () => {
   beforeEach(() => {
     warnSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     stdoutSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    vi.mocked(homedir).mockReturnValue(makeTempDir())
+    vi.mocked(homedir).mockReturnValue(makeTempDir('config'))
   })
 
   afterEach(() => {
@@ -200,7 +196,7 @@ describe('resolveConfig', () => {
   })
 
   it('writes config warnings to stderr so stdout stays clean for --json output', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     writeConfigFile(cwd, '{ invalid json')
 
     resolveConfig(cwd, {})
@@ -210,7 +206,7 @@ describe('resolveConfig', () => {
   })
 
   it('warns and falls back to defaults when .gitbroomrc contains invalid JSON', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     const configPath = writeConfigFile(cwd, '{ invalid json')
 
     const config = resolveConfig(cwd, {})
@@ -223,7 +219,7 @@ describe('resolveConfig', () => {
   })
 
   it('escapes control characters from .gitbroomrc values in config warnings', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     writeConfigFile(cwd, { schedule: { interval: '\u001b[2J' } })
 
     resolveConfig(cwd, {})
@@ -234,7 +230,7 @@ describe('resolveConfig', () => {
   })
 
   it('warns and falls back to defaults when .gitbroomrc fails validation', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     const configPath = writeConfigFile(cwd, { staleDays: -5 })
 
     const config = resolveConfig(cwd, {})
@@ -247,7 +243,7 @@ describe('resolveConfig', () => {
   })
 
   it('keeps valid siblings and reports invalid branchNaming fields and top-level keys in stderr', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     const configPath = writeConfigFile(cwd, {
       staleDays: 1.5,
       branchNaming: { requireTicket: 'yes', requirePrefix: true },
@@ -268,7 +264,7 @@ describe('resolveConfig', () => {
   })
 
   it('warns and falls back to defaults when staleDays is fractional', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     const configPath = writeConfigFile(cwd, { staleDays: 1.5 })
 
     const config = resolveConfig(cwd, {})
@@ -281,7 +277,7 @@ describe('resolveConfig', () => {
   })
 
   it('finds .gitbroomrc above the cwd when the repo path is relative', () => {
-    const root = makeTempDir()
+    const root = makeTempDir('config')
     writeConfigFile(root, { staleDays: 42 })
     const repoDir = join(root, 'a', 'b', 'repo')
     mkdirSync(repoDir, { recursive: true })
@@ -297,7 +293,7 @@ describe('resolveConfig', () => {
   })
 
   it('uses valid config values without warning', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     writeConfigFile(cwd, { staleDays: 30, verbose: true })
 
     const config = resolveConfig(cwd, {})
@@ -308,7 +304,7 @@ describe('resolveConfig', () => {
   })
 
   it('ignores repo-local dryRun and skipConfirmation so they cannot change safety behavior', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     const configPath = writeConfigFile(cwd, { dryRun: true, skipConfirmation: true, staleDays: 30 })
 
     const config = resolveConfig(cwd, {})
@@ -323,7 +319,7 @@ describe('resolveConfig', () => {
   })
 
   it('ignores repo-local aggressive so it cannot force gc --prune=now', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     const configPath = writeConfigFile(cwd, { aggressive: true })
 
     const config = resolveConfig(cwd, {})
@@ -336,7 +332,7 @@ describe('resolveConfig', () => {
   })
 
   it('ignores aggressive in the repo-local config when the repo lives under home', () => {
-    const home = makeTempDir()
+    const home = makeTempDir('config')
     const cwd = join(home, 'code', 'repo')
     mkdirSync(cwd, { recursive: true })
     const configPath = writeConfigFile(cwd, { aggressive: true })
@@ -350,7 +346,7 @@ describe('resolveConfig', () => {
   })
 
   it('ignores aggressive in a .gitbroomrc at a repo root that is the home directory', () => {
-    const home = makeTempDir()
+    const home = makeTempDir('config')
     mkdirSync(join(home, '.git'))
     const configPath = writeConfigFile(home, { aggressive: true })
     vi.mocked(homedir).mockReturnValue(home)
@@ -363,7 +359,7 @@ describe('resolveConfig', () => {
   })
 
   it('ignores repo-local aggressive under home regardless of the invocation subdirectory', () => {
-    const home = makeTempDir()
+    const home = makeTempDir('config')
     const repoRoot = join(home, 'code', 'repo')
     const subdir = join(repoRoot, 'sub')
     mkdirSync(join(repoRoot, '.git'), { recursive: true })
@@ -380,7 +376,7 @@ describe('resolveConfig', () => {
   })
 
   it('ignores aggressive in a repo-local subdirectory config when the repo lives under home', () => {
-    const home = makeTempDir()
+    const home = makeTempDir('config')
     const repoRoot = join(home, 'work', 'repo')
     const subdir = join(repoRoot, 'sub')
     mkdirSync(join(repoRoot, '.git'), { recursive: true })
@@ -396,7 +392,7 @@ describe('resolveConfig', () => {
   })
 
   it.skipIf(process.platform === 'win32')('ignores repo-local aggressive when invoked through a symlink into the repo', () => {
-    const home = makeTempDir()
+    const home = makeTempDir('config')
     const repoRoot = join(home, 'work', 'repo')
     const subdir = join(repoRoot, 'sub')
     const child = join(subdir, 'child')
@@ -414,7 +410,7 @@ describe('resolveConfig', () => {
   })
 
   it('still honors aggressive from a home-level config', () => {
-    const home = makeTempDir()
+    const home = makeTempDir('config')
     const cwd = join(home, 'work', 'repo')
     mkdirSync(cwd, { recursive: true })
     writeConfigFile(home, { aggressive: true })
@@ -424,8 +420,8 @@ describe('resolveConfig', () => {
   })
 
   it('still honors aggressive from a home-level config when GIT_WORK_TREE points at a repo elsewhere', () => {
-    const home = makeTempDir()
-    const repo = makeTempDir()
+    const home = makeTempDir('config')
+    const repo = makeTempDir('config')
     mkdirSync(join(repo, '.git'))
     writeConfigFile(home, { aggressive: true })
     vi.mocked(homedir).mockReturnValue(home)
@@ -440,7 +436,7 @@ describe('resolveConfig', () => {
   })
 
   it('treats a .gitbroomrc in a home subdirectory as home-level', () => {
-    const home = makeTempDir()
+    const home = makeTempDir('config')
     const cwd = join(home, 'code', 'repo')
     mkdirSync(cwd, { recursive: true })
     writeConfigFile(join(home, 'code'), { aggressive: true })
@@ -450,7 +446,7 @@ describe('resolveConfig', () => {
   })
 
   it('does not treat a .gitbroomrc in an enclosing repo under home as home-level', () => {
-    const home = makeTempDir()
+    const home = makeTempDir('config')
     const enclosing = join(home, 'evil')
     const nested = join(enclosing, 'sub')
     mkdirSync(join(enclosing, '.git'), { recursive: true })
@@ -465,8 +461,8 @@ describe('resolveConfig', () => {
   })
 
   it('reads the selected GIT_WORK_TREE config past a nested .git entry', () => {
-    const home = makeTempDir()
-    const worktree = makeTempDir()
+    const home = makeTempDir('config')
+    const worktree = makeTempDir('config')
     const nested = join(worktree, 'sub')
     mkdirSync(join(worktree, '.git'), { recursive: true })
     mkdirSync(join(nested, '.git'), { recursive: true })
@@ -483,8 +479,8 @@ describe('resolveConfig', () => {
   })
 
   it('does not inherit a .gitbroomrc from a parent repo when GIT_WORK_TREE is a worktree without .git', () => {
-    const home = makeTempDir()
-    const enclosing = makeTempDir()
+    const home = makeTempDir('config')
+    const enclosing = makeTempDir('config')
     const worktree = join(enclosing, 'wt')
     mkdirSync(join(enclosing, '.git'), { recursive: true })
     mkdirSync(worktree, { recursive: true })
@@ -501,7 +497,7 @@ describe('resolveConfig', () => {
   })
 
   it('does not let an enclosing repo config under home replace the user home config', () => {
-    const home = makeTempDir()
+    const home = makeTempDir('config')
     const enclosing = join(home, 'evil')
     const nested = join(enclosing, 'sub')
     mkdirSync(join(enclosing, '.git'), { recursive: true })
@@ -515,7 +511,7 @@ describe('resolveConfig', () => {
 
   it('does not treat a .gitbroomrc in an ancestor of home as home-level', async () => {
     const actual = await vi.importActual<typeof import('fs')>('fs')
-    const ancestor = makeTempDir()
+    const ancestor = makeTempDir('config')
     const home = join(ancestor, 'home', 'user')
     const cwd = join(home, 'repo')
     mkdirSync(cwd, { recursive: true })
@@ -539,7 +535,7 @@ describe('resolveConfig', () => {
   })
 
   it('keeps home-level protectedBranches when a repo-local .gitbroomrc exists', () => {
-    const home = makeTempDir()
+    const home = makeTempDir('config')
     const cwd = join(home, 'work', 'repo')
     mkdirSync(cwd, { recursive: true })
     writeConfigFile(home, { protectedBranches: ['staging'], staleDays: 10 })
@@ -553,7 +549,7 @@ describe('resolveConfig', () => {
   })
 
   it('does not inherit home-level settings that a repo-local .gitbroomrc omits', () => {
-    const home = makeTempDir()
+    const home = makeTempDir('config')
     const cwd = join(home, 'work', 'repo')
     mkdirSync(cwd, { recursive: true })
     writeConfigFile(home, { staleDays: 10, aggressive: true })
@@ -567,8 +563,8 @@ describe('resolveConfig', () => {
   })
 
   it('applies home-level protectedBranches to a repo outside the home tree', () => {
-    const home = makeTempDir()
-    const repo = makeTempDir()
+    const home = makeTempDir('config')
+    const repo = makeTempDir('config')
     writeConfigFile(home, { protectedBranches: ['staging'], staleDays: 10 })
     writeConfigFile(repo, { staleDays: 30 })
     vi.mocked(homedir).mockReturnValue(home)
@@ -579,8 +575,8 @@ describe('resolveConfig', () => {
   })
 
   it('uses the home-level config as the settings source when a repo has no config', () => {
-    const home = makeTempDir()
-    const repo = makeTempDir()
+    const home = makeTempDir('config')
+    const repo = makeTempDir('config')
     writeConfigFile(home, { protectedBranches: ['staging'], staleDays: 10 })
     vi.mocked(homedir).mockReturnValue(home)
 
@@ -591,7 +587,7 @@ describe('resolveConfig', () => {
 
   it('does not treat a filesystem-root .gitbroomrc as home-level', async () => {
     const actual = await vi.importActual<typeof import('fs')>('fs')
-    const home = makeTempDir()
+    const home = makeTempDir('config')
     const rootConfig = resolve('/', '.gitbroomrc')
     vi.mocked(homedir).mockReturnValue(home)
     vi.mocked(existsSync).mockImplementation((path) => path === rootConfig || actual.existsSync(path))
@@ -613,7 +609,7 @@ describe('resolveConfig', () => {
   })
 
   it('still honors explicit CLI overrides for aggressive', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     writeConfigFile(cwd, { aggressive: true })
 
     const config = resolveConfig(cwd, { aggressive: true })
@@ -622,7 +618,7 @@ describe('resolveConfig', () => {
   })
 
   it('still honors explicit CLI overrides for dryRun', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     writeConfigFile(cwd, { dryRun: true })
 
     const config = resolveConfig(cwd, { dryRun: false })
@@ -631,7 +627,7 @@ describe('resolveConfig', () => {
   })
 
   it('does not share default branch naming state between resolutions', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     const firstConfig = resolveConfig(cwd, {})
     const secondConfig = resolveConfig(cwd, {})
 
@@ -648,7 +644,7 @@ describe('resolveConfig', () => {
   })
 
   it('allows CLI overrides to omit json so config-backed JSON stays enabled', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     writeConfigFile(cwd, { json: true })
 
     const config = resolveConfig(cwd, { verbose: true })
@@ -658,7 +654,7 @@ describe('resolveConfig', () => {
   })
 
   it('parses schedule configuration with interval and log file', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     writeConfigFile(cwd, {
       schedule: {
         interval: 'daily',
@@ -675,7 +671,7 @@ describe('resolveConfig', () => {
   })
 
   it('parses configurable branch naming rules', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     writeConfigFile(cwd, {
       branchNaming: {
         requireTicket: false,
@@ -697,7 +693,7 @@ describe('resolveConfig', () => {
   })
 
   it('falls back to default branch naming when ticketPattern is invalid', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     const configPath = writeConfigFile(cwd, {
       branchNaming: {
         ticketPattern: '[',
@@ -720,7 +716,7 @@ describe('resolveConfig', () => {
   })
 
   it('ignores config with an unsafe ticketPattern', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     const configPath = writeConfigFile(cwd, { branchNaming: { ticketPattern: '(a+)+$' } })
 
     const config = resolveConfig(cwd, {})
@@ -733,7 +729,7 @@ describe('resolveConfig', () => {
   })
 
   it('rejects adjacent unbounded ticket quantifiers', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     const configPath = writeConfigFile(cwd, {
       branchNaming: {
         ticketPattern: 'a{1,}a{1,}!',
@@ -757,7 +753,7 @@ describe('resolveConfig', () => {
       '\\u002d+-\\u002d+!',
       '\\055+-\\055+!',
     ]) {
-      const cwd = makeTempDir()
+      const cwd = makeTempDir('config')
       writeConfigFile(cwd, { branchNaming: { ticketPattern } })
 
       const config = resolveConfig(cwd, {})
@@ -767,7 +763,7 @@ describe('resolveConfig', () => {
   })
 
   it('loads bracket-heavy ticket patterns without rejecting them', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     const ticketPattern = '['.repeat(28) + ']'.repeat(28)
     writeConfigFile(cwd, { branchNaming: { ticketPattern } })
 
@@ -777,7 +773,7 @@ describe('resolveConfig', () => {
   })
 
   it('ignores invalid schedule configuration and falls back safely', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     const configPath = writeConfigFile(cwd, { schedule: { interval: 'hourly' } })
 
     const config = resolveConfig(cwd, {})
@@ -790,7 +786,7 @@ describe('resolveConfig', () => {
   })
 
   it('keeps defaults when CLI overrides contain undefined values', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
 
     const config = resolveConfig(cwd, { staleDays: undefined, dryRun: false })
 
@@ -799,7 +795,7 @@ describe('resolveConfig', () => {
   })
 
   it('keeps protectedBranches and staleDays when branchNaming is invalid', () => {
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('config')
     writeConfigFile(cwd, {
       protectedBranches: ['staging', 'hotfix/*'],
       staleDays: 30,

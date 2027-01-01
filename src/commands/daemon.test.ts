@@ -32,7 +32,7 @@ vi.mock('fs', async (importOriginal) => {
 vi.mock('./clean.js', () => ({ cleanCommand: cleanMocks.cleanCommand }))
 
 import { daemonCommand } from './daemon.js'
-import { makeTempDir as makeSharedTempDir } from '../test-utils/temp-dir.js'
+import { makeTempDir } from '../test-utils/temp-dir.js'
 import { makeConfig } from '../test-utils/config.js'
 
 const baseConfig: BroomConfig = makeConfig({
@@ -43,12 +43,8 @@ const baseConfig: BroomConfig = makeConfig({
   },
 })
 
-function makeTempDir() {
-  return makeSharedTempDir('daemon')
-}
-
 function makeGitRepo() {
-  const cwd = makeTempDir()
+  const cwd = makeTempDir('daemon')
   execFileSync('git', ['init', '-q'], { cwd })
   return cwd
 }
@@ -241,8 +237,8 @@ describe('daemonCommand', () => {
   })
 
   it.skipIf(process.platform === 'win32')('refuses a dangling logFile symlink whose target leaves the repository', async () => {
-    const cwd = makeTempDir()
-    const outside = makeTempDir()
+    const cwd = makeTempDir('daemon')
+    const outside = makeTempDir('daemon')
     symlinkSync(join(outside, 'missing', 'target.log'), join(cwd, 'out.log'))
     const warnSpy = vi.spyOn(logger, 'warn')
 
@@ -276,7 +272,7 @@ describe('daemonCommand', () => {
 
   it('refuses schedule log files outside the repository', async () => {
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
-    const cwd = makeTempDir()
+    const cwd = makeTempDir('daemon')
     const warnSpy = vi.spyOn(logger, 'warn')
 
     for (const logFile of ['../escaped.log', join(tmpdir(), 'absolute.log')]) {
@@ -294,8 +290,8 @@ describe('daemonCommand', () => {
 
   it.skipIf(process.platform === 'win32')('refuses schedule log files reached through a symlink that leaves the repository', async () => {
     cleanMocks.cleanCommand.mockResolvedValue(makeResult())
-    const cwd = makeTempDir()
-    const outside = makeTempDir()
+    const cwd = makeTempDir('daemon')
+    const outside = makeTempDir('daemon')
     symlinkSync(outside, join(cwd, 'linked'), 'dir')
     const warnSpy = vi.spyOn(logger, 'warn')
 
