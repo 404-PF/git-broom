@@ -57,22 +57,6 @@ const SAFETY_CASES: Array<[string, boolean]> = [
   ['[', false],
   ['a*', true],
   ['a*b*', true],
-  ['a*b?a*b?a*X', false],
-  ['a*b?a*X', false],
-  ['a*b*a*X', false],
-  ['a*b*a*b*a*b*a*b*a*X', false],
-  ['a*b*_?a*', false],
-  ['a*_?b*a*', false],
-  ['a*-b*a*', true],
-  ['a*b*c*', true],
-  ['\\w+-{2}\\w+', true],
-  ['[A-Z]+-\\d+-[A-Z]+', true],
-  ['[A-Z]+_\\d+_[A-Z]+', true],
-  ['[A-Z]+_[a-z]+_\\d+', true],
-  ['[A-Z]+\\d+[A-Z]+', true],
-  ['[A-Z]+_[A-Z]+-\\d+', true],
-  ['[A-Z]+_[A-Z]+_[A-Z]+', true],
-  ['a*?b*?c*?', true],
   ['a?b?c?', false],
   ['a{1,3}', true],
   ['a{1,100}', true],
@@ -135,6 +119,35 @@ const SEPARATOR_SAFETY_CASES: Array<[string, boolean]> = [
   ['[A-Z]+[_-][A-Z]+', false],
 ]
 
+function parseCaseTable(table: string): Array<[string, boolean]> {
+  return table
+    .trim()
+    .split('\n')
+    .map((line): [string, boolean] => {
+      const [pattern, expected] = line.trim().split(/\s+/)
+      return [pattern, expected === 'true']
+    })
+}
+
+const ADJACENT_QUANTIFIER_SAFETY_CASES = parseCaseTable(`
+a*b?a*b?a*X false
+a*b?a*X false
+a*b*a*X false
+a*b*a*b*a*b*a*b*a*X false
+a*b*_?a*  false
+a*_?b*a*  false
+a*-b*a*   true
+a*b*c*    true
+\\w+-{2}\\w+ true
+[A-Z]+-\\d+-[A-Z]+ true
+[A-Z]+_\\d+_[A-Z]+ true
+[A-Z]+_[a-z]+_\\d+ true
+[A-Z]+\\d+[A-Z]+ true
+[A-Z]+_[A-Z]+-\\d+ true
+[A-Z]+_[A-Z]+_[A-Z]+ true
+a*?b*?c*? true
+`)
+
 const NON_ASCII_AND_ANCHOR_SAFETY_CASES: Array<[string, boolean]> = [
   ['é+[^\\x00-~]é+!', false],
   ['é+\\W+é+!', false],
@@ -145,7 +158,12 @@ const NON_ASCII_AND_ANCHOR_SAFETY_CASES: Array<[string, boolean]> = [
 ]
 
 describe('isSafeTicketPattern characterization', () => {
-  const allSafetyCases = [...SAFETY_CASES, ...SEPARATOR_SAFETY_CASES, ...NON_ASCII_AND_ANCHOR_SAFETY_CASES]
+  const allSafetyCases = [
+    ...SAFETY_CASES,
+    ...SEPARATOR_SAFETY_CASES,
+    ...NON_ASCII_AND_ANCHOR_SAFETY_CASES,
+    ...ADJACENT_QUANTIFIER_SAFETY_CASES,
+  ]
   it.each(allSafetyCases)('classifies %j as safe=%s', (pattern, expected) => {
     expect(isSafeTicketPattern(pattern)).toBe(expected)
   })
