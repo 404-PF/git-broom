@@ -1,8 +1,4 @@
-export interface GlobOptions {
-  singleCharWildcard: boolean
-}
-
-export function matchesGlob(value: string, pattern: string, { singleCharWildcard }: GlobOptions): boolean {
+function matchGlob(value: string, pattern: string, singleCharWildcard: boolean): boolean {
   let valueIndex = 0
   let patternIndex = 0
   let starIndex = -1
@@ -27,4 +23,12 @@ export function matchesGlob(value: string, pattern: string, { singleCharWildcard
 
   while (pattern[patternIndex] === '*') patternIndex++
   return patternIndex === pattern.length
+}
+
+export function matchesGlob(value: string, pattern: string): boolean {
+  return matchGlob(value, pattern, false)
+}
+
+export function matchesGlobWithQuestionMark(value: string, pattern: string): boolean {
+  return matchGlob(value, pattern, true)
 }
