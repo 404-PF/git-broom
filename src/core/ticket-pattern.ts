@@ -170,6 +170,16 @@ interface AmbiguityScanState {
   atomBeforeVariable: AtomToken | null
 }
 
+// A `?` directly after another quantifier (`a*?`, `b{2}?`) only makes that quantifier lazy.
+function isLazyModifier(tokens: TicketPatternToken[], index: number): boolean {
+  const token = tokens[index]
+  return (
+    token.type === 'quantifier' &&
+    token.kind === 'optional' &&
+    tokens[index - 1]?.type === 'quantifier'
+  )
+}
+
 function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean {
   const state: AmbiguityScanState = {
     reachableAtoms: [],
@@ -180,7 +190,8 @@ function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean
     atomBeforeVariable: null,
   }
 
-  for (const token of tokens) {
+  for (const [index, token] of tokens.entries()) {
+    if (isLazyModifier(tokens, index)) continue
     if (token.type === 'hyphen') {
       applyHyphen(state, token)
     } else if (token.type === 'atom') {
@@ -364,7 +375,7 @@ export function isSafeTicketPattern(value: string): boolean {
       token.kind !== 'exact' &&
       token.kind !== 'star' &&
       token.kind !== 'plus' &&
-      !(token.kind === 'optional' && tokens[index - 1]?.type === 'quantifier'),
+      !isLazyModifier(tokens, index),
   )
   return boundedVariable.length <= 2
 }

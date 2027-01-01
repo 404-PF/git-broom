@@ -146,6 +146,7 @@ a*b*c*    true
 [A-Z]+_[A-Z]+-\\d+ true
 [A-Z]+_[A-Z]+_[A-Z]+ true
 a*?b*?c*? true
+a*b{2}?a* true
 `)
 
 const NON_ASCII_AND_ANCHOR_SAFETY_CASES: Array<[string, boolean]> = [
