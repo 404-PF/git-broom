@@ -65,6 +65,13 @@ const SAFETY_CASES: Array<[string, boolean]> = [
   ['a*_?b*a*', false],
   ['a*-b*a*', true],
   ['a*b*c*', true],
+  ['\\w+-{2}\\w+', true],
+  ['[A-Z]+-\\d+-[A-Z]+', true],
+  ['[A-Z]+_\\d+_[A-Z]+', true],
+  ['[A-Z]+_[a-z]+_\\d+', true],
+  ['[A-Z]+\\d+[A-Z]+', true],
+  ['[A-Z]+_[A-Z]+-\\d+', true],
+  ['[A-Z]+_[A-Z]+_[A-Z]+', true],
   ['a*?b*?c*?', true],
   ['a?b?c?', false],
   ['a{1,3}', true],
@@ -128,17 +135,6 @@ const SEPARATOR_SAFETY_CASES: Array<[string, boolean]> = [
   ['[A-Z]+[_-][A-Z]+', false],
 ]
 
-const ADJACENT_UNBOUNDED_ACCEPT_CASES = [
-  'a*b*c*',
-  '\\w+-{2}\\w+',
-  '[A-Z]+-\\d+-[A-Z]+',
-  '[A-Z]+_\\d+_[A-Z]+',
-  '[A-Z]+_[a-z]+_\\d+',
-  '[A-Z]+\\d+[A-Z]+',
-  '[A-Z]+_[A-Z]+-\\d+',
-  '[A-Z]+_[A-Z]+_[A-Z]+',
-]
-
 const NON_ASCII_AND_ANCHOR_SAFETY_CASES: Array<[string, boolean]> = [
   ['é+[^\\x00-~]é+!', false],
   ['é+\\W+é+!', false],
@@ -149,12 +145,7 @@ const NON_ASCII_AND_ANCHOR_SAFETY_CASES: Array<[string, boolean]> = [
 ]
 
 describe('isSafeTicketPattern characterization', () => {
-  const allSafetyCases: Array<[string, boolean]> = [
-    ...SAFETY_CASES,
-    ...SEPARATOR_SAFETY_CASES,
-    ...NON_ASCII_AND_ANCHOR_SAFETY_CASES,
-    ...ADJACENT_UNBOUNDED_ACCEPT_CASES.map((pattern): [string, boolean] => [pattern, true]),
-  ]
+  const allSafetyCases = [...SAFETY_CASES, ...SEPARATOR_SAFETY_CASES, ...NON_ASCII_AND_ANCHOR_SAFETY_CASES]
   it.each(allSafetyCases)('classifies %j as safe=%s', (pattern, expected) => {
     expect(isSafeTicketPattern(pattern)).toBe(expected)
   })
