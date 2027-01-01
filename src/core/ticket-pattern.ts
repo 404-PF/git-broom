@@ -317,5 +317,15 @@ export function isSafeTicketPattern(value: string): boolean {
   const tokens = tokenizeTicketPattern(value)
   if (!tokens || hasAmbiguousUnboundedQuantifiers(tokens)) return false
 
-  return tokens.filter((token) => token.type === 'quantifier').length <= 2
+  // Bounded variable quantifiers (`?`, `{n,m}`) over overlapping atoms backtrack combinatorially,
+  // which the ambiguity scan does not bound, so they are capped.
+  const boundedVariable = tokens.filter(
+    (token) =>
+      token.type === 'quantifier' &&
+      token.max !== null &&
+      token.kind !== 'exact' &&
+      token.kind !== 'star' &&
+      token.kind !== 'plus',
+  )
+  return boundedVariable.length <= 2
 }
