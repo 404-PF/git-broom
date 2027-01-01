@@ -609,24 +609,25 @@ export async function getGitDirSize(cwd?: string): Promise<number> {
   return dirSize(await getGitCommonDir(cwd))
 }
 
-function dirSize(dir: string): number {
-  let size = 0
+function fileSizeOrZero(path: string): number {
   try {
-    const entries = readdirSync(dir, { withFileTypes: true })
-    for (const entry of entries) {
-      const fullPath = join(dir, entry.name)
-      if (entry.isDirectory()) {
-        size += dirSize(fullPath)
-      } else {
-        try {
-          size += statSync(fullPath).size
-        } catch {
-          // skip files we can't stat
-        }
-      }
-    }
+    return statSync(path).size
   } catch {
-    // skip dirs we can't read
+    return 0
+  }
+}
+
+function dirSize(dir: string): number {
+  let entries
+  try {
+    entries = readdirSync(dir, { withFileTypes: true })
+  } catch {
+    return 0
+  }
+  let size = 0
+  for (const entry of entries) {
+    const fullPath = join(dir, entry.name)
+    size += entry.isDirectory() ? dirSize(fullPath) : fileSizeOrZero(fullPath)
   }
   return size
 }
