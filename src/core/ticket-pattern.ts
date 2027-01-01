@@ -159,6 +159,8 @@ interface AmbiguityScanState {
   previousVariableUnbounded: boolean
   // ASCII literal characters seen since the last variable quantifier that no atom matches.
   separatorCharacters: Set<string>
+  // The character contributed by the most recent atom or hyphen, cleared once a quantifier uses it.
+  lastSeparatorCharacter: string | null
   previousAtomIsHyphen: boolean
   lastAtom: AtomToken | null
   atomBeforeVariable: AtomToken | null
@@ -169,6 +171,7 @@ function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean
     hasVariableQuantifier: false,
     previousVariableUnbounded: false,
     separatorCharacters: new Set(),
+    lastSeparatorCharacter: null,
     previousAtomIsHyphen: false,
     lastAtom: null,
     atomBeforeVariable: null,
@@ -183,8 +186,8 @@ function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean
       const unbounded = token.max === null
       if (isAmbiguousVariableQuantifier(state, unbounded)) return true
       applyVariableQuantifier(state, unbounded)
-    } else if (token.kind === 'optional') {
-      applyOptionalQuantifier(state)
+    } else if (token.kind !== 'exact') {
+      applyBoundedQuantifier(state, token.kind === 'optional' || token.kind === 'braced')
     }
   }
 
@@ -192,6 +195,7 @@ function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean
 }
 
 function applyHyphen(state: AmbiguityScanState, token: HyphenToken): void {
+  state.lastSeparatorCharacter = token.escaped ? null : '-'
   if (!token.escaped) addSeparatorCharacter(state, '-')
   state.previousAtomIsHyphen = true
 }
@@ -204,6 +208,7 @@ function applyAtom(state: AmbiguityScanState, token: AtomToken): void {
     if (atomMayMatchCharacter(token, character)) state.separatorCharacters.delete(character)
   }
   const single = singleCharacterOf(token)
+  state.lastSeparatorCharacter = single
   if (single !== null) addSeparatorCharacter(state, single)
 }
 
@@ -260,13 +265,19 @@ function applyVariableQuantifier(state: AmbiguityScanState, unbounded: boolean):
   state.hasVariableQuantifier = true
   state.previousVariableUnbounded = unbounded
   state.separatorCharacters.clear()
+  state.lastSeparatorCharacter = null
   state.previousAtomIsHyphen = false
   state.atomBeforeVariable = state.lastAtom
 }
 
-// '?' clears the hyphen state; braced counts leave it untouched.
-function applyOptionalQuantifier(state: AmbiguityScanState): void {
+// A quantifier that may match zero times (`?`, `{0,1}`) can omit the atom before it, so that
+// atom's character is no longer a guaranteed separator. Such a quantifier also clears the hyphen state.
+function applyBoundedQuantifier(state: AmbiguityScanState, mayBeOmitted: boolean): void {
   state.previousAtomIsHyphen = false
+  if (mayBeOmitted && state.lastSeparatorCharacter !== null) {
+    state.separatorCharacters.delete(state.lastSeparatorCharacter)
+  }
+  state.lastSeparatorCharacter = null
 }
 
 // Conservative: atoms are only disjoint when their ASCII character sets are provably disjoint.
@@ -319,13 +330,15 @@ export function isSafeTicketPattern(value: string): boolean {
 
   // Bounded variable quantifiers (`?`, `{n,m}`) over overlapping atoms backtrack combinatorially,
   // which the ambiguity scan does not bound, so they are capped.
+  // A lazy `?` after another quantifier (e.g. `a*?`) does not add a variable quantifier.
   const boundedVariable = tokens.filter(
-    (token) =>
+    (token, index) =>
       token.type === 'quantifier' &&
       token.max !== null &&
       token.kind !== 'exact' &&
       token.kind !== 'star' &&
-      token.kind !== 'plus',
+      token.kind !== 'plus' &&
+      !(token.kind === 'optional' && tokens[index - 1]?.type === 'quantifier'),
   )
   return boundedVariable.length <= 2
 }
