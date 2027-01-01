@@ -17,6 +17,7 @@ type TicketPatternToken =
   | {
       type: 'quantifier'
       kind: 'star' | 'plus' | 'optional' | 'exact' | 'braced'
+      min: number
       max: number | null
     }
 
@@ -102,6 +103,7 @@ function readBracedQuantifier(
     token: {
       type: 'quantifier',
       kind: isFixedWidth ? 'exact' : 'braced',
+      min: Number(bounds[1]),
       max: parseBraceMax(bounds),
     },
     nextIndex: end,
@@ -137,6 +139,7 @@ function tokenizeTicketPattern(value: string): TicketPatternToken[] | null {
       tokens.push({
         type: 'quantifier',
         kind: character === '*' ? 'star' : character === '+' ? 'plus' : 'optional',
+        min: character === '+' ? 1 : 0,
         max: character === '?' ? 1 : null,
       })
     } else if (character === '{') {
@@ -155,36 +158,51 @@ type AtomToken = Extract<TicketPatternToken, { type: 'atom' }>
 type HyphenToken = Extract<TicketPatternToken, { type: 'hyphen' }>
 
 interface AmbiguityScanState {
-  hasVariableQuantifier: boolean
-  previousVariableUnbounded: boolean
+  // Variable-quantified atoms that a later variable quantifier can still overlap with without a
+  // separator in between. Nullable quantifiers keep earlier entries reachable (`a*b*a*`).
+  reachableAtoms: Array<{ atom: AtomToken | null; unbounded: boolean }>
   // ASCII literal characters seen since the last variable quantifier that no atom matches.
   separatorCharacters: Set<string>
+  // The character contributed by the most recent atom or hyphen, cleared once a quantifier uses it.
+  lastSeparatorCharacter: string | null
   previousAtomIsHyphen: boolean
   lastAtom: AtomToken | null
   atomBeforeVariable: AtomToken | null
 }
 
+// A `?` directly after another quantifier (`a*?`, `b{2}?`) only makes that quantifier lazy.
+function isLazyModifier(tokens: TicketPatternToken[], index: number): boolean {
+  const token = tokens[index]
+  return (
+    token.type === 'quantifier' &&
+    token.kind === 'optional' &&
+    tokens[index - 1]?.type === 'quantifier'
+  )
+}
+
 function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean {
   const state: AmbiguityScanState = {
-    hasVariableQuantifier: false,
-    previousVariableUnbounded: false,
+    reachableAtoms: [],
     separatorCharacters: new Set(),
+    lastSeparatorCharacter: null,
     previousAtomIsHyphen: false,
     lastAtom: null,
     atomBeforeVariable: null,
   }
 
-  for (const token of tokens) {
+  for (const [index, token] of tokens.entries()) {
+    if (isLazyModifier(tokens, index)) continue
     if (token.type === 'hyphen') {
       applyHyphen(state, token)
     } else if (token.type === 'atom') {
       applyAtom(state, token)
     } else if (isVariableQuantifier(token)) {
       const unbounded = token.max === null
-      if (isAmbiguousVariableQuantifier(state, unbounded)) return true
-      applyVariableQuantifier(state, unbounded)
-    } else if (token.kind === 'optional') {
-      applyOptionalQuantifier(state)
+      const separated = hasSeparatorBeforeAtom(state)
+      if (isAmbiguousVariableQuantifier(state, unbounded, separated)) return true
+      applyVariableQuantifier(state, unbounded, token.min, separated)
+    } else if (token.kind !== 'exact') {
+      applyBoundedQuantifier(state, token.kind === 'optional' || token.kind === 'braced')
     }
   }
 
@@ -192,6 +210,7 @@ function hasAmbiguousUnboundedQuantifiers(tokens: TicketPatternToken[]): boolean
 }
 
 function applyHyphen(state: AmbiguityScanState, token: HyphenToken): void {
+  state.lastSeparatorCharacter = token.escaped ? null : '-'
   if (!token.escaped) addSeparatorCharacter(state, '-')
   state.previousAtomIsHyphen = true
 }
@@ -204,6 +223,7 @@ function applyAtom(state: AmbiguityScanState, token: AtomToken): void {
     if (atomMayMatchCharacter(token, character)) state.separatorCharacters.delete(character)
   }
   const single = singleCharacterOf(token)
+  state.lastSeparatorCharacter = single
   if (single !== null) addSeparatorCharacter(state, single)
 }
 
@@ -242,31 +262,59 @@ function isVariableQuantifier(token: Extract<TicketPatternToken, { type: 'quanti
 // separator character sits between them that the quantified atom cannot consume. At least one
 // of the two must be unbounded: bounded-only pairs such as `\w{0,100}\w{0,100}` stay linear.
 // A fixed `{n}` count is never variable, so it may follow a hyphen (e.g. `ABC-{2}\d+`).
-function isAmbiguousVariableQuantifier(state: AmbiguityScanState, unbounded: boolean): boolean {
-  if (state.previousAtomIsHyphen) return true
+function hasSeparatorBeforeAtom(state: AmbiguityScanState): boolean {
   const lastAtom = state.lastAtom
-  const hasSeparator =
+  return (
     lastAtom !== null &&
     [...state.separatorCharacters].some((character) => !atomMayMatchCharacter(lastAtom, character))
-  return (
-    state.hasVariableQuantifier &&
-    (unbounded || state.previousVariableUnbounded) &&
-    !hasSeparator &&
-    atomsMayOverlap(state.atomBeforeVariable, state.lastAtom)
   )
 }
 
-function applyVariableQuantifier(state: AmbiguityScanState, unbounded: boolean): void {
-  state.hasVariableQuantifier = true
-  state.previousVariableUnbounded = unbounded
-  state.separatorCharacters.clear()
-  state.previousAtomIsHyphen = false
-  state.atomBeforeVariable = state.lastAtom
+function isAmbiguousVariableQuantifier(
+  state: AmbiguityScanState,
+  unbounded: boolean,
+  separated: boolean,
+): boolean {
+  if (state.previousAtomIsHyphen) return true
+  return (
+    !separated &&
+    state.reachableAtoms.some(
+      (reachable) =>
+        (unbounded || reachable.unbounded) && atomsMayOverlap(reachable.atom, state.lastAtom),
+    )
+  )
 }
 
-// '?' clears the hyphen state; braced counts leave it untouched.
-function applyOptionalQuantifier(state: AmbiguityScanState): void {
+// A quantifier with a minimum of one must consume a character from its own atom, so earlier
+// atoms that cannot match that character are no longer reachable past it.
+function applyVariableQuantifier(
+  state: AmbiguityScanState,
+  unbounded: boolean,
+  min: number,
+  separated: boolean,
+): void {
+  state.separatorCharacters.clear()
+  state.lastSeparatorCharacter = null
   state.previousAtomIsHyphen = false
+  state.atomBeforeVariable = state.lastAtom
+  if (separated) {
+    state.reachableAtoms = []
+  } else if (min > 0) {
+    state.reachableAtoms = state.reachableAtoms.filter((reachable) =>
+      atomsMayOverlap(reachable.atom, state.lastAtom),
+    )
+  }
+  state.reachableAtoms.push({ atom: state.lastAtom, unbounded })
+}
+
+// A quantifier that may match zero times (`?`, `{0,1}`) can omit the atom before it, so that
+// atom's character is no longer a guaranteed separator. Such a quantifier also clears the hyphen state.
+function applyBoundedQuantifier(state: AmbiguityScanState, mayBeOmitted: boolean): void {
+  state.previousAtomIsHyphen = false
+  if (mayBeOmitted && state.lastSeparatorCharacter !== null) {
+    state.separatorCharacters.delete(state.lastSeparatorCharacter)
+  }
+  state.lastSeparatorCharacter = null
 }
 
 // Conservative: atoms are only disjoint when their ASCII character sets are provably disjoint.
@@ -317,5 +365,17 @@ export function isSafeTicketPattern(value: string): boolean {
   const tokens = tokenizeTicketPattern(value)
   if (!tokens || hasAmbiguousUnboundedQuantifiers(tokens)) return false
 
-  return tokens.filter((token) => token.type === 'quantifier').length <= 2
+  // Bounded variable quantifiers (`?`, `{n,m}`) over overlapping atoms backtrack combinatorially,
+  // which the ambiguity scan does not bound, so they are capped.
+  // A lazy `?` after another quantifier (e.g. `a*?`) does not add a variable quantifier.
+  const boundedVariable = tokens.filter(
+    (token, index) =>
+      token.type === 'quantifier' &&
+      token.max !== null &&
+      token.kind !== 'exact' &&
+      token.kind !== 'star' &&
+      token.kind !== 'plus' &&
+      !isLazyModifier(tokens, index),
+  )
+  return boundedVariable.length <= 2
 }

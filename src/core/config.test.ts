@@ -45,8 +45,8 @@ function buildSafetyCorpus(): string[] {
 
 // Characterization of isSafeTicketPattern: adjacent unbounded quantifiers are only rejected
 // when their atoms can match the same text (e.g. `a*b*` and `[A-Z]+\d+` are accepted).
-const SAFETY_CORPUS_ACCEPT_COUNT = 25288
-const SAFETY_CORPUS_FINGERPRINT = 'fa2fd6aa67a0b6f8e73c46fe4db3809cb2fd39d6cfd3954c276f968a7e7b770e'
+const SAFETY_CORPUS_ACCEPT_COUNT = 27626
+const SAFETY_CORPUS_FINGERPRINT = '4f0167575e7b1bc0545797ff7caf1a232197dbf8a2a7c92c745e4eb2fe3e4f95'
 
 const SAFETY_CASES: Array<[string, boolean]> = [
   ['[A-Z]+-\\d+', true],
@@ -57,7 +57,6 @@ const SAFETY_CASES: Array<[string, boolean]> = [
   ['[', false],
   ['a*', true],
   ['a*b*', true],
-  ['a*b*c*', false],
   ['a?b?c?', false],
   ['a{1,3}', true],
   ['a{1,100}', true],
@@ -108,7 +107,6 @@ const SAFETY_CASES: Array<[string, boolean]> = [
   ['\\w+\\d+', false],
   ['\\d+\\b-[0-9]+', true],
   ['ABC-{2}\\d+', true],
-  ['\\w+-{2}\\w+', false],
   ['\\w+-{0,100}\\w+', false],
   ['x'.repeat(129), false],
 ]
@@ -117,11 +115,39 @@ const SEPARATOR_SAFETY_CASES: Array<[string, boolean]> = [
   ['[A-Z]+_[A-Z]+', true],
   ['[A-Z]+\\.[A-Z]+', true],
   ['[A-Z]+:[A-Z]+', true],
-  ['[A-Z]+_[A-Z]+-\\d+', false],
   ['[A-Z]+_[A-Z0-9]+', true],
-  ['[A-Z]+_[A-Z]+_[A-Z]+', false],
   ['[A-Z]+[_-][A-Z]+', false],
 ]
+
+function parseCaseTable(table: string): Array<[string, boolean]> {
+  return table
+    .trim()
+    .split('\n')
+    .map((line): [string, boolean] => {
+      const [pattern, expected] = line.trim().split(/\s+/)
+      return [pattern, expected === 'true']
+    })
+}
+
+const ADJACENT_QUANTIFIER_SAFETY_CASES = parseCaseTable(`
+a*b?a*b?a*X false
+a*b?a*X false
+a*b*a*X false
+a*b*a*b*a*b*a*b*a*X false
+a*b*_?a*  false
+a*_?b*a*  false
+a*-b*a*   true
+a*b*c*    true
+\\w+-{2}\\w+ true
+[A-Z]+-\\d+-[A-Z]+ true
+[A-Z]+_\\d+_[A-Z]+ true
+[A-Z]+_[a-z]+_\\d+ true
+[A-Z]+\\d+[A-Z]+ true
+[A-Z]+_[A-Z]+-\\d+ true
+[A-Z]+_[A-Z]+_[A-Z]+ true
+a*?b*?c*? true
+a*b{2}?a* true
+`)
 
 const NON_ASCII_AND_ANCHOR_SAFETY_CASES: Array<[string, boolean]> = [
   ['é+[^\\x00-~]é+!', false],
@@ -133,7 +159,12 @@ const NON_ASCII_AND_ANCHOR_SAFETY_CASES: Array<[string, boolean]> = [
 ]
 
 describe('isSafeTicketPattern characterization', () => {
-  const allSafetyCases = [...SAFETY_CASES, ...SEPARATOR_SAFETY_CASES, ...NON_ASCII_AND_ANCHOR_SAFETY_CASES]
+  const allSafetyCases = [
+    ...SAFETY_CASES,
+    ...SEPARATOR_SAFETY_CASES,
+    ...NON_ASCII_AND_ANCHOR_SAFETY_CASES,
+    ...ADJACENT_QUANTIFIER_SAFETY_CASES,
+  ]
   it.each(allSafetyCases)('classifies %j as safe=%s', (pattern, expected) => {
     expect(isSafeTicketPattern(pattern)).toBe(expected)
   })
