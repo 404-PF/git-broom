@@ -662,18 +662,34 @@ export async function deleteBranch(branch: string, expectedSha: string, cwd?: st
   if (await isBranchCheckedOut(branch, cwd)) {
     const recreatedSha = await gitOrNullOnExitOne(['rev-parse', '--verify', '--quiet', ref], cwd)
     if (recreatedSha !== null) {
-      throw unreferencedTipError(
-        ref,
-        expectedSha,
-        recreatedSha,
-        `branch became checked out and was recreated at ${recreatedSha} during deletion;`,
-      )
+      throw recreatedSha === expectedSha
+        ? new Error(
+            `branch became checked out and was recreated at the same tip ${expectedSha} during deletion; left it untouched.`,
+          )
+        : unreferencedTipError(
+            ref,
+            expectedSha,
+            recreatedSha,
+            `branch became checked out and was recreated at ${recreatedSha} during deletion;`,
+          )
     }
     throw unreferencedTipError(
       ref,
       expectedSha,
       '0'.repeat(expectedSha.length),
       'branch became checked out as an unborn branch during deletion; left it untouched.',
+    )
+  }
+  // A concurrent process may have recreated the branch without checking it out. Its config (upstream tracking)
+  // belongs to the new branch, so leave it untouched.
+  const recreatedSha = await gitOrNullOnExitOne(['rev-parse', '--verify', '--quiet', ref], cwd)
+  if (recreatedSha !== null) {
+    throw new Error(
+      recreatedSha === expectedSha
+        ? `branch was recreated at the same tip ${expectedSha} during deletion; left it untouched.`
+        : `branch was recreated at ${recreatedSha} during deletion; left it untouched. ` +
+            `previous tip ${expectedSha} is no longer referenced ` +
+            `(recover with: git update-ref --no-deref ${quoteShellProgram(ref)} ${expectedSha} ${recreatedSha})`,
     )
   }
   // Mirror `git branch -D`, which also removes the branch's config section; ignore when absent.
