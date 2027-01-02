@@ -258,6 +258,12 @@ function isVariableQuantifier(token: QuantifierToken): boolean {
   return token.kind !== 'exact' && (token.max === null || token.max > 1)
 }
 
+// Counts toward the bounded cap, including `?` and `{0,1}`, which ambiguity scanning ignores
+// because they match at most one atom and cannot cause combinatorial backtracking alone.
+function isCappedVariableQuantifier(token: QuantifierToken): boolean {
+  return token.max !== null && token.kind !== 'exact'
+}
+
 // Two variable quantifiers only conflict when their atoms can match the same text, unless a
 // separator character sits between them that the quantified atom cannot consume. At least one
 // of the two must be unbounded: bounded-only pairs such as `\w{0,100}\w{0,100}` stay linear.
@@ -371,8 +377,7 @@ export function isSafeTicketPattern(value: string): boolean {
   const boundedVariable = tokens.filter(
     (token, index) =>
       token.type === 'quantifier' &&
-      token.max !== null &&
-      token.kind !== 'exact' &&
+      isCappedVariableQuantifier(token) &&
       !isLazyModifier(tokens, index),
   )
   return boundedVariable.length <= 2
