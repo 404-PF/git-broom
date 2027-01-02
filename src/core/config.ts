@@ -81,7 +81,7 @@ const configSchema = z.object({
   branchNaming: branchNamingSchema,
 })
 
-function createDefaultConfig(): BroomConfig {
+export function createDefaultConfig(): BroomConfig {
   return {
     ...structuredClone(DEFAULT_CONFIG),
     schedule: undefined,
