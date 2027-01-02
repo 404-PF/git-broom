@@ -220,6 +220,11 @@ async function gitOrNullOnExitOne(args: string[], cwd?: string): Promise<string 
   }
 }
 
+// Resolves a ref to its SHA, or null when it does not exist.
+function readRefSha(ref: string, cwd?: string): Promise<string | null> {
+  return gitOrNullOnExitOne(['rev-parse', '--verify', '--quiet', ref], cwd)
+}
+
 // Returns null only for detached HEAD.
 export async function getCurrentBranch(cwd?: string): Promise<string | null> {
   const ref = await gitOrNullOnExitOne(['symbolic-ref', '--quiet', 'HEAD'], cwd)
@@ -284,7 +289,7 @@ export async function getBranchAuthors(cwd?: string): Promise<Map<string, Branch
 
 export async function getMergedBranches(cwd?: string): Promise<string[]> {
   // An unborn HEAD (no commits yet) makes `git branch --merged` fail, so there is nothing merged.
-  const head = await gitOrNullOnExitOne(['rev-parse', '--verify', '--quiet', 'HEAD'], cwd)
+  const head = await readRefSha('HEAD', cwd)
   if (!head) return []
   // Plumbing output is not affected by color.ui and carries no current/worktree markers.
   const records = await readForEachRefRecords('%(refname)', LOCAL_BRANCH_NAMESPACE, cwd, ['--merged=HEAD'])
@@ -660,7 +665,7 @@ export async function deleteBranch(branch: string, expectedSha: string, cwd?: st
   // A checkout can land between the pre-check and the delete. Leave whatever now occupies the branch untouched
   // and report how to recover the old tip (CAS update; the zero OID means "must not exist").
   if (await isBranchCheckedOut(branch, cwd)) {
-    const recreatedSha = await gitOrNullOnExitOne(['rev-parse', '--verify', '--quiet', ref], cwd)
+    const recreatedSha = await readRefSha(ref, cwd)
     if (recreatedSha !== null) {
       throw recreatedSha === expectedSha
         ? new Error(
@@ -682,7 +687,7 @@ export async function deleteBranch(branch: string, expectedSha: string, cwd?: st
   }
   // A concurrent process may have recreated the branch without checking it out. Its config (upstream tracking)
   // belongs to the new branch, so leave it untouched.
-  const recreatedSha = await gitOrNullOnExitOne(['rev-parse', '--verify', '--quiet', ref], cwd)
+  const recreatedSha = await readRefSha(ref, cwd)
   if (recreatedSha !== null) {
     throw new Error(
       recreatedSha === expectedSha
